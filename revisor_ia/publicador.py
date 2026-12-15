@@ -459,19 +459,24 @@ def evidencias_publicaveis(caminhos: list[Path], credenciais: dict[str, str],
 
 
 def publicar_teste_usuario(jira, config: Configuracao, ctx: Contexto, relatorio: str, comentario: dict,
-                           evidencias: list[Path], devolve: bool, *, completo: bool) -> str:
+                           evidencias: list[Path], devolve: bool, *, completo: bool, aviso_banco: str | None) -> str:
     """Publica o fechamento do teste de usuário; devolve só se `devolve`, com a devolução ligada e fora da sombra.
 
     `evidencias` já deve vir de `evidencias_publicaveis`; a conferência se repete aqui como defesa: evidência
     ilegível não vai, e credencial em qualquer parte descarta a publicação inteira. `completo` é falso quando algum
     tester não rodou ou parou no meio: sem devolução, o resultado é TESTE_INCOMPLETO, nunca TESTE_OK.
+    `aviso_banco` é o falha_ao_devolver do preparo (sem segredo): vai também no aviso de credencial, que descarta o
+    comentário normal.
     """
     lidas, _ = _conferir_evidencias(evidencias)
     vazada = credencial_vazada({"relatorio": relatorio, "comentario": comentario,
                                 "evidencias": [texto for _, texto in lidas]},
                                config.credenciais(), config.credenciais_teste())
     if vazada:
-        comentar(jira, ctx.chave, comentario_aviso(ctx.sombra, MSG_CREDENCIAL_TESTE.format(nome=vazada)))
+        aviso = comentario_aviso(ctx.sombra, MSG_CREDENCIAL_TESTE.format(nome=vazada))
+        if aviso_banco:
+            aviso["content"].append(_paragrafo(_texto(aviso_banco, negrito=True)))
+        comentar(jira, ctx.chave, aviso)
         return Resultado.CREDENCIAL
     anexar(jira, ctx.chave, nome_do_relatorio_qa(ctx.chave), relatorio)
     anexar_evidencias(jira, ctx.chave, [caminho for caminho, _ in lidas])

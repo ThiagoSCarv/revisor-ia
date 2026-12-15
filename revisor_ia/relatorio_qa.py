@@ -235,18 +235,20 @@ def _resumo_curto(texto: str) -> str:
 
 
 def montar_comentario_qa(chave: str, sombra: bool, testes: list[ResultadoTeste], devolve: bool, *,
-                         devolucao_ligada: bool) -> dict:
+                         devolucao_ligada: bool, preparo_banco: PreparoBanco | None) -> dict:
     """`devolve` é a decisão de `deve_devolver`; `devolucao_ligada` é o REVISOR_DEVOLVER (obrigatório: sem ele o
-    comentário podia dizer que devolve com a devolução desligada)."""
+    comentário podia dizer que devolve com a devolução desligada). Banco que não voltou à master é o 1º parágrafo."""
     achados = _achados_ordenados(testes)
     contagem = {gravidade: sum(1 for _, achado in achados if achado["gravidade"] == gravidade)
                 for gravidade in GravidadeTeste}
     veredito = _veredito(sombra, devolve, devolucao_ligada, resultado_completo(testes))
-    blocos = [_titulo(f"{_prefixo(sombra)} · teste de usuário"),
-              _paragrafo(_texto(veredito, negrito=True)),
-              _paragrafo(_texto(f"Achados do teste: {contagem[GravidadeTeste.BLOQUEANTE]} bloqueante(s), "
-                                f"{contagem[GravidadeTeste.ALTA]} alta(s), {contagem[GravidadeTeste.MEDIA]} "
-                                f"média(s), {contagem[GravidadeTeste.BAIXA]} baixa(s)."))]
+    blocos = [_titulo(f"{_prefixo(sombra)} · teste de usuário")]
+    if preparo_banco and preparo_banco.falha_ao_devolver:
+        blocos.append(_paragrafo(_texto(preparo_banco.falha_ao_devolver, negrito=True)))
+    blocos += [_paragrafo(_texto(veredito, negrito=True)),
+               _paragrafo(_texto(f"Achados do teste: {contagem[GravidadeTeste.BLOQUEANTE]} bloqueante(s), "
+                                 f"{contagem[GravidadeTeste.ALTA]} alta(s), {contagem[GravidadeTeste.MEDIA]} "
+                                 f"média(s), {contagem[GravidadeTeste.BAIXA]} baixa(s)."))]
     for teste in testes:
         if teste.saida is None:
             blocos.append(_paragrafo(_texto(f"O tester {teste.papel} não rodou: {_resumo_curto(teste.falha or '')}")))

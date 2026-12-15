@@ -38,6 +38,7 @@ class Resultado(StrEnum):
     TESTE_OK = "teste_ok"
     TESTE_DEVOLVIDO = "teste_devolvido"
     TESTE_SEM_DEVOLUCAO = "teste_sem_devolucao"
+    TESTE_INCOMPLETO = "teste_incompleto"
 
 
 class SituacaoVerificacao(StrEnum):

@@ -1,6 +1,8 @@
 import json
+import os
 from pathlib import Path
 
+import pytest
 from jsonschema import Draft202012Validator
 
 from conftest import achado, saida
@@ -10,7 +12,8 @@ from revisor_ia.migracao import AnaliseMigracao
 from revisor_ia.modelos import Metricas
 from revisor_ia.preparar_banco import PreparoBanco
 from revisor_ia.publicador import Contexto
-from revisor_ia.relatorio_qa import (ResultadoTeste, deve_devolver, evidencias_validas, montar_comentario_qa,
+from revisor_ia.relatorio_qa import (VEREDITO_APROVADO, VEREDITO_INCOMPLETO, ResultadoTeste, deve_devolver,
+                                     evidencias_validas, montar_comentario_qa, resultado_completo,
                                      montar_relatorio)
 
 SCHEMA_TESTER = json.loads((Path(__file__).parent.parent / "revisor_ia" / "schema_tester.json")
@@ -250,3 +253,48 @@ def test_comentario_avisa_tester_que_falhou_e_incompleto():
         "PROJ-1", False, [rodada(saida_tester=saida_teste(incompleto=True)), rodada("permissoes", falha="erro X")],
         False))
     assert "incompleto" in texto and "permissoes" in texto and "não rodou" in texto
+
+
+@pytest.mark.parametrize("testes", [
+    [],
+    [rodada(falha="estourou o tempo"), rodada("permissoes", falha="erro")],
+    [rodada(saida_tester=saida_teste(incompleto=True)), rodada("permissoes", saida_teste())],
+    [rodada(saida_tester=saida_teste()), rodada("permissoes", falha="erro")],
+])
+def test_sem_resultado_completo_nao_aprova(testes):
+    assert resultado_completo(testes) is False
+    texto = _texto_comentario(montar_comentario_qa("PROJ-1", False, testes, False))
+    assert VEREDITO_INCOMPLETO in texto and "Aprovado" not in texto
+
+
+def test_resultado_completo_aprova():
+    testes = [rodada(saida_tester=saida_teste()), rodada("permissoes", saida_teste())]
+    assert resultado_completo(testes) is True
+    assert VEREDITO_APROVADO in _texto_comentario(montar_comentario_qa("PROJ-1", False, testes, False))
+
+
+def test_incompleto_com_alta_continua_reprovado():
+    testes = [rodada(saida_tester=saida_teste([achado_teste("alta")], incompleto=True))]
+    texto = _texto_comentario(montar_comentario_qa("PROJ-1", False, testes, True))
+    assert "será devolvido" in texto and VEREDITO_INCOMPLETO not in texto
+
+
+def _symlink_suportado(tmp_path):
+    try:
+        os.symlink(tmp_path, tmp_path / "teste-link")
+    except (OSError, NotImplementedError):
+        return False
+    (tmp_path / "teste-link").unlink()
+    return True
+
+
+def test_symlink_dentro_da_pasta_apontando_para_fora_e_descartado(tmp_path):
+    if not _symlink_suportado(tmp_path):
+        pytest.skip("symlink não suportado neste sistema")
+    pasta = tmp_path / "rodada"
+    pasta.mkdir()
+    (tmp_path / "segredo.png").write_bytes(b"x")
+    (pasta / "link.png").symlink_to(tmp_path / "segredo.png")
+    (pasta / "ok.png").write_bytes(b"x")
+    resultado = saida_teste([achado_teste(evidencias=["link.png", "ok.png"])])
+    assert evidencias_validas([rodada(saida_tester=resultado)], pasta) == [(pasta / "ok.png").resolve()]

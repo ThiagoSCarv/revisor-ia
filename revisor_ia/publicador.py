@@ -405,6 +405,7 @@ def nome_do_relatorio_qa(chave: str) -> str:
 
 
 def _texto_do_zip(caminho: Path) -> str | None:
+    """Texto de todos os membros, ou None se a soma declarada passar do limite (a leitura para no tamanho declarado)."""
     with zipfile.ZipFile(caminho) as arquivo:
         membros = arquivo.infolist()
         if sum(membro.file_size for membro in membros) > LIMITE_ZIP_DESCOMPACTADO:
@@ -412,43 +413,71 @@ def _texto_do_zip(caminho: Path) -> str | None:
         return "\n".join(arquivo.read(membro).decode("utf-8", errors="replace") for membro in membros)
 
 
-def _evidencias_conferidas(evidencias: list[Path]) -> tuple[list[Path], list[str]]:
-    """(evidências que podem ir ao Jira, texto das de texto ou zip, para o filtro de vazamento).
+def _texto_da_evidencia(caminho: Path) -> str | None:
+    """'' para print e vídeo (não há texto a conferir); None se a evidência de texto ou zip não pôde ser lida."""
+    sufixo = caminho.suffix.lower()
+    try:
+        if sufixo == ".md":
+            return caminho.read_text(encoding="utf-8", errors="replace")
+        if sufixo == ".zip":
+            return _texto_do_zip(caminho)
+    except Exception:  # zip corrompido sobe zlib.error, EOFError, NotImplementedError...: falha fechada
+        return None
+    return ""
 
-    Print e vídeo não têm como ser lidos; um zip ilegível ou grande demais para conferir fica de fora.
+
+def _conferir_evidencias(caminhos: list[Path]) -> tuple[list[tuple[Path, str]], list[str]]:
+    """Filtro de tamanho e tipo primeiro (um zip grande nem é aberto); depois a leitura do que tem texto.
+
+    Devolve ((caminho, texto) das que podem ir, nomes das que não vão). Print e vídeo não têm como ser lidos.
     """
-    conferidas, textos = [], []
-    for caminho in evidencias:
-        sufixo = caminho.suffix.lower()
-        try:
-            if sufixo == ".md":
-                textos.append(caminho.read_text(encoding="utf-8", errors="replace"))
-            elif sufixo == ".zip":
-                texto = _texto_do_zip(caminho)
-                if texto is None:
-                    continue
-                textos.append(texto)
-        except (OSError, zipfile.BadZipFile, RuntimeError):
-            if sufixo == ".zip":
-                continue
-        conferidas.append(caminho)
-    return conferidas, textos
+    anexaveis, recusadas = separar_evidencias(caminhos)
+    lidas = []
+    for caminho in anexaveis:
+        texto = _texto_da_evidencia(caminho)
+        if texto is None:
+            recusadas.append(caminho.name)
+        else:
+            lidas.append((caminho, texto))
+    return lidas, recusadas
+
+
+def evidencias_publicaveis(caminhos: list[Path], credenciais: dict[str, str],
+                           exatas: dict[str, str] | None = None) -> tuple[list[Path], list[str]]:
+    """(evidências que podem ir ao Jira, nomes das que não vão: tamanho, tipo, ilegível ou com credencial).
+
+    Rode antes de montar o relatório, para que as recusadas apareçam nele como não anexadas.
+    """
+    lidas, recusadas = _conferir_evidencias(caminhos)
+    publicaveis = []
+    for caminho, texto in lidas:
+        if texto and credencial_vazada({"evidencia": texto}, credenciais, exatas):
+            recusadas.append(caminho.name)
+        else:
+            publicaveis.append(caminho)
+    return publicaveis, recusadas
 
 
 def publicar_teste_usuario(jira, config: Configuracao, ctx: Contexto, relatorio: str, comentario: dict,
-                           evidencias: list[Path], devolve: bool) -> str:
-    """Publica o fechamento do teste de usuário; devolve só se `devolve`, com a devolução ligada e fora da sombra."""
-    conferidas, textos = _evidencias_conferidas(evidencias)
-    vazada = credencial_vazada({"relatorio": relatorio, "comentario": comentario, "evidencias": textos},
+                           evidencias: list[Path], devolve: bool, completo: bool = True) -> str:
+    """Publica o fechamento do teste de usuário; devolve só se `devolve`, com a devolução ligada e fora da sombra.
+
+    `evidencias` já deve vir de `evidencias_publicaveis`; a conferência se repete aqui como defesa: evidência
+    ilegível não vai, e credencial em qualquer parte descarta a publicação inteira. `completo` é falso quando algum
+    tester não rodou ou parou no meio: sem devolução, o resultado é TESTE_INCOMPLETO, nunca TESTE_OK.
+    """
+    lidas, _ = _conferir_evidencias(evidencias)
+    vazada = credencial_vazada({"relatorio": relatorio, "comentario": comentario,
+                                "evidencias": [texto for _, texto in lidas]},
                                config.credenciais(), config.credenciais_teste())
     if vazada:
         comentar(jira, ctx.chave, comentario_aviso(ctx.sombra, MSG_CREDENCIAL_TESTE.format(nome=vazada)))
         return Resultado.CREDENCIAL
     anexar(jira, ctx.chave, nome_do_relatorio_qa(ctx.chave), relatorio)
-    anexar_evidencias(jira, ctx.chave, conferidas)
+    anexar_evidencias(jira, ctx.chave, [caminho for caminho, _ in lidas])
     comentar(jira, ctx.chave, comentario)
     if not devolve:
-        return Resultado.TESTE_OK
+        return Resultado.TESTE_OK if completo else Resultado.TESTE_INCOMPLETO
     if not config.devolver or ctx.sombra:
         return Resultado.TESTE_SEM_DEVOLUCAO
     return _devolver_ou_avisar(jira, ctx, Resultado.TESTE_DEVOLVIDO)

@@ -29,6 +29,7 @@ VEREDITO_SOMBRA = "Reprovado no teste de usuário. Modo sombra: o chamado não f
 VEREDITO_DESLIGADA = "Reprovado no teste de usuário. Devolução automática desligada: o chamado não foi devolvido."
 VEREDITO_APROVADO = ("Aprovado no teste de usuário: nenhum achado bloqueante ou de gravidade alta, nem grave na "
                      "revisão de código.")
+VEREDITO_INCOMPLETO = "Teste de usuário sem resultado completo: o chamado não foi devolvido."
 
 
 @dataclass
@@ -52,6 +53,11 @@ def deve_devolver(saida_revisao: dict | None, testes: list[ResultadoTeste]) -> b
         return True
     return any(achado["gravidade"] in GRAVIDADES_QUE_DEVOLVEM
                for teste in testes for achado in _achados_do_teste(teste))
+
+
+def resultado_completo(testes: list[ResultadoTeste]) -> bool:
+    """Falso sem tester, com tester que não deu saída ou com resultado incompleto: aí não se aprova."""
+    return bool(testes) and all(teste.saida is not None and not teste.saida.get("incompleto") for teste in testes)
 
 
 def evidencias_validas(testes: list[ResultadoTeste], pasta: Path) -> list[Path]:
@@ -207,13 +213,13 @@ def montar_relatorio(chave: str, preparo_banco: PreparoBanco | None, saida_revis
     partes = (_cabecalho(chave, preparo_banco, testes, ctx) + _secao_banco(preparo_banco)
               + _secao_achados_dos_testes(testes) + _secao_revisao(saida_revisao) + _secao_casos(testes)
               + _secao_lista("Dados não limpos", nao_limpos)
-              + _secao_lista("Evidências não anexadas (tamanho ou tipo)", nao_anexados))
+              + _secao_lista("Evidências não anexadas (tamanho, tipo, ilegível ou com credencial)", nao_anexados))
     return "\n\n".join(partes) + "\n"
 
 
-def _veredito(sombra: bool, devolve: bool, devolucao_ligada: bool) -> str:
+def _veredito(sombra: bool, devolve: bool, devolucao_ligada: bool, completo: bool) -> str:
     if not devolve:
-        return VEREDITO_APROVADO
+        return VEREDITO_APROVADO if completo else VEREDITO_INCOMPLETO
     if sombra:
         return VEREDITO_SOMBRA
     if not devolucao_ligada:
@@ -234,8 +240,9 @@ def montar_comentario_qa(chave: str, sombra: bool, testes: list[ResultadoTeste],
     achados = _achados_ordenados(testes)
     contagem = {gravidade: sum(1 for _, achado in achados if achado["gravidade"] == gravidade)
                 for gravidade in GravidadeTeste}
+    veredito = _veredito(sombra, devolve, devolucao_ligada, resultado_completo(testes))
     blocos = [_titulo(f"{_prefixo(sombra)} · teste de usuário"),
-              _paragrafo(_texto(_veredito(sombra, devolve, devolucao_ligada), negrito=True)),
+              _paragrafo(_texto(veredito, negrito=True)),
               _paragrafo(_texto(f"Achados do teste: {contagem[GravidadeTeste.BLOQUEANTE]} bloqueante(s), "
                                 f"{contagem[GravidadeTeste.ALTA]} alta(s), {contagem[GravidadeTeste.MEDIA]} "
                                 f"média(s), {contagem[GravidadeTeste.BAIXA]} baixa(s)."))]

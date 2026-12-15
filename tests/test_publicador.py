@@ -1,17 +1,19 @@
 import base64
+import struct
 import json
 import zipfile
 
 import pytest
 
 from conftest import FakeJira, achado, config_teste, saida, textos_dos_comentarios
+from revisor_ia import publicador
 from revisor_ia.config import STATUS_DEVOLUCAO
 from revisor_ia.constantes import Resultado
 from revisor_ia.jira import ErroJira, adf_para_texto
 from revisor_ia.modelos import Metricas
 from revisor_ia.publicador import (LIMITE_ANEXO_BYTES, ComentarioPublico, Contexto, FalhaComentario, anexar_evidencias,
                                    comentario_aviso, credencial_vazada, montar_comentario, separar_evidencias,
-                                   publicar_revisao, publicar_teste_usuario)
+                                   evidencias_publicaveis, publicar_revisao, publicar_teste_usuario)
 
 
 def contexto(**campos):
@@ -599,3 +601,86 @@ def test_comentario_do_teste_publico_sobe():
     with pytest.raises(ComentarioPublico):
         publicar_teste_usuario(jira, config_qa(devolver=True), contexto(), RELATORIO, comentario_qa(), [], True)
     assert jira.transicionados == []
+
+
+def _zip_com_deflate_corrompido(caminho):
+    with zipfile.ZipFile(caminho, "w", zipfile.ZIP_DEFLATED) as arquivo:
+        arquivo.writestr("trace.trace", "x" * 5000)
+    dados = bytearray(caminho.read_bytes())
+    tamanho_nome, tamanho_extra = struct.unpack("<HH", dados[26:30])
+    inicio = 30 + tamanho_nome + tamanho_extra
+    dados[inicio:inicio + 4] = b"\xff\xff\xff\xff"  # BTYPE=11: bloco inválido, o zlib recusa
+    caminho.write_bytes(bytes(dados))
+    return caminho
+
+
+def test_zip_com_deflate_corrompido_nao_derruba_e_nao_vai(tmp_path):
+    corrompido = _zip_com_deflate_corrompido(tmp_path / "trace.zip")
+    with pytest.raises(Exception) as erro, zipfile.ZipFile(corrompido) as arquivo:
+        arquivo.read("trace.trace")
+    assert not isinstance(erro.value, zipfile.BadZipFile)
+    ok = _arquivo(tmp_path, "a.png")
+    jira = FakeJira()
+    assert publicar_teste_usuario(jira, config_qa(), contexto(), RELATORIO, comentario_qa(), [corrompido, ok],
+                                  False) == Resultado.TESTE_OK
+    assert [anexo[1] for anexo in jira.anexos] == ["relatorio-qa-PROJ-1.md", "a.png"]
+
+
+def test_md_ilegivel_nao_vai_sem_ser_conferido(tmp_path):
+    ilegivel = tmp_path / "passos.md"
+    ilegivel.mkdir()
+    jira = FakeJira()
+    assert publicar_teste_usuario(jira, config_qa(), contexto(), RELATORIO, comentario_qa(), [ilegivel],
+                                  False) == Resultado.TESTE_OK
+    assert [anexo[1] for anexo in jira.anexos] == ["relatorio-qa-PROJ-1.md"]
+
+
+def test_evidencias_publicaveis_lista_as_recusadas(tmp_path):
+    config = config_qa()
+    ok_png = _arquivo(tmp_path, "a.png")
+    ok_md = tmp_path / "b.md"
+    ok_md.write_text("passos sem senha", encoding="utf-8")
+    vazou = tmp_path / "c.md"
+    vazou.write_text("digitou persona-123", encoding="utf-8")
+    ilegivel = tmp_path / "d.md"
+    ilegivel.mkdir()
+    corrompido = _zip_com_deflate_corrompido(tmp_path / "e.zip")
+    grande = _arquivo(tmp_path, "f.webm", LIMITE_ANEXO_BYTES + 1)
+    exe = _arquivo(tmp_path, "g.exe")
+    caminhos = [ok_png, ok_md, vazou, ilegivel, corrompido, grande, exe, tmp_path / "sumiu.zip"]
+    publicaveis, recusadas = evidencias_publicaveis(caminhos, config.credenciais(), config.credenciais_teste())
+    assert publicaveis == [ok_png, ok_md]
+    assert sorted(recusadas) == ["c.md", "d.md", "e.zip", "f.webm", "g.exe", "sumiu.zip"]
+
+
+def test_zip_acima_do_limite_de_anexo_nem_e_aberto(tmp_path, monkeypatch):
+    grande = tmp_path / "trace.zip"
+    with zipfile.ZipFile(grande, "w") as arquivo:
+        arquivo.writestr("trace.trace", "x" * 100)
+    aberturas = []
+    original = zipfile.ZipFile
+
+    def zip_vigiado(*args, **kwargs):
+        aberturas.append(args)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(publicador, "LIMITE_ANEXO_BYTES", 10)
+    monkeypatch.setattr(publicador.zipfile, "ZipFile", zip_vigiado)
+    assert evidencias_publicaveis([grande], {}) == ([], ["trace.zip"])
+    jira = FakeJira()
+    publicar_teste_usuario(jira, config_qa(), contexto(), RELATORIO, comentario_qa(), [grande], False)
+    assert aberturas == []
+    assert [anexo[1] for anexo in jira.anexos] == ["relatorio-qa-PROJ-1.md"]
+
+
+def test_teste_incompleto_sem_devolucao_nao_e_ok():
+    jira = FakeJira()
+    assert publicar_teste_usuario(jira, config_qa(), contexto(), RELATORIO, comentario_qa(), [], False,
+                                  completo=False) == Resultado.TESTE_INCOMPLETO
+    assert len(jira.comentarios) == 1 and jira.transicionados == []
+
+
+def test_teste_incompleto_com_devolucao_continua_devolvendo():
+    jira = FakeJira()
+    assert publicar_teste_usuario(jira, config_qa(devolver=True), contexto(), RELATORIO, comentario_qa(), [], True,
+                                  completo=False) == Resultado.TESTE_DEVOLVIDO

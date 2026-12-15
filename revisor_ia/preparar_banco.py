@@ -1,8 +1,10 @@
 """Prepara o banco do ERP para subir a branch e o devolve à versão da master no fim.
 
 Antes de subir o ERP da branch, as linhas de CF_VERSAO_ERP acima da versão da master são apagadas, para que os
-blocos novos do AtualizarErp rodem. No fim (mesmo com erro) as linhas criadas pela rodada são apagadas de novo e o
-banco volta à versão da master. Se essa devolução falhar, vira aviso em falha_ao_devolver, nunca silêncio.
+blocos novos do AtualizarErp rodem. No fim (mesmo com erro ou Ctrl-C), com ou sem reset, a versão do banco é lida
+de novo: se ficou numa versão da branch (uma das novas, ou acima da master num banco que começou nela ou abaixo),
+as linhas acima da master são apagadas e o banco volta a ela. Versão de outra branch que já estava lá não é mexida.
+Se essa devolução falhar, vira aviso em falha_ao_devolver, nunca silêncio.
 """
 
 import logging
@@ -11,11 +13,12 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 from .banco_erp import TABELA_VERSAO, BancoErp, LinhaVersao, SemLinhaDaMaster
-from .migracao import AnaliseMigracao
+from .migracao import AnaliseMigracao, acima_de
 
 log = logging.getLogger("revisor_ia")
 
 VERSAO_DESCONHECIDA = "desconhecida"
+SEM_RESET = "o banco não foi resetado para a versão da master antes de subir a branch"
 
 MSG_BANCO_NAO_DEVOLVIDO = (
     "ATENÇÃO: o banco do ERP NÃO voltou para a versão da master ({master}); a versão atual dele é {atual}. "
@@ -27,13 +30,22 @@ MSG_BANCO_NAO_DEVOLVIDO = (
 
 @dataclass
 class PreparoBanco:
+    """Estado do banco do ERP na rodada.
+
+    versao_inicial: versão vista antes de subir o ERP (a da master depois do reset); None se não foi lida.
+    blocos_rodam: os blocos novos da branch tinham como rodar na subida (banco na master, abaixo dela ou numa
+    versão nova da branch); é o que dá sentido ao conferir_versao.
+    devolucao_tentada: o fim tentou devolver o banco à master (apagou linhas, ou falhou ao ler ou apagar).
+    """
     analise: AnaliseMigracao
     resetou: bool = False
     excluidas_antes: list[LinhaVersao] = field(default_factory=list)
     excluidas_depois: list[LinhaVersao] = field(default_factory=list)
     achados: list[str] = field(default_factory=list)
     falha_ao_devolver: str | None = None
-    devolver_no_fim: bool = False
+    versao_inicial: str | None = None
+    blocos_rodam: bool = False
+    devolucao_tentada: bool = False
 
 
 def _versoes(linhas: list[LinhaVersao]) -> str:
@@ -42,8 +54,7 @@ def _versoes(linhas: list[LinhaVersao]) -> str:
 
 def _achados_da_idempotencia(idempotencia: dict | None) -> list[str]:
     if idempotencia is None:
-        return ["A verificação de idempotência dos blocos novos do AtualizarErp não rodou: o banco não foi "
-                "preparado para as migrações da branch."]
+        return [f"A verificação de idempotência dos blocos novos do AtualizarErp não rodou, por isso {SEM_RESET}."]
     falhas = []
     if not idempotencia.get("idempotente"):
         falhas.append("não são idempotentes")
@@ -53,25 +64,42 @@ def _achados_da_idempotencia(idempotencia: dict | None) -> list[str]:
         return []
     motivos = "; ".join(f"{motivo.get('versao', '?')}: {motivo.get('motivo', '')}"
                         for motivo in idempotencia.get("motivos") or [])
-    achado = (f"Os blocos novos do AtualizarErp {' e '.join(falhas)}, por isso o banco não foi preparado para as "
-              "migrações da branch.")
+    achado = f"Os blocos novos do AtualizarErp {' e '.join(falhas)}, por isso {SEM_RESET}."
     return [f"{achado} Motivos: {motivos}." if motivos else achado]
 
 
 def _motivos_para_nao_resetar(analise: AnaliseMigracao, idempotencia: dict | None) -> list[str]:
     achados = []
     if analise.problema:
-        achados.append(f"O banco não foi preparado para as migrações da branch: {analise.problema}")
+        achados.append(f"O banco não foi resetado para a versão da master antes de subir a branch: {analise.problema}")
     return achados + _achados_da_idempotencia(idempotencia)
 
 
+def _da_rodada(preparo: PreparoBanco, atual: str) -> bool:
+    """A versão do fim é da branch: uma das novas, ou acima da master num banco que começou na master ou abaixo."""
+    analise = preparo.analise
+    if atual in analise.novas:
+        return True
+    inicio = preparo.versao_inicial
+    return (acima_de(atual, analise.versao_master) and inicio is not None
+            and not acima_de(inicio, analise.versao_master))
+
+
 def _devolver(preparo: PreparoBanco, banco: BancoErp) -> None:
+    """Decide pelo estado do fim: só apaga se o banco ficou numa versão da branch; nunca grava versão."""
     master = preparo.analise.versao_master
     try:
+        atual = banco.versao_atual()
+        if not _da_rodada(preparo, atual):
+            log.info("Banco do ERP na versão %s no fim, fora das migrações da branch: nada a devolver",
+                     atual or VERSAO_DESCONHECIDA)
+            return
+        preparo.devolucao_tentada = True
         preparo.excluidas_depois = banco.excluir_acima_de(master)
         log.info("Banco do ERP devolvido à versão %s; linhas excluídas: %s", master,
                  _versoes(preparo.excluidas_depois))
     except BaseException as erro:
+        preparo.devolucao_tentada = True
         interrompido = not isinstance(erro, Exception)
         atual = VERSAO_DESCONHECIDA
         if not interrompido:  # com Ctrl-C não vale esperar outra ida ao banco: a versão fica desconhecida
@@ -85,19 +113,25 @@ def _devolver(preparo: PreparoBanco, banco: BancoErp) -> None:
             raise
 
 
-def _banco_na_master(preparo: PreparoBanco, banco: BancoErp) -> bool:
-    """Sem reset, os blocos novos só rodam se o banco já estiver na versão da master; aí ele é devolvido no fim."""
-    master = preparo.analise.versao_master
+def _ler_versao_inicial(preparo: PreparoBanco, banco: BancoErp) -> None:
+    """Sem reset, os blocos novos só rodam se o banco estiver na master, abaixo dela ou numa versão nova da branch."""
+    analise = preparo.analise
+    master = analise.versao_master
     try:
         atual = banco.versao_atual()
     except Exception as erro:
-        preparo.achados.append(f"Não foi possível ler a versão do banco do ERP ({type(erro).__name__}): não dá para "
-                               f"saber se ele está na versão da master ({master}) nem devolvê-lo a ela no fim.")
-        return False
-    if atual != master:
-        return False
-    log.info("Banco do ERP já está na versão %s: os blocos novos vão rodar e ele será devolvido no fim", master)
-    return True
+        preparo.achados.append(f"Não foi possível ler a versão do banco do ERP antes de subir a branch "
+                               f"({type(erro).__name__}): não dá para saber se os blocos novos vão rodar; no fim ele "
+                               f"é devolvido à versão da master ({master}) se ficar numa versão da branch.")
+        return
+    preparo.versao_inicial = atual
+    preparo.blocos_rodam = atual in analise.novas or not acima_de(atual, master)
+    if preparo.blocos_rodam:
+        log.info("Banco do ERP na versão %s: os blocos novos vão rodar e ele será devolvido à %s no fim",
+                 atual or VERSAO_DESCONHECIDA, master)
+    else:
+        preparo.achados.append(f"O banco está na versão {atual}, acima da master ({master}) e fora das migrações "
+                               "da branch: os blocos novos não rodam nesta subida e o banco não é mexido.")
 
 
 def _resetar(preparo: PreparoBanco, banco: BancoErp) -> None:
@@ -108,10 +142,11 @@ def _resetar(preparo: PreparoBanco, banco: BancoErp) -> None:
     except SemLinhaDaMaster:
         sem_linha_da_master = True
     if sem_linha_da_master:
-        preparo.achados.append(f"O banco não tem linha da versão da master ({master}) em {TABELA_VERSAO}: o banco "
-                               "não foi preparado para as migrações da branch.")
+        preparo.achados.append(f"O banco não tem linha da versão da master ({master}) em {TABELA_VERSAO}, por isso "
+                               "não foi resetado para a versão da master antes de subir a branch.")
         return
-    preparo.resetou = preparo.devolver_no_fim = True
+    preparo.resetou = preparo.blocos_rodam = True
+    preparo.versao_inicial = master
     log.info("Banco do ERP voltou à versão %s para a branch; linhas excluídas: %s", master,
              _versoes(preparo.excluidas_antes))
 
@@ -119,17 +154,16 @@ def _resetar(preparo: PreparoBanco, banco: BancoErp) -> None:
 @contextmanager
 def banco_preparado(analise: AnaliseMigracao, banco: BancoErp, idempotencia: dict | None) -> Iterator[PreparoBanco]:
     preparo = PreparoBanco(analise)
-    if not analise.novas and analise.problema:  # colisão com a master: sem bloco novo, o banco nem é tocado
-        preparo.achados.append(f"Problema na numeração do AtualizarErp: {analise.problema}")
-    if analise.novas:
-        preparo.achados = _motivos_para_nao_resetar(analise, idempotencia)
-        if preparo.achados:
-            preparo.devolver_no_fim = _banco_na_master(preparo, banco)
-        else:
-            _resetar(preparo, banco)
-    if not preparo.devolver_no_fim:
+    if not analise.novas:  # sem bloco novo o banco nem é tocado; colisão com a master ainda vira achado
+        if analise.problema:
+            preparo.achados.append(f"Problema na numeração do AtualizarErp: {analise.problema}")
         yield preparo
         return
+    preparo.achados = _motivos_para_nao_resetar(analise, idempotencia)
+    if not preparo.achados:
+        _resetar(preparo, banco)
+    if not preparo.resetou:
+        _ler_versao_inicial(preparo, banco)
     try:
         yield preparo
     finally:
@@ -138,7 +172,7 @@ def banco_preparado(analise: AnaliseMigracao, banco: BancoErp, idempotencia: dic
 
 def conferir_versao(preparo: PreparoBanco, banco: BancoErp) -> str | None:
     novas = preparo.analise.novas
-    if not novas or not preparo.devolver_no_fim:  # sem isso os blocos novos não tinham como rodar
+    if not novas or not preparo.blocos_rodam:  # sem isso os blocos novos não tinham como rodar
         return None
     esperada = novas[-1]
     try:

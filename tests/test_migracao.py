@@ -53,6 +53,14 @@ def test_proxima_vira_o_digito():
     assert migracao.proxima("206.9") == "207.0"
 
 
+@pytest.mark.parametrize("versao, referencia, esperado", [
+    ("206.2", "206.1", True), ("207.0", "206.9", True), ("206.10", "206.9", True), ("206.1", "206.1", False),
+    ("205.9", "206.1", False), ("", "206.1", False), ("abc", "206.1", False), ("206.2", "", False),
+])
+def test_acima_de_compara_pela_ordem_numerica(versao, referencia, esperado):
+    assert migracao.acima_de(versao, referencia) is esperado
+
+
 def test_versoes_ordena_numericamente_e_sem_repetir():
     texto = atualizar_erp(("206.8", "206.10"), ("206.0", "206.9")) + 'atualizarVersao("206.9");\n'
     assert migracao.versoes(texto) == ["206.9", "206.10"]

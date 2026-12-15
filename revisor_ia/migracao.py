@@ -58,6 +58,14 @@ def _chave(versao: str) -> tuple[int, int]:
     return int(maior), int(menor)
 
 
+def acima_de(versao: str, referencia: str) -> bool:
+    """Ordem numérica (206.10 > 206.9); versão fora do formato X.Y nunca está acima."""
+    try:
+        return _chave(versao) > _chave(referencia)
+    except (ValueError, AttributeError):
+        return False
+
+
 def versoes(texto: str) -> list[str]:
     return sorted({f"{maior}.{menor}" for maior, menor in PADRAO_VERSAO.findall(texto)}, key=_chave)
 

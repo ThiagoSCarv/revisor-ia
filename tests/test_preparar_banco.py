@@ -2,9 +2,12 @@ import logging
 
 import pytest
 
+from revisor_ia import migracao
 from revisor_ia.banco_erp import LinhaVersao, SemLinhaDaMaster
 from revisor_ia.migracao import AnaliseMigracao
 from revisor_ia.preparar_banco import MSG_BANCO_NAO_DEVOLVIDO, banco_preparado, conferir_versao
+from revisor_ia.relatorio_qa import montar_relatorio
+from test_migracao import HEAD, GitFalso, atualizar_erp, bloco
 
 IDEMPOTENTE = {"idempotente": True, "mysql_e_oracle": True, "motivos": []}
 NAO_IDEMPOTENTE = {"idempotente": False, "mysql_e_oracle": True,
@@ -268,6 +271,21 @@ def test_conferir_versao_sem_devolver_no_fim_nao_confere():
         leituras = banco.leituras
         assert conferir_versao(preparo, banco) is None
         assert banco.leituras == leituras
+
+
+def test_colisao_com_a_master_sem_versao_nova_chega_ao_relatorio():
+    master = atualizar_erp(("206.0", "206.1"), ("206.1", "206.2"), ("206.2", "206.3"))
+    branch = atualizar_erp(("206.0", "206.1"), ("206.1", "206.2"))
+    diff = ("--- a/AtualizarErp.java\n+++ b/AtualizarErp.java\n@@ -3,0 +4,4 @@\n"
+            + "".join(f"+{linha}\n" for linha in bloco("206.1", "206.2").splitlines()))
+    analise = migracao.analisar(GitFalso(master=master, branch=branch, diff=diff), HEAD)
+    assert analise.novas == [] and analise.problema
+    banco = _BancoFalso(["206.3"], falhar_leitura=True)
+    with banco_preparado(analise, banco, None) as preparo:
+        pass
+    assert banco.exclusoes == 0 and banco.leituras == 0
+    assert any("renumere para 206.4" in achado for achado in preparo.achados)
+    assert "renumere para 206.4" in montar_relatorio("PROJ-1", preparo, None, [], [])
 
 
 def test_conferir_versao_com_leitura_falhando_vira_achado():

@@ -119,6 +119,8 @@ def _resetar(preparo: PreparoBanco, banco: BancoErp) -> None:
 @contextmanager
 def banco_preparado(analise: AnaliseMigracao, banco: BancoErp, idempotencia: dict | None) -> Iterator[PreparoBanco]:
     preparo = PreparoBanco(analise)
+    if not analise.novas and analise.problema:  # colisão com a master: sem bloco novo, o banco nem é tocado
+        preparo.achados.append(f"Problema na numeração do AtualizarErp: {analise.problema}")
     if analise.novas:
         preparo.achados = _motivos_para_nao_resetar(analise, idempotencia)
         if preparo.achados:

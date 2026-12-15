@@ -33,6 +33,7 @@ class PreparoBanco:
     excluidas_depois: list[LinhaVersao] = field(default_factory=list)
     achados: list[str] = field(default_factory=list)
     falha_ao_devolver: str | None = None
+    devolver_no_fim: bool = False
 
 
 def _versoes(linhas: list[LinhaVersao]) -> str:
@@ -70,35 +71,63 @@ def _devolver(preparo: PreparoBanco, banco: BancoErp) -> None:
         preparo.excluidas_depois = banco.excluir_acima_de(master)
         log.info("Banco do ERP devolvido à versão %s; linhas excluídas: %s", master,
                  _versoes(preparo.excluidas_depois))
-    except Exception as erro:
-        try:
-            atual = banco.versao_atual() or VERSAO_DESCONHECIDA
-        except Exception:
-            atual = VERSAO_DESCONHECIDA
+    except BaseException as erro:
+        interrompido = not isinstance(erro, Exception)
+        atual = VERSAO_DESCONHECIDA
+        if not interrompido:  # com Ctrl-C não vale esperar outra ida ao banco: a versão fica desconhecida
+            try:
+                atual = banco.versao_atual() or VERSAO_DESCONHECIDA
+            except Exception:
+                pass
         preparo.falha_ao_devolver = MSG_BANCO_NAO_DEVOLVIDO.format(master=master, atual=atual)
         log.warning("%s (erro: %s)", preparo.falha_ao_devolver, type(erro).__name__)
+        if interrompido:
+            raise
+
+
+def _banco_na_master(preparo: PreparoBanco, banco: BancoErp) -> bool:
+    """Sem reset, os blocos novos só rodam se o banco já estiver na versão da master; aí ele é devolvido no fim."""
+    master = preparo.analise.versao_master
+    try:
+        atual = banco.versao_atual()
+    except Exception as erro:
+        preparo.achados.append(f"Não foi possível ler a versão do banco do ERP ({type(erro).__name__}): não dá para "
+                               f"saber se ele está na versão da master ({master}) nem devolvê-lo a ela no fim.")
+        return False
+    if atual != master:
+        return False
+    log.info("Banco do ERP já está na versão %s: os blocos novos vão rodar e ele será devolvido no fim", master)
+    return True
+
+
+def _resetar(preparo: PreparoBanco, banco: BancoErp) -> None:
+    master = preparo.analise.versao_master
+    sem_linha_da_master = False
+    try:
+        preparo.excluidas_antes = banco.excluir_acima_de(master)
+    except SemLinhaDaMaster:
+        sem_linha_da_master = True
+    if sem_linha_da_master:
+        preparo.achados.append(f"O banco não tem linha da versão da master ({master}) em {TABELA_VERSAO}: o banco "
+                               "não foi preparado para as migrações da branch.")
+        return
+    preparo.resetou = preparo.devolver_no_fim = True
+    log.info("Banco do ERP voltou à versão %s para a branch; linhas excluídas: %s", master,
+             _versoes(preparo.excluidas_antes))
 
 
 @contextmanager
 def banco_preparado(analise: AnaliseMigracao, banco: BancoErp, idempotencia: dict | None) -> Iterator[PreparoBanco]:
     preparo = PreparoBanco(analise)
-    if not analise.novas:
+    if analise.novas:
+        preparo.achados = _motivos_para_nao_resetar(analise, idempotencia)
+        if preparo.achados:
+            preparo.devolver_no_fim = _banco_na_master(preparo, banco)
+        else:
+            _resetar(preparo, banco)
+    if not preparo.devolver_no_fim:
         yield preparo
         return
-    preparo.achados = _motivos_para_nao_resetar(analise, idempotencia)
-    if preparo.achados:
-        yield preparo
-        return
-    try:
-        preparo.excluidas_antes = banco.excluir_acima_de(analise.versao_master)
-    except SemLinhaDaMaster:
-        preparo.achados.append(f"O banco não tem linha da versão da master ({analise.versao_master}) em "
-                               f"{TABELA_VERSAO}: o banco não foi preparado para as migrações da branch.")
-        yield preparo
-        return
-    preparo.resetou = True
-    log.info("Banco do ERP voltou à versão %s para a branch; linhas excluídas: %s", analise.versao_master,
-             _versoes(preparo.excluidas_antes))
     try:
         yield preparo
     finally:
@@ -107,7 +136,7 @@ def banco_preparado(analise: AnaliseMigracao, banco: BancoErp, idempotencia: dic
 
 def conferir_versao(preparo: PreparoBanco, banco: BancoErp) -> str | None:
     novas = preparo.analise.novas
-    if not novas:
+    if not novas or not preparo.devolver_no_fim:  # sem isso os blocos novos não tinham como rodar
         return None
     esperada = novas[-1]
     try:

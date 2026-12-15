@@ -17,6 +17,7 @@ PREFIXO_SOMBRA = "[revisão IA – teste]"
 MSG_CREDENCIAL = ("Revisão descartada: a saída do agente continha o {nome}. Responsável pelo revisor: revogue esse "
                   "token e gere outro.")
 MSG_DEVOLUCAO_FALHOU = f"Não consegui devolver o chamado para {STATUS_DEVOLUCAO}: devolva à mão."
+MSG_DEVOLUCAO_ADIADA = "Devolução decidida após o teste de usuário."
 MSG_VERIFICACAO_FALHOU = ("A verificação dos achados não rodou: os graves foram rebaixados para médio e o chamado não "
                           "foi devolvido.")
 TAMANHO_MINIMO_CREDENCIAL = 8
@@ -127,7 +128,9 @@ def _passo_qa(item: dict) -> dict:
                       _texto(f" — {'; '.join(item['passos'])}. Esperado: {item['esperado']}"))
 
 
-def _situacao_devolucao(ctx: Contexto, devolve: bool) -> str:
+def _situacao_devolucao(ctx: Contexto, devolve: bool, adiar: bool) -> str:
+    if devolve and adiar:
+        return MSG_DEVOLUCAO_ADIADA
     if devolve:
         return f"O chamado será devolvido para {STATUS_DEVOLUCAO}."
     if ctx.sombra:
@@ -135,7 +138,7 @@ def _situacao_devolucao(ctx: Contexto, devolve: bool) -> str:
     return "Devolução automática desligada: o chamado não foi devolvido."
 
 
-def _blocos_do_anexo(ctx, saida, graves, devolve) -> list[dict]:
+def _blocos_do_anexo(ctx, saida, graves, devolve, adiar) -> list[dict]:
     blocos = []
     if saida["achados"]:
         contagem = {gravidade: len(achados_de(saida, gravidade)) for gravidade, _ in GRAVIDADES_DO_ANEXO}
@@ -144,7 +147,7 @@ def _blocos_do_anexo(ctx, saida, graves, devolve) -> list[dict]:
                                         "no anexo "),
                                  _texto(nome_do_anexo(ctx), negrito=True), _texto(".")))
     if graves:
-        blocos.append(_paragrafo(_texto(_situacao_devolucao(ctx, devolve), negrito=True)))
+        blocos.append(_paragrafo(_texto(_situacao_devolucao(ctx, devolve, adiar), negrito=True)))
     return blocos
 
 
@@ -199,11 +202,11 @@ def _blocos_de_qa(roteiro, roteiro_omitido, regressao) -> list[dict]:
     return blocos + _lista_com_titulo("Regressão", regressao)
 
 
-def _blocos(ctx, saida, graves, roteiro, roteiro_omitido, devolve, avisos=(), minimo=False) -> list[dict]:
+def _blocos(ctx, saida, graves, roteiro, roteiro_omitido, devolve, adiar, avisos=(), minimo=False) -> list[dict]:
     blocos = _blocos_do_cabecalho(ctx, saida, graves, avisos)
     if not minimo:
         blocos += _blocos_do_chamado(saida)
-    blocos += _blocos_do_anexo(ctx, saida, graves, devolve)
+    blocos += _blocos_do_anexo(ctx, saida, graves, devolve, adiar)
     if not graves and not minimo:
         blocos += _blocos_de_qa(roteiro, roteiro_omitido, saida["regressao"])
     return blocos
@@ -224,13 +227,14 @@ def _maior_que_cabe(maximo: int, cabe) -> int:
     return menor
 
 
-def montar_comentario(ctx: Contexto, saida: dict, devolve: bool, limite: int = LIMITE_COMENTARIO_JSON) -> dict:
+def montar_comentario(ctx: Contexto, saida: dict, devolve: bool, limite: int = LIMITE_COMENTARIO_JSON,
+                      adiar: bool = False) -> dict:
     graves = achados_de(saida, Gravidade.GRAVE)
     roteiro = [] if graves else saida["roteiro_qa"]
 
     def documento(corrente, n_roteiro, avisos=(), minimo=False):
         return _documento(_blocos(ctx, corrente, graves, roteiro[:n_roteiro], len(roteiro) - n_roteiro, devolve,
-                                  avisos, minimo))
+                                  adiar, avisos, minimo))
 
     def cabe(candidato):
         return _tamanho_json(candidato) <= limite
@@ -324,7 +328,7 @@ def devolver(jira, chave: str) -> None:
     raise TransicaoInexistente(f"{chave} não tem transição para {STATUS_DEVOLUCAO}")
 
 
-def publicar_revisao(jira, config: Configuracao, ctx: Contexto, saida: dict) -> str:
+def publicar_revisao(jira, config: Configuracao, ctx: Contexto, saida: dict, adiar_devolucao: bool = False) -> str:
     vazada = credencial_vazada(saida, config.credenciais())
     if vazada:
         comentar(jira, ctx.chave, comentario_aviso(ctx.sombra, MSG_CREDENCIAL.format(nome=vazada)))
@@ -334,11 +338,13 @@ def publicar_revisao(jira, config: Configuracao, ctx: Contexto, saida: dict) -> 
     conteudo = montar_anexo(ctx, saida)
     if conteudo:
         anexar(jira, ctx.chave, nome_do_anexo(ctx), conteudo)
-    comentar(jira, ctx.chave, montar_comentario(ctx, saida, devolve))
+    comentar(jira, ctx.chave, montar_comentario(ctx, saida, devolve, adiar=adiar_devolucao))
     if not tem_grave:
         return Resultado.OK
     if not devolve:
         return Resultado.GRAVE_SEM_DEVOLUCAO
+    if adiar_devolucao:
+        return Resultado.GRAVE_ADIADO
     try:
         devolver(jira, ctx.chave)
         return Resultado.DEVOLVIDO

@@ -5,6 +5,7 @@ import pytest
 
 from conftest import FakeJira, achado, config_teste, saida, textos_dos_comentarios
 from revisor_ia.config import STATUS_DEVOLUCAO
+from revisor_ia.constantes import Resultado
 from revisor_ia.jira import ErroJira, adf_para_texto
 from revisor_ia.modelos import Metricas
 from revisor_ia.publicador import (ComentarioPublico, Contexto, FalhaComentario, montar_comentario,
@@ -412,3 +413,29 @@ def test_negrito_nao_comeca_nem_termina_com_espaco():
     assert "Atende ao chamado:" in negritos
     assert all(texto == texto.strip() for texto in negritos)
     assert "Atende ao chamado: não" in adf_para_texto(adf)
+
+
+def test_com_grave_e_adiar_nao_transiciona_e_avisa():
+    jira = FakeJira()
+    r = publicar_revisao(jira, config_teste(), Contexto("PROJ-1", sombra=False),
+                         saida([achado(gravidade="grave")]), adiar_devolucao=True)
+    assert r == Resultado.GRAVE_ADIADO
+    assert jira.transicionados == []
+    assert "Devolução decidida após o teste de usuário." in textos_dos_comentarios(jira)[-1]
+
+
+def test_sem_grave_e_adiar_continua_ok():
+    r = publicar_revisao(FakeJira(), config_teste(), Contexto("PROJ-1", sombra=False), saida(),
+                         adiar_devolucao=True)
+    assert r == Resultado.OK
+
+
+def test_adiar_na_sombra_nao_promete_devolucao():
+    jira = FakeJira()
+    r = publicar_revisao(jira, config_teste(), Contexto("PROJ-1", sombra=True),
+                         saida([achado(gravidade="grave")]), adiar_devolucao=True)
+    assert r == Resultado.GRAVE_SEM_DEVOLUCAO
+    assert jira.transicionados == []
+    texto = textos_dos_comentarios(jira)[-1]
+    assert "Modo sombra: o chamado não foi devolvido." in texto
+    assert "Devolução decidida após o teste de usuário." not in texto

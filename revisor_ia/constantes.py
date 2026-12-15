@@ -24,6 +24,7 @@ class Resultado(StrEnum):
     OK = "ok"
     DEVOLVIDO = "devolvido"
     GRAVE_SEM_DEVOLUCAO = "grave_sem_devolucao"
+    GRAVE_ADIADO = "grave_adiado"
     DEVOLUCAO_FALHOU = "devolucao_falhou"
     CREDENCIAL = "credencial"
     SEM_BRANCH = "sem_branch"

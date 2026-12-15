@@ -106,3 +106,20 @@ python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 
 Os testes não usam rede: Jira, Docker e Claude são substituídos por fakes, e o git roda em repositórios
 temporários.
+
+## CI/CD
+
+O workflow `.github/workflows/ci.yml` roda em todo push e pull request para `main`:
+
+1. **testes:** `ruff check .` e `pytest` no Python 3.12.
+2. **imagens:** constrói as imagens do orquestrador e do agente, com cache.
+
+Numa tag `v*` (por exemplo `git tag v1.0.0 && git push --tags`), as imagens também são publicadas no GitHub
+Container Registry:
+
+- `ghcr.io/thiagoscarv/revisor-ia-orquestrador:<versão>`
+- `ghcr.io/thiagoscarv/revisor-ia-agente:<versão>`
+
+A versão do Claude Code instalada na imagem do agente vem da variável do repositório `CLAUDE_CODE_VERSAO`
+(Settings > Secrets and variables > Actions > Variables); sem ela, vale a versão fixada no workflow. O Dependabot
+abre pull requests semanais para as actions, as dependências Python e as imagens base.

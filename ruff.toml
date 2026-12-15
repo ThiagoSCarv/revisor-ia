@@ -1,0 +1,10 @@
+line-length = 120
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "W", "B"]
+
+[lint.per-file-ignores]
+"revisor_ia/prompt.py" = ["E501"]
+"revisor_ia/publicador.py" = ["B023"]
+"tests/*" = ["E402", "E501", "E741"]

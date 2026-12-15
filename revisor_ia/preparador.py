@@ -159,7 +159,7 @@ def arquivos_do_diff(git: Git, intervalo: str) -> list[ArquivoDiff]:
     if len(blocos) != len(estatistica):
         raise ErroGit(f"diff com {len(blocos)} arquivos e numstat com {len(estatistica)} em {intervalo}")
     arquivos = []
-    for linha, bloco in zip(estatistica, blocos):
+    for linha, bloco in zip(estatistica, blocos, strict=True):
         adicionadas, removidas, caminho = linha.split("\t", 2)
         arquivos.append(ArquivoDiff(caminho, adicionadas, removidas, bloco))
     return arquivos

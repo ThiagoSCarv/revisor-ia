@@ -102,6 +102,13 @@ class FakeJira:
         self.eventos.append("anexo")
         return [{"id": "900", "filename": nome}]
 
+    def anexar_arquivo(self, chave, nome, dados, tipo):
+        if self.falha_anexo is not None:
+            raise ErroJira(self.falha_anexo, "anexo recusado")
+        self.anexos.append((chave, nome, tipo, len(dados)))
+        self.eventos.append("anexo")
+        return [{"id": "900", "filename": nome}]
+
     def transicoes(self, chave):
         return self.lista_transicoes
 

@@ -5,6 +5,7 @@ import re
 import urllib.parse
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from .config import LIMITE_COMENTARIO_JSON, STATUS_DEVOLUCAO, Configuracao
 from .jira import ErroJira
@@ -318,6 +319,30 @@ def comentar(jira, chave: str, adf: dict) -> None:
 def anexar(jira, chave: str, nome: str, conteudo: str) -> None:
     with _recusa_vira_falha_comentario():
         jira.anexar(chave, nome, conteudo)
+
+
+LIMITE_ANEXO_BYTES = 20_000_000
+TIPOS_DE_EVIDENCIA = {".png": "image/png", ".jpg": "image/jpeg", ".webm": "video/webm", ".zip": "application/zip",
+                      ".md": "text/markdown; charset=utf-8"}
+
+
+def separar_evidencias(caminhos: list[Path]) -> tuple[list[Path], list[str]]:
+    """(anexáveis, nomes que não vão: tamanho acima do limite ou sufixo desconhecido)."""
+    anexaveis, recusados = [], []
+    for caminho in caminhos:
+        if caminho.suffix.lower() in TIPOS_DE_EVIDENCIA and caminho.stat().st_size <= LIMITE_ANEXO_BYTES:
+            anexaveis.append(caminho)
+        else:
+            recusados.append(caminho.name)
+    return anexaveis, recusados
+
+
+def anexar_evidencias(jira, chave: str, caminhos: list[Path]) -> list[str]:
+    anexaveis, recusados = separar_evidencias(caminhos)
+    for caminho in anexaveis:
+        with _recusa_vira_falha_comentario():
+            jira.anexar_arquivo(chave, caminho.name, caminho.read_bytes(), TIPOS_DE_EVIDENCIA[caminho.suffix.lower()])
+    return recusados
 
 
 def devolver(jira, chave: str) -> None:

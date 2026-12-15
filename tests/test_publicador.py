@@ -8,7 +8,8 @@ from revisor_ia.config import STATUS_DEVOLUCAO
 from revisor_ia.constantes import Resultado
 from revisor_ia.jira import ErroJira, adf_para_texto
 from revisor_ia.modelos import Metricas
-from revisor_ia.publicador import (ComentarioPublico, Contexto, FalhaComentario, credencial_vazada, montar_comentario,
+from revisor_ia.publicador import (LIMITE_ANEXO_BYTES, ComentarioPublico, Contexto, FalhaComentario, anexar_evidencias,
+                                   credencial_vazada, montar_comentario, separar_evidencias,
                                    publicar_revisao)
 
 
@@ -451,3 +452,47 @@ def test_senha_de_teste_vazia_e_ignorada():
 
 def test_credencial_comum_curta_continua_ignorada():
     assert credencial_vazada({"resumo": "senha abc12"}, {"token": "abc12"}) is None
+
+
+def _arquivo(tmp_path, nome, tamanho=10):
+    caminho = tmp_path / nome
+    caminho.write_bytes(b"x" * tamanho)
+    return caminho
+
+
+def test_anexar_evidencias_anexa_com_o_tipo_certo(tmp_path):
+    jira = FakeJira()
+    caminhos = [_arquivo(tmp_path, "a.PNG"), _arquivo(tmp_path, "b.jpg"), _arquivo(tmp_path, "c.webm"),
+                _arquivo(tmp_path, "d.zip"), _arquivo(tmp_path, "e.md")]
+    assert anexar_evidencias(jira, "PROJ-1", caminhos) == []
+    assert jira.anexos == [("PROJ-1", "a.PNG", "image/png", 10), ("PROJ-1", "b.jpg", "image/jpeg", 10),
+                           ("PROJ-1", "c.webm", "video/webm", 10), ("PROJ-1", "d.zip", "application/zip", 10),
+                           ("PROJ-1", "e.md", "text/markdown; charset=utf-8", 10)]
+
+
+def test_evidencia_grande_nao_anexa_e_volta_na_lista(tmp_path):
+    jira = FakeJira()
+    grande = _arquivo(tmp_path, "video.webm", LIMITE_ANEXO_BYTES + 1)
+    assert anexar_evidencias(jira, "PROJ-1", [grande]) == ["video.webm"]
+    assert jira.anexos == []
+
+
+def test_sufixo_desconhecido_nao_anexa(tmp_path):
+    jira = FakeJira()
+    assert anexar_evidencias(jira, "PROJ-1", [_arquivo(tmp_path, "x.exe")]) == ["x.exe"]
+    assert jira.anexos == []
+
+
+def test_separar_evidencias_divide_anexaveis_e_recusados(tmp_path):
+    ok = _arquivo(tmp_path, "a.png")
+    limite = _arquivo(tmp_path, "b.zip", LIMITE_ANEXO_BYTES)
+    grande = _arquivo(tmp_path, "c.webm", LIMITE_ANEXO_BYTES + 1)
+    exe = _arquivo(tmp_path, "d.exe")
+    assert separar_evidencias([ok, limite, grande, exe]) == ([ok, limite], ["c.webm", "d.exe"])
+
+
+def test_anexo_recusado_de_evidencia_vira_falha_de_comentario(tmp_path):
+    jira = FakeJira()
+    jira.falha_anexo = 400
+    with pytest.raises(FalhaComentario):
+        anexar_evidencias(jira, "PROJ-1", [_arquivo(tmp_path, "a.png")])

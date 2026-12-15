@@ -125,11 +125,14 @@ class ClienteJira:
         self._requisitar("DELETE", f"/rest/api/3/issue/{_chave(chave)}/comment/{_chave(id_comentario)}")
 
     def anexar(self, chave: str, nome: str, conteudo: str) -> list[dict]:
+        return self.anexar_arquivo(chave, nome, conteudo.encode("utf-8"), "text/markdown; charset=utf-8")
+
+    def anexar_arquivo(self, chave: str, nome: str, dados: bytes, tipo: str) -> list[dict]:
         fronteira = uuid.uuid4().hex
-        dados = (f'--{fronteira}\r\nContent-Disposition: form-data; name="file"; filename="{nome}"\r\n'
-                 "Content-Type: text/markdown; charset=utf-8\r\n\r\n").encode("utf-8")
-        dados += conteudo.encode("utf-8") + f"\r\n--{fronteira}--\r\n".encode("ascii")
-        return self._requisitar("POST", f"/rest/api/3/issue/{_chave(chave)}/attachments", dados=dados,
+        corpo = (f'--{fronteira}\r\nContent-Disposition: form-data; name="file"; filename="{nome}"\r\n'
+                 f"Content-Type: {tipo}\r\n\r\n").encode("utf-8")
+        corpo += dados + f"\r\n--{fronteira}--\r\n".encode("ascii")
+        return self._requisitar("POST", f"/rest/api/3/issue/{_chave(chave)}/attachments", dados=corpo,
                                 cabecalhos={"Content-Type": f"multipart/form-data; boundary={fronteira}",
                                             "X-Atlassian-Token": "no-check"})
 

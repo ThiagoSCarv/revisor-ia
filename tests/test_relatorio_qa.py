@@ -205,6 +205,13 @@ def test_revisao_ausente_tester_que_falhou_incompleto_e_nao_limpos():
         assert trecho in texto, trecho
 
 
+def test_evidencias_sao_citadas_com_o_nome_do_anexo_no_jira():
+    resultado = saida_teste([achado_teste(evidencias=["admin/x.png", "permissoes\\x.png", "./y.png"])])
+    texto = montar_relatorio("PROJ-1", None, saida(), [rodada(saida_tester=resultado)], [])
+    assert "Evidências: admin__x.png, permissoes__x.png, y.png" in texto
+    assert "admin/x.png" not in texto
+
+
 def test_perguntas_sem_gabarito_viram_secao():
     perguntas = ["O desconto pode passar de 100%?", "Quem pode cancelar a promoção?"]
     texto = montar_relatorio("PROJ-1", None, saida(), [rodada(saida_tester=saida_teste(casos=[caso()]))], [],

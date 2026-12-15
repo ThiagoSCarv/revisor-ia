@@ -1,6 +1,7 @@
 import base64
 import json
 import math
+import posixpath
 import re
 import urllib.parse
 import zipfile
@@ -331,8 +332,37 @@ TIPOS_DE_EVIDENCIA = {".png": "image/png", ".jpg": "image/jpeg", ".webm": "video
                       ".md": "text/markdown; charset=utf-8"}
 
 
-def separar_evidencias(caminhos: list[Path]) -> tuple[list[Path], list[str]]:
-    """(anexáveis, nomes que não vão: tamanho acima do limite ou sufixo desconhecido)."""
+SEPARADOR_NO_NOME = "__"
+
+
+def nome_da_evidencia(relativo: str) -> str:
+    """Nome no Jira da evidência no caminho `relativo` à pasta da rodada: admin/x.png vira admin__x.png, para que
+    admin/x.png e permissoes/x.png não colidam. O relatório cita as evidências por este mesmo nome."""
+    normalizado = posixpath.normpath(relativo.replace("\\", "/"))
+    return SEPARADOR_NO_NOME.join(parte for parte in normalizado.split("/") if parte not in ("", "."))
+
+
+def _nome_no_jira(caminho: Path, pasta: Path) -> str:
+    try:
+        return nome_da_evidencia(caminho.resolve().relative_to(pasta.resolve()).as_posix())
+    except (OSError, ValueError):
+        return caminho.name
+
+
+def _dentro_da_pasta(caminhos: list[Path], pasta: Path) -> list[Path]:
+    raiz = pasta.resolve()
+    dentro = []
+    for caminho in caminhos:
+        try:
+            if caminho.resolve().is_relative_to(raiz):
+                dentro.append(caminho)
+        except (OSError, ValueError):
+            pass
+    return dentro
+
+
+def separar_evidencias(caminhos: list[Path], *, pasta: Path) -> tuple[list[Path], list[str]]:
+    """(anexáveis, nomes que não vão: tamanho acima do limite ou sufixo desconhecido); nomes de `nome_da_evidencia`."""
     anexaveis, recusados = [], []
     for caminho in caminhos:
         try:
@@ -342,25 +372,26 @@ def separar_evidencias(caminhos: list[Path]) -> tuple[list[Path], list[str]]:
         if cabe:
             anexaveis.append(caminho)
         else:
-            recusados.append(caminho.name)
+            recusados.append(_nome_no_jira(caminho, pasta))
     return anexaveis, recusados
 
 
-def anexar_evidencias(jira, chave: str, caminhos: list[Path]) -> list[str]:
+def anexar_evidencias(jira, chave: str, caminhos: list[Path], *, pasta: Path) -> list[str]:
     """Anexa uma a uma; a que não vai (tamanho, tipo, ilegível ou recusada pelo Jira) volta na lista, sem parar as
     outras. Jira fora do ar (ErroJira indisponível) ainda sobe."""
-    anexaveis, recusados = separar_evidencias(caminhos)
+    anexaveis, recusados = separar_evidencias(caminhos, pasta=pasta)
     for caminho in anexaveis:
+        nome = _nome_no_jira(caminho, pasta)
         try:
             dados = caminho.read_bytes()
         except OSError:
-            recusados.append(caminho.name)
+            recusados.append(nome)
             continue
         try:
             with _recusa_vira_falha_comentario():
-                jira.anexar_arquivo(chave, caminho.name, dados, TIPOS_DE_EVIDENCIA[caminho.suffix.lower()])
+                jira.anexar_arquivo(chave, nome, dados, TIPOS_DE_EVIDENCIA[caminho.suffix.lower()])
         except FalhaComentario:
-            recusados.append(caminho.name)
+            recusados.append(nome)
     return recusados
 
 
@@ -432,52 +463,54 @@ def _texto_da_evidencia(caminho: Path) -> str | None:
     return ""
 
 
-def _conferir_evidencias(caminhos: list[Path]) -> tuple[list[tuple[Path, str]], list[str]]:
+def _conferir_evidencias(caminhos: list[Path], pasta: Path) -> tuple[list[tuple[Path, str]], list[str]]:
     """Filtro de tamanho e tipo primeiro (um zip grande nem é aberto); depois a leitura do que tem texto.
 
     Devolve ((caminho, texto) das que podem ir, nomes das que não vão). Print e vídeo não têm como ser lidos.
     """
-    anexaveis, recusadas = separar_evidencias(caminhos)
+    anexaveis, recusadas = separar_evidencias(caminhos, pasta=pasta)
     lidas = []
     for caminho in anexaveis:
         texto = _texto_da_evidencia(caminho)
         if texto is None:
-            recusadas.append(caminho.name)
+            recusadas.append(_nome_no_jira(caminho, pasta))
         else:
             lidas.append((caminho, texto))
     return lidas, recusadas
 
 
-def evidencias_publicaveis(caminhos: list[Path], credenciais: dict[str, str],
-                           exatas: dict[str, str] | None = None) -> tuple[list[Path], list[str]]:
+def evidencias_publicaveis(caminhos: list[Path], credenciais: dict[str, str], exatas: dict[str, str] | None = None,
+                           *, pasta: Path) -> tuple[list[Path], list[str]]:
     """(evidências que podem ir ao Jira, nomes das que não vão: tamanho, tipo, ilegível ou com credencial).
 
     Rode antes de montar o relatório, para que as recusadas apareçam nele como não anexadas.
     """
-    lidas, recusadas = _conferir_evidencias(caminhos)
+    lidas, recusadas = _conferir_evidencias(caminhos, pasta)
     publicaveis = []
     for caminho, texto in lidas:
         if texto and credencial_vazada({"evidencia": texto}, credenciais, exatas):
-            recusadas.append(caminho.name)
+            recusadas.append(_nome_no_jira(caminho, pasta))
         else:
             publicaveis.append(caminho)
     return publicaveis, recusadas
 
 
 def publicar_teste_usuario(jira, config: Configuracao, ctx: Contexto, relatorio: str, comentario: dict,
-                           evidencias: list[Path], devolve: bool, *, completo: bool, aviso_banco: str | None) -> str:
+                           evidencias: list[Path], devolve: bool, *, completo: bool, aviso_banco: str | None,
+                           pasta: Path) -> str:
     """Publica o fechamento do teste de usuário; devolve só se `devolve`, com a devolução ligada e fora da sombra.
 
     `evidencias` já deve vir de `evidencias_publicaveis`; a conferência se repete aqui como defesa: evidência
     ilegível não vai, e credencial em qualquer parte descarta a publicação inteira. `completo` é falso quando algum
     tester não rodou ou parou no meio: sem devolução, o resultado é TESTE_INCOMPLETO, nunca TESTE_OK.
     `aviso_banco` é o falha_ao_devolver do preparo (sem segredo): vai também no aviso de credencial, que descarta o
-    comentário normal.
+    comentário normal. `pasta` é a da rodada: evidência que resolve para fora dela nem é lida (defesa, como em
+    `evidencias_validas`), e o nome no Jira é o caminho relativo a ela (`nome_da_evidencia`).
     """
-    lidas, _ = _conferir_evidencias(evidencias)
+    lidas, _ = _conferir_evidencias(_dentro_da_pasta(evidencias, pasta), pasta)
     vazada = credencial_vazada({"relatorio": relatorio, "comentario": comentario,
                                 "evidencias": [texto for _, texto in lidas],
-                                "nomes": [caminho.name for caminho, _ in lidas]},
+                                "nomes": [_nome_no_jira(caminho, pasta) for caminho, _ in lidas]},
                                config.credenciais(), config.credenciais_teste())
     if vazada:
         aviso = comentario_aviso(ctx.sombra, MSG_CREDENCIAL_TESTE.format(nome=vazada))
@@ -486,7 +519,7 @@ def publicar_teste_usuario(jira, config: Configuracao, ctx: Contexto, relatorio:
         comentar(jira, ctx.chave, aviso)
         return Resultado.CREDENCIAL
     # Evidências antes do relatório: uma recusada não deixa o relatório anexado sem o comentário que o explica.
-    nao_anexadas = anexar_evidencias(jira, ctx.chave, [caminho for caminho, _ in lidas])
+    nao_anexadas = anexar_evidencias(jira, ctx.chave, [caminho for caminho, _ in lidas], pasta=pasta)
     anexar(jira, ctx.chave, nome_do_relatorio_qa(ctx.chave), relatorio)
     if nao_anexadas:
         comentario = {**comentario, "content": comentario["content"] + [_paragrafo(_texto(

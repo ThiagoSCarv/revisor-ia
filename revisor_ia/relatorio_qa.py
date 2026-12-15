@@ -14,7 +14,7 @@ from .constantes import GRAVIDADES_QUE_DEVOLVEM, Gravidade, GravidadeTeste, Stat
 from .modelos import Metricas
 from .preparar_banco import PreparoBanco
 from .publicador import (GRAVIDADES_DO_ANEXO, Contexto, _documento, _lista, _paragrafo, _prefixo, _texto, _titulo,
-                         nome_do_relatorio_qa)
+                         nome_da_evidencia, nome_do_relatorio_qa)
 from .util import achados_de, commit_curto
 
 MAX_ACHADOS_NO_COMENTARIO = 5
@@ -167,7 +167,7 @@ def _achado_do_teste_md(papel: str, achado: dict) -> str:
     linhas += [f"  - Cenário: {achado['cenario']}", f"  - Esperado: {achado['esperado']}",
                f"  - Obtido: {achado['obtido']}"]
     if achado["evidencias"]:
-        linhas.append(f"  - Evidências: {', '.join(achado['evidencias'])}")
+        linhas.append(f"  - Evidências: {', '.join(nome_da_evidencia(nome) for nome in achado['evidencias'])}")
     return "\n".join(linhas)
 
 

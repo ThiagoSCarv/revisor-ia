@@ -117,3 +117,37 @@ def test_main_com_arquivo_indicado_ausente_devolve_2(tmp_path, monkeypatch):
     monkeypatch.setattr(principal.signal, "signal", lambda *_: None)
     monkeypatch.setattr(principal, "laco", lambda *_: None)
     assert principal.main() == CODIGO_CONFIGURACAO_INVALIDA
+
+
+def _arquivo_de_ambiente(tmp_path, monkeypatch, texto, limpar=()):
+    arquivo = tmp_path / "revisor.env"
+    arquivo.write_text(texto, encoding="utf-8")
+    monkeypatch.setenv("REVISOR_ENV_ARQUIVO", str(arquivo))
+    for nome in ("ANTHROPIC_API_KEY", "REVISOR_DIR_BASE", "REVISOR_ATIVO", *limpar):
+        monkeypatch.setenv(nome, "")  # registra a variável para o monkeypatch apagar o que o arquivo gravar
+        monkeypatch.delenv(nome)
+    monkeypatch.setattr(principal.signal, "signal", lambda *_: None)
+    monkeypatch.setattr(principal, "laco", lambda *_: None)
+
+
+def test_main_com_chave_da_api_so_no_arquivo_devolve_2(tmp_path, monkeypatch):
+    _arquivo_de_ambiente(tmp_path, monkeypatch, "ANTHROPIC_API_KEY=sk-do-arquivo\n")
+    assert principal.main() == CODIGO_CONFIGURACAO_INVALIDA
+
+
+def test_main_com_base_relativa_devolve_2(tmp_path, monkeypatch):
+    _arquivo_de_ambiente(tmp_path, monkeypatch, "REVISOR_DIR_BASE=dados\n")
+    assert principal.main() == CODIGO_CONFIGURACAO_INVALIDA
+
+
+def test_main_sem_poder_criar_as_pastas_devolve_2(tmp_path, monkeypatch):
+    bloqueio = tmp_path / "um-arquivo"
+    bloqueio.write_text("", encoding="utf-8")
+    _arquivo_de_ambiente(tmp_path, monkeypatch, f"REVISOR_DIR_BASE={bloqueio}\n")
+    assert principal.main() == CODIGO_CONFIGURACAO_INVALIDA
+
+
+def test_main_com_arquivo_fora_de_utf8_devolve_2(tmp_path, monkeypatch):
+    _arquivo_de_ambiente(tmp_path, monkeypatch, "")
+    (tmp_path / "revisor.env").write_bytes("REVISOR_PROJETO=MÁQUINA\n".encode("latin-1"))
+    assert principal.main() == CODIGO_CONFIGURACAO_INVALIDA

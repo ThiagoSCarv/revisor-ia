@@ -469,3 +469,14 @@ def test_ciclo_sem_caminhos_usa_os_locais_da_base(monkeypatch, tmp_path):
 def test_ciclo_sem_base_usa_os_caminhos_do_container():
     executor = Ciclo(config_teste(), Banco(":memory:"), FakeJira(), None)
     assert (executor.caminho_worktree, executor.arquivo_bloqueio) == ("/trabalho/wt", "/dados/BLOQUEADO")
+
+
+def test_trava_no_windows_so_trata_contencao_como_nao_obtida(tmp_path, monkeypatch):
+    class MsvcrtComErroDeDisco(MsvcrtFalso):
+        def locking(self, fd, modo, tamanho):
+            raise OSError(5, "Input/output error")
+
+    monkeypatch.setattr(ciclo_modulo, "msvcrt", MsvcrtComErroDeDisco())
+    with pytest.raises(OSError, match="Input/output error"):
+        with trava(str(tmp_path / "trava"), ciclo_modulo.travar_msvcrt, ciclo_modulo.destravar_msvcrt):
+            pass

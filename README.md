@@ -105,13 +105,15 @@ Para rodar direto na máquina (Windows), sem o `docker compose` para o orquestra
 
 1. Abra a pasta do projeto no PyCharm, configure um interpretador Python 3.12 e rode
    `pip install -r requirements.txt`.
-2. Copie `revisor.env.exemplo` para `revisor.env` (fica fora do git) e preencha as variáveis.
-3. No `revisor.env`, defina `REVISOR_DIR_BASE` com uma pasta da máquina, por exemplo
+2. Copie `revisor.env.exemplo` para `revisor.env` (fica fora do git), preencha as variáveis e salve em UTF-8.
+3. No `revisor.env`, defina `REVISOR_DIR_BASE` com um caminho absoluto da máquina, por exemplo
    `REVISOR_DIR_BASE=C:\revisor-ia-dados`. O clone, a worktree e o SQLite ficam nela; as pastas são criadas
    na primeira execução. Com `REVISOR_DIR_BASE` vazio, valem os caminhos do container (`/repo`, `/trabalho`,
-   `/dados`).
-4. Deixe o Docker Desktop aberto: o agente continua rodando num container (`revisor-ia-agente:fase1`), que monta
-   `<REVISOR_DIR_BASE>\trabalho` somente leitura.
+   `/dados`); no `docker compose` ela é sempre ignorada. Para caminhos longos do repositório no Windows, rode uma
+   vez, como administrador, `git config --system core.longpaths true`.
+4. Deixe o Docker Desktop aberto: o agente continua rodando num container, que monta `<REVISOR_DIR_BASE>\trabalho`
+   somente leitura. Construa a imagem dele uma vez, com o comando `docker build` da seção "Uso"
+   (`revisor-ia-agente:fase1`).
 5. Execute a configuração `revisor-ia` (já vem em `.run/`). Ela lê o `revisor.env` da pasta do projeto, e o vigia
    passa a consultar o Jira a cada 3 minutos.
 

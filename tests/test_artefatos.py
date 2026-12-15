@@ -96,3 +96,11 @@ def test_exemplo_de_ambiente_traz_a_base_vazia_para_o_modo_container():
                    (RAIZ / "revisor.env.exemplo").read_text(encoding="utf-8").splitlines()
                    if "=" in linha and not linha.lstrip().startswith("#"))
     assert valores["REVISOR_DIR_BASE"] == ""
+
+
+def test_compose_ignora_a_base_do_host():
+    texto = (RAIZ / "docker-compose.yml").read_text(encoding="utf-8")
+    linhas = [l.rstrip() for l in texto.splitlines()]
+    inicio = linhas.index("    environment:")
+    assert 'REVISOR_DIR_BASE: ""' in [l.strip() for l in linhas[inicio + 1:inicio + 5]]
+    assert linhas.index("    environment:") > linhas.index("    env_file:")

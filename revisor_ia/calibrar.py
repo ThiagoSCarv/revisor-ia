@@ -123,11 +123,11 @@ def main(chaves=None) -> int:
         aplicar_arquivo_env(os.environ, None)
         config = carregar()
         config.exigir_credenciais()
+        lugar = locais()
+        criar_pastas()
     except ConfiguracaoInvalida as erro:
         print(f"configuração inválida: {erro}", file=sys.stderr)
         return CODIGO_CONFIGURACAO_INVALIDA
-    criar_pastas()
-    lugar = locais()
     ambiente = preparador.ambiente_git(config.bitbucket_token)
     git = preparador.Git(lugar.dir_clone, ambiente)
     banco = Banco(lugar.arquivo_banco)

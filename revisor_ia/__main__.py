@@ -37,10 +37,11 @@ def main() -> int:
             config.exigir_credenciais()
             if config.teste_usuario:
                 config.exigir_credenciais_teste()
+        lugar = locais()
+        criar_pastas()
     except ConfiguracaoInvalida as erro:
         log.error("configuração inválida: %s", erro)
         return CODIGO_CONFIGURACAO_INVALIDA
-    criar_pastas()
     evento = threading.Event()
     for sinal in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sinal, lambda *_: evento.set())
@@ -48,7 +49,6 @@ def main() -> int:
         laco(config, evento, lambda: None)
         return 0
     ambiente = preparador.ambiente_git(config.bitbucket_token)
-    lugar = locais()
     jira = ClienteJira(config.jira_url, config.jira_email, config.jira_token)
     ciclo = Ciclo(config, Banco(lugar.arquivo_banco), jira, preparador.Git(lugar.dir_clone, ambiente))
     log.info("revisor ativo; sombra=%s, devolver=%s, só as chaves=%s", config.sombra, config.devolver,

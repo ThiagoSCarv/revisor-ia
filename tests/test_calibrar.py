@@ -7,7 +7,7 @@ from revisor_ia import calibrar
 from revisor_ia.banco import Banco
 from revisor_ia.calibrar import calibrar_chamado, calibrar_lote
 from revisor_ia.ciclo import trava
-from revisor_ia.config import PREFIXO_AGENTE
+from revisor_ia.config import CODIGO_CONFIGURACAO_INVALIDA, PREFIXO_AGENTE
 from revisor_ia.jira import ErroJira
 from revisor_ia.modelos import Metricas
 from revisor_ia.preparador import BranchAmbigua, BranchNaoEncontrada, ErroGit
@@ -215,3 +215,10 @@ def test_main_cria_as_pastas_e_usa_o_banco_da_base(tmp_path, monkeypatch):
     monkeypatch.setattr(calibrar, "calibrar_lote", lambda *a, **k: 0)
     assert calibrar.main(["PROJ-1"]) == 0
     assert (tmp_path / "dados" / "revisor.sqlite").is_file() and (tmp_path / "trabalho").is_dir()
+
+
+def test_main_com_base_relativa_devolve_2(tmp_path, monkeypatch):
+    ambiente_valido(monkeypatch, tmp_path)
+    monkeypatch.setenv("REVISOR_DIR_BASE", "dados")
+    monkeypatch.setattr(calibrar.preparador, "ambiente_git", lambda *a: pytest.fail("passou da configuração"))
+    assert calibrar.main(["PROJ-1"]) == CODIGO_CONFIGURACAO_INVALIDA

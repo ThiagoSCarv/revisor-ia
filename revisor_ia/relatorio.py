@@ -3,7 +3,7 @@ import re
 import sys
 
 from .banco import Banco
-from .config import aplicar_arquivo_env, locais
+from .config import CODIGO_CONFIGURACAO_INVALIDA, ConfiguracaoInvalida, aplicar_arquivo_env, criar_pastas, locais
 
 USO = "uso: python -m revisor_ia.relatorio graves | avaliar <revisão> <índice> certo|errado | mes <AAAA-MM>"
 PADRAO_MES = re.compile(r"\d{4}-\d{2}")
@@ -56,8 +56,14 @@ def main(argumentos=None, banco=None, saida=None) -> int:
     argumentos = sys.argv[1:] if argumentos is None else argumentos
     saida = saida or sys.stdout
     if banco is None:
-        aplicar_arquivo_env(os.environ, None)
-        banco = Banco(locais().arquivo_banco)
+        try:
+            aplicar_arquivo_env(os.environ, None)
+            caminho_banco = locais().arquivo_banco
+            criar_pastas()
+        except ConfiguracaoInvalida as erro:
+            print(f"configuração inválida: {erro}", file=sys.stderr)
+            return CODIGO_CONFIGURACAO_INVALIDA
+        banco = Banco(caminho_banco)
     if argumentos == ["graves"]:
         _graves(banco, saida)
         return 0

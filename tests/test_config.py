@@ -214,3 +214,29 @@ def test_arquivo_env_padrao_ausente_nao_faz_nada(tmp_path, monkeypatch):
 def test_arquivo_env_indicado_e_ausente_e_configuracao_invalida(tmp_path):
     with pytest.raises(ConfiguracaoInvalida, match="REVISOR_ENV_ARQUIVO"):
         aplicar_arquivo_env({"REVISOR_ENV_ARQUIVO": str(tmp_path / "nao-existe.env")}, None)
+
+
+@pytest.mark.parametrize("base", ["dados", "C:", r".\revisor-ia-dados"])
+def test_locais_com_base_relativa_e_configuracao_invalida(base):
+    with pytest.raises(ConfiguracaoInvalida, match="REVISOR_DIR_BASE precisa ser um caminho absoluto"):
+        locais({"REVISOR_DIR_BASE": base})
+
+
+@pytest.mark.skipif(os.name == "nt", reason="no Windows esse caminho é absoluto")
+def test_base_do_windows_dentro_do_container_linux_e_recusada():
+    with pytest.raises(ConfiguracaoInvalida, match="absoluto"):
+        locais({"REVISOR_DIR_BASE": r"C:\revisor-ia-dados"})
+
+
+def test_criar_pastas_que_falha_vira_configuracao_invalida(tmp_path):
+    arquivo = tmp_path / "um-arquivo"
+    arquivo.write_text("", encoding="utf-8")
+    with pytest.raises(ConfiguracaoInvalida, match="não foi possível criar a pasta"):
+        criar_pastas({"REVISOR_DIR_BASE": str(arquivo)})
+
+
+def test_arquivo_env_fora_de_utf8_e_configuracao_invalida(tmp_path):
+    arquivo = tmp_path / "revisor.env"
+    arquivo.write_bytes("REVISOR_PROJETO=MÁQUINA\n".encode("latin-1"))
+    with pytest.raises(ConfiguracaoInvalida, match="salve o revisor.env em UTF-8"):
+        carregar_arquivo_env(str(arquivo))

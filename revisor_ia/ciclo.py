@@ -51,7 +51,7 @@ def travar_msvcrt(arquivo) -> bool:
     arquivo.seek(0)
     try:
         msvcrt.locking(arquivo.fileno(), msvcrt.LK_NBLCK, 1)
-    except OSError:
+    except PermissionError:
         return False
     return True
 

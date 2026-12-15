@@ -67,6 +67,9 @@ def locais(ambiente=None) -> Locais:
                       dir_dados="/dados", arquivo_banco=ARQUIVO_BANCO, arquivo_trava=ARQUIVO_TRAVA,
                       arquivo_bloqueio=ARQUIVO_BLOQUEIO, dir_calibragem=DIR_CALIBRAGEM,
                       origem_trabalho=VOLUME_TRABALHO)
+    if not os.path.isabs(base):
+        raise ConfiguracaoInvalida(f"REVISOR_DIR_BASE precisa ser um caminho absoluto (ex.: C:\\revisor-ia-dados): "
+                                   f"{base}")
     trabalho = os.path.join(base, "trabalho")
     dados = os.path.join(base, "dados")
     return Locais(dir_clone=os.path.join(base, "repo"), dir_trabalho=trabalho,
@@ -84,21 +87,29 @@ def criar_pastas(ambiente=None) -> None:
         return
     lugar = locais(amb)
     for pasta in (lugar.dir_dados, lugar.dir_trabalho, os.path.dirname(lugar.dir_clone)):
-        os.makedirs(pasta, exist_ok=True)
+        try:
+            os.makedirs(pasta, exist_ok=True)
+        except OSError as erro:
+            raise ConfiguracaoInvalida(f"não foi possível criar a pasta {pasta} (REVISOR_DIR_BASE): "
+                                       f"{erro.strerror or erro}") from erro
 
 
 def carregar_arquivo_env(caminho: str) -> dict[str, str]:
+    try:
+        with open(caminho, encoding="utf-8-sig") as arquivo:
+            linhas = arquivo.read().splitlines()
+    except UnicodeDecodeError as erro:
+        raise ConfiguracaoInvalida(f"{caminho} não está em UTF-8: salve o revisor.env em UTF-8") from erro
     valores = {}
-    with open(caminho, encoding="utf-8-sig") as arquivo:
-        for linha in arquivo:
-            linha = linha.strip()
-            if not linha or linha.startswith("#") or "=" not in linha:
-                continue
-            nome, valor = linha.split("=", 1)
-            valor = valor.strip()
-            if len(valor) >= 2 and valor[0] == valor[-1] and valor[0] in "\"'":
-                valor = valor[1:-1]
-            valores[nome.strip()] = valor
+    for linha in linhas:
+        linha = linha.strip()
+        if not linha or linha.startswith("#") or "=" not in linha:
+            continue
+        nome, valor = linha.split("=", 1)
+        valor = valor.strip()
+        if len(valor) >= 2 and valor[0] == valor[-1] and valor[0] in "\"'":
+            valor = valor[1:-1]
+        valores[nome.strip()] = valor
     return valores
 
 

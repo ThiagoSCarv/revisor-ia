@@ -234,9 +234,10 @@ def _resumo_curto(texto: str) -> str:
     return texto[:LIMITE_TITULO_NO_COMENTARIO - 1] + "…"
 
 
-def montar_comentario_qa(chave: str, sombra: bool, testes: list[ResultadoTeste], devolve: bool,
-                         devolucao_ligada: bool = True) -> dict:
-    """`devolve` é a decisão de `deve_devolver`; `devolucao_ligada` é o REVISOR_DEVOLVER."""
+def montar_comentario_qa(chave: str, sombra: bool, testes: list[ResultadoTeste], devolve: bool, *,
+                         devolucao_ligada: bool) -> dict:
+    """`devolve` é a decisão de `deve_devolver`; `devolucao_ligada` é o REVISOR_DEVOLVER (obrigatório: sem ele o
+    comentário podia dizer que devolve com a devolução desligada)."""
     achados = _achados_ordenados(testes)
     contagem = {gravidade: sum(1 for _, achado in achados if achado["gravidade"] == gravidade)
                 for gravidade in GravidadeTeste}

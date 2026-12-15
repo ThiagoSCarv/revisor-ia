@@ -214,7 +214,8 @@ def _texto_comentario(adf):
 def test_comentario_devolvido_conta_por_gravidade_e_cita_o_anexo():
     resultado = saida_teste([achado_teste("bloqueante", titulo="tela não abre"), achado_teste("alta"),
                              achado_teste("media"), achado_teste("media")])
-    texto = _texto_comentario(montar_comentario_qa("PROJ-1", False, [rodada(saida_tester=resultado)], True))
+    texto = _texto_comentario(montar_comentario_qa("PROJ-1", False, [rodada(saida_tester=resultado)], True,
+                                                   devolucao_ligada=True))
     for trecho in ("devolvido para Em Desenvolvimento", "1 bloqueante", "1 alta", "2 média", "0 baixa",
                    "tela não abre", "relatorio-qa-PROJ-1.md"):
         assert trecho in texto, trecho
@@ -224,7 +225,7 @@ def test_comentario_mostra_ate_5_achados_mais_graves():
     achados = [achado_teste("baixa", titulo=f"baixa {i}") for i in range(4)]
     achados += [achado_teste("alta", titulo=f"alta {i}") for i in range(4)]
     texto = _texto_comentario(montar_comentario_qa("PROJ-1", False, [rodada(saida_tester=saida_teste(achados))],
-                                                   True))
+                                                   True, devolucao_ligada=True))
     for i in range(4):
         assert f"alta {i}" in texto
     assert "baixa 0" in texto and "baixa 1" not in texto
@@ -232,10 +233,11 @@ def test_comentario_mostra_ate_5_achados_mais_graves():
 
 def test_tres_vereditos_diferentes():
     com_alta = [rodada(saida_tester=saida_teste([achado_teste("alta")]))]
-    devolvido = _texto_comentario(montar_comentario_qa("PROJ-1", False, com_alta, True))
-    sombra = _texto_comentario(montar_comentario_qa("PROJ-1", True, com_alta, True))
+    devolvido = _texto_comentario(montar_comentario_qa("PROJ-1", False, com_alta, True, devolucao_ligada=True))
+    sombra = _texto_comentario(montar_comentario_qa("PROJ-1", True, com_alta, True, devolucao_ligada=True))
     desligada = _texto_comentario(montar_comentario_qa("PROJ-1", False, com_alta, True, devolucao_ligada=False))
-    aprovado = _texto_comentario(montar_comentario_qa("PROJ-1", False, [rodada(saida_tester=saida_teste())], False))
+    aprovado = _texto_comentario(montar_comentario_qa("PROJ-1", False, [rodada(saida_tester=saida_teste())], False,
+                                                  devolucao_ligada=True))
     assert len({devolvido, sombra, desligada, aprovado}) == 4
     assert "será devolvido" in devolvido
     assert "Modo sombra" in sombra and "será devolvido" not in sombra
@@ -244,14 +246,14 @@ def test_tres_vereditos_diferentes():
 
 
 def test_comentario_na_sombra_usa_o_prefixo_de_teste():
-    texto = _texto_comentario(montar_comentario_qa("PROJ-1", True, [], False))
+    texto = _texto_comentario(montar_comentario_qa("PROJ-1", True, [], False, devolucao_ligada=True))
     assert "[revisão IA – teste]" in texto
 
 
 def test_comentario_avisa_tester_que_falhou_e_incompleto():
     texto = _texto_comentario(montar_comentario_qa(
         "PROJ-1", False, [rodada(saida_tester=saida_teste(incompleto=True)), rodada("permissoes", falha="erro X")],
-        False))
+        False, devolucao_ligada=True))
     assert "incompleto" in texto and "permissoes" in texto and "não rodou" in texto
 
 
@@ -263,20 +265,29 @@ def test_comentario_avisa_tester_que_falhou_e_incompleto():
 ])
 def test_sem_resultado_completo_nao_aprova(testes):
     assert resultado_completo(testes) is False
-    texto = _texto_comentario(montar_comentario_qa("PROJ-1", False, testes, False))
+    texto = _texto_comentario(montar_comentario_qa("PROJ-1", False, testes, False, devolucao_ligada=True))
     assert VEREDITO_INCOMPLETO in texto and "Aprovado" not in texto
 
 
 def test_resultado_completo_aprova():
     testes = [rodada(saida_tester=saida_teste()), rodada("permissoes", saida_teste())]
     assert resultado_completo(testes) is True
-    assert VEREDITO_APROVADO in _texto_comentario(montar_comentario_qa("PROJ-1", False, testes, False))
+    assert VEREDITO_APROVADO in _texto_comentario(montar_comentario_qa("PROJ-1", False, testes, False,
+                                                                          devolucao_ligada=True))
 
 
 def test_incompleto_com_alta_continua_reprovado():
     testes = [rodada(saida_tester=saida_teste([achado_teste("alta")], incompleto=True))]
-    texto = _texto_comentario(montar_comentario_qa("PROJ-1", False, testes, True))
+    texto = _texto_comentario(montar_comentario_qa("PROJ-1", False, testes, True, devolucao_ligada=True))
     assert "será devolvido" in texto and VEREDITO_INCOMPLETO not in texto
+
+
+def test_devolucao_ligada_e_obrigatoria_e_so_por_nome():
+    testes = [rodada(saida_tester=saida_teste([achado_teste("alta")]))]
+    with pytest.raises(TypeError):
+        montar_comentario_qa("PROJ-1", False, testes, True)
+    with pytest.raises(TypeError):
+        montar_comentario_qa("PROJ-1", False, testes, True, True)
 
 
 def _symlink_suportado(tmp_path):

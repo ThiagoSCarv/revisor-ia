@@ -3,6 +3,7 @@ import json
 import math
 import re
 import urllib.parse
+import zipfile
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -17,6 +18,8 @@ PREFIXO = "Revisão IA"
 PREFIXO_SOMBRA = "[revisão IA – teste]"
 MSG_CREDENCIAL = ("Revisão descartada: a saída do agente continha o {nome}. Responsável pelo revisor: revogue esse "
                   "token e gere outro.")
+MSG_CREDENCIAL_TESTE = ("Teste de usuário descartado: o relatório, o comentário ou uma evidência continha a credencial "
+                        "\"{nome}\". Nada foi anexado. Responsável pelo revisor: troque essa credencial.")
 MSG_DEVOLUCAO_FALHOU = f"Não consegui devolver o chamado para {STATUS_DEVOLUCAO}: devolva à mão."
 MSG_DEVOLUCAO_ADIADA = "Devolução decidida após o teste de usuário."
 MSG_VERIFICACAO_FALHOU = ("A verificação dos achados não rodou: os graves foram rebaixados para médio e o chamado não "
@@ -322,6 +325,7 @@ def anexar(jira, chave: str, nome: str, conteudo: str) -> None:
 
 
 LIMITE_ANEXO_BYTES = 20_000_000
+LIMITE_ZIP_DESCOMPACTADO = 200_000_000
 TIPOS_DE_EVIDENCIA = {".png": "image/png", ".jpg": "image/jpeg", ".webm": "video/webm", ".zip": "application/zip",
                       ".md": "text/markdown; charset=utf-8"}
 
@@ -379,9 +383,13 @@ def publicar_revisao(jira, config: Configuracao, ctx: Contexto, saida: dict, adi
         return Resultado.GRAVE_SEM_DEVOLUCAO
     if adiar_devolucao:
         return Resultado.GRAVE_ADIADO
+    return _devolver_ou_avisar(jira, ctx, Resultado.DEVOLVIDO)
+
+
+def _devolver_ou_avisar(jira, ctx: Contexto, devolvido: str) -> str:
     try:
         devolver(jira, ctx.chave)
-        return Resultado.DEVOLVIDO
+        return devolvido
     except (ErroJira, TransicaoInexistente):
         try:
             comentar(jira, ctx.chave, comentario_aviso(ctx.sombra, MSG_DEVOLUCAO_FALHOU))
@@ -390,3 +398,57 @@ def publicar_revisao(jira, config: Configuracao, ctx: Contexto, saida: dict, adi
         except ComentarioPublico as erro:
             raise ComentarioPublico(str(erro), Resultado.DEVOLUCAO_FALHOU) from None
         return Resultado.DEVOLUCAO_FALHOU
+
+
+def nome_do_relatorio_qa(chave: str) -> str:
+    return f"relatorio-qa-{chave}.md"
+
+
+def _texto_do_zip(caminho: Path) -> str | None:
+    with zipfile.ZipFile(caminho) as arquivo:
+        membros = arquivo.infolist()
+        if sum(membro.file_size for membro in membros) > LIMITE_ZIP_DESCOMPACTADO:
+            return None
+        return "\n".join(arquivo.read(membro).decode("utf-8", errors="replace") for membro in membros)
+
+
+def _evidencias_conferidas(evidencias: list[Path]) -> tuple[list[Path], list[str]]:
+    """(evidências que podem ir ao Jira, texto das de texto ou zip, para o filtro de vazamento).
+
+    Print e vídeo não têm como ser lidos; um zip ilegível ou grande demais para conferir fica de fora.
+    """
+    conferidas, textos = [], []
+    for caminho in evidencias:
+        sufixo = caminho.suffix.lower()
+        try:
+            if sufixo == ".md":
+                textos.append(caminho.read_text(encoding="utf-8", errors="replace"))
+            elif sufixo == ".zip":
+                texto = _texto_do_zip(caminho)
+                if texto is None:
+                    continue
+                textos.append(texto)
+        except (OSError, zipfile.BadZipFile, RuntimeError):
+            if sufixo == ".zip":
+                continue
+        conferidas.append(caminho)
+    return conferidas, textos
+
+
+def publicar_teste_usuario(jira, config: Configuracao, ctx: Contexto, relatorio: str, comentario: dict,
+                           evidencias: list[Path], devolve: bool) -> str:
+    """Publica o fechamento do teste de usuário; devolve só se `devolve`, com a devolução ligada e fora da sombra."""
+    conferidas, textos = _evidencias_conferidas(evidencias)
+    vazada = credencial_vazada({"relatorio": relatorio, "comentario": comentario, "evidencias": textos},
+                               config.credenciais(), config.credenciais_teste())
+    if vazada:
+        comentar(jira, ctx.chave, comentario_aviso(ctx.sombra, MSG_CREDENCIAL_TESTE.format(nome=vazada)))
+        return Resultado.CREDENCIAL
+    anexar(jira, ctx.chave, nome_do_relatorio_qa(ctx.chave), relatorio)
+    anexar_evidencias(jira, ctx.chave, conferidas)
+    comentar(jira, ctx.chave, comentario)
+    if not devolve:
+        return Resultado.TESTE_OK
+    if not config.devolver or ctx.sombra:
+        return Resultado.TESTE_SEM_DEVOLUCAO
+    return _devolver_ou_avisar(jira, ctx, Resultado.TESTE_DEVOLVIDO)

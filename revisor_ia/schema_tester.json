@@ -1,0 +1,52 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["incompleto", "resumo", "casos", "achados", "dados_nao_limpos"],
+  "properties": {
+    "incompleto": {"type": "boolean"},
+    "resumo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["passaram", "falharam", "bloqueados"],
+      "properties": {
+        "passaram": {"type": "integer", "minimum": 0},
+        "falharam": {"type": "integer", "minimum": 0},
+        "bloqueados": {"type": "integer", "minimum": 0}
+      }
+    },
+    "casos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "status", "obtido", "evidencias"],
+        "properties": {
+          "id": {"type": "string"},
+          "status": {"type": "string", "enum": ["passou", "falhou", "bloqueado", "divergencia"]},
+          "obtido": {"type": "string"},
+          "evidencias": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "achados": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["caso", "gravidade", "titulo", "cenario", "esperado", "obtido", "arquivo", "linha", "evidencias"],
+        "properties": {
+          "caso": {"type": "string"},
+          "gravidade": {"type": "string", "enum": ["bloqueante", "alta", "media", "baixa"]},
+          "titulo": {"type": "string"},
+          "cenario": {"type": "string"},
+          "esperado": {"type": "string"},
+          "obtido": {"type": "string"},
+          "arquivo": {"type": "string"},
+          "linha": {"type": "integer", "minimum": 0},
+          "evidencias": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "dados_nao_limpos": {"type": "array", "items": {"type": "string"}}
+  }
+}

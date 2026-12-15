@@ -1,5 +1,6 @@
 import base64
 import json
+import zipfile
 
 import pytest
 
@@ -9,8 +10,8 @@ from revisor_ia.constantes import Resultado
 from revisor_ia.jira import ErroJira, adf_para_texto
 from revisor_ia.modelos import Metricas
 from revisor_ia.publicador import (LIMITE_ANEXO_BYTES, ComentarioPublico, Contexto, FalhaComentario, anexar_evidencias,
-                                   credencial_vazada, montar_comentario, separar_evidencias,
-                                   publicar_revisao)
+                                   comentario_aviso, credencial_vazada, montar_comentario, separar_evidencias,
+                                   publicar_revisao, publicar_teste_usuario)
 
 
 def contexto(**campos):
@@ -510,3 +511,91 @@ def test_evidencia_ilegivel_na_leitura_volta_na_lista_e_segue(tmp_path):
     ok = _arquivo(tmp_path, "b.png")
     assert anexar_evidencias(jira, "PROJ-1", [ilegivel, tmp_path / "sumiu.zip", ok]) == ["sumiu.zip", "pasta.png"]
     assert jira.anexos == [("PROJ-1", "b.png", "image/png", 10)]
+
+
+# ---------- publicar_teste_usuario ----------
+
+RELATORIO = "# Teste de usuário — PROJ-1\n\nTudo certo.\n"
+
+
+def comentario_qa(texto="Teste de usuário: aprovado."):
+    return comentario_aviso(False, texto)
+
+
+def config_qa(**campos):
+    return config_teste(qa_persona_senha="persona-123", qa_admin_senha="admin-456", banco_senha="banco-789",
+                        banco_leitura_senha="leitura-000", **campos)
+
+
+def test_teste_aprovado_anexa_relatorio_e_evidencias_e_comenta(tmp_path):
+    jira = FakeJira()
+    print_ = _arquivo(tmp_path, "falhou.png")
+    resultado = publicar_teste_usuario(jira, config_qa(), contexto(), RELATORIO, comentario_qa(), [print_], False)
+    assert resultado == Resultado.TESTE_OK
+    assert jira.anexos == [("PROJ-1", "relatorio-qa-PROJ-1.md", RELATORIO), ("PROJ-1", "falhou.png", "image/png", 10)]
+    assert jira.eventos == ["anexo", "anexo", "comentario"]
+    assert "Teste de usuário: aprovado." in textos_dos_comentarios(jira)[0]
+    assert jira.transicionados == []
+
+
+def test_teste_que_devolve_transiciona():
+    jira = FakeJira()
+    assert publicar_teste_usuario(jira, config_qa(devolver=True), contexto(), RELATORIO, comentario_qa(), [],
+                                  True) == Resultado.TESTE_DEVOLVIDO
+    assert jira.transicionados == [("PROJ-1", "31")]
+
+
+@pytest.mark.parametrize("devolver, sombra", [(True, True), (False, False)])
+def test_sombra_ou_devolucao_desligada_nao_transiciona(devolver, sombra):
+    jira = FakeJira()
+    assert publicar_teste_usuario(jira, config_qa(devolver=devolver), contexto(sombra=sombra), RELATORIO,
+                                  comentario_qa(), [], True) == Resultado.TESTE_SEM_DEVOLUCAO
+    assert jira.transicionados == []
+    assert len(jira.comentarios) == 1
+
+
+def test_senha_da_persona_no_relatorio_so_avisa(tmp_path):
+    jira = FakeJira()
+    resultado = publicar_teste_usuario(jira, config_qa(), contexto(), RELATORIO + "login com persona-123\n",
+                                       comentario_qa(), [_arquivo(tmp_path, "a.png")], True)
+    assert resultado == Resultado.CREDENCIAL
+    assert jira.anexos == [] and jira.transicionados == []
+    [texto] = textos_dos_comentarios(jira)
+    assert "senha da persona de teste" in texto and "persona-123" not in texto
+
+
+def test_token_do_jira_no_comentario_so_avisa():
+    jira = FakeJira()
+    assert publicar_teste_usuario(jira, config_qa(), contexto(), RELATORIO, comentario_qa("vi jira-segredo-456"),
+                                  [], False) == Resultado.CREDENCIAL
+    assert jira.anexos == []
+    assert "jira-segredo-456" not in textos_dos_comentarios(jira)[0]
+
+
+def test_senha_dentro_de_evidencia_de_texto_ou_zip_so_avisa(tmp_path):
+    md = tmp_path / "passos.md"
+    md.write_text("digitou admin-456", encoding="utf-8")
+    trace = tmp_path / "trace.zip"
+    with zipfile.ZipFile(trace, "w") as arquivo:
+        arquivo.writestr("trace.trace", '{"method":"fill","params":{"value":"banco-789"}}')
+    for evidencia in (md, trace):
+        jira = FakeJira()
+        assert publicar_teste_usuario(jira, config_qa(), contexto(), RELATORIO, comentario_qa(), [evidencia],
+                                      False) == Resultado.CREDENCIAL
+        assert jira.anexos == []
+
+
+def test_devolucao_do_teste_que_falha_avisa_e_e_devolucao_falhou():
+    jira = FakeJira()
+    jira.erro_transicao = True
+    assert publicar_teste_usuario(jira, config_qa(devolver=True), contexto(), RELATORIO, comentario_qa(), [],
+                                  True) == Resultado.DEVOLUCAO_FALHOU
+    assert "Não consegui devolver" in textos_dos_comentarios(jira)[-1]
+
+
+def test_comentario_do_teste_publico_sobe():
+    jira = FakeJira()
+    jira.publico = True
+    with pytest.raises(ComentarioPublico):
+        publicar_teste_usuario(jira, config_qa(devolver=True), contexto(), RELATORIO, comentario_qa(), [], True)
+    assert jira.transicionados == []

@@ -146,6 +146,23 @@ def test_erro_no_delete_faz_rollback_e_propaga():
     assert conexao.fechamentos >= 1
 
 
+def test_rollback_que_falha_nao_esconde_o_erro_original():
+    banco, _, conexao = _banco((10, "206.1"), (11, "206.2"), falhar_no_delete=True)
+
+    def rollback_quebrado():
+        conexao.rollbacks += 1
+        raise sqlite3.OperationalError("conexão perdida no rollback")
+
+    conexao.rollback = rollback_quebrado
+
+    with pytest.raises(sqlite3.OperationalError, match="falha simulada no DELETE"):
+        banco.excluir_acima_de("206.1")
+
+    assert conexao.rollbacks == 1
+    assert conexao.commits == 0
+    assert conexao.fechamentos == 1
+
+
 def test_delete_que_apagaria_linha_nao_listada_desfaz():
     banco, con, conexao = _banco((10, "206.1"), (11, "206.2"))
     conexao.antes_do_delete = lambda: _inserir(con, 12, "207.0")  # outro ERP gravou entre a lista e o DELETE
@@ -193,6 +210,8 @@ def test_conectar_pymysql_usa_o_usuario_de_escrita_com_tls_obrigatorio(monkeypat
     assert kwargs["user"] == "escrita"
     assert kwargs["password"] == "senha-escrita-1"
     assert kwargs["autocommit"] is False
+    assert kwargs["read_timeout"] == 60
+    assert kwargs["write_timeout"] == 60
     assert "ssl_disabled" not in kwargs
     contexto = kwargs["ssl"]
     assert isinstance(contexto, ssl.SSLContext)

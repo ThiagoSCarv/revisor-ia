@@ -12,6 +12,7 @@ from typing import Any
 import pymysql
 
 TABELA_VERSAO = "CF_VERSAO_ERP"
+TIMEOUT_LEITURA_ESCRITA_S = 60
 
 
 @dataclass(frozen=True)
@@ -74,7 +75,10 @@ class BancoErp:
             con.commit()
             return linhas
         except BaseException:
-            con.rollback()
+            try:
+                con.rollback()
+            except Exception:
+                pass  # o erro que importa é o original; o servidor descarta a transação ao fechar a conexão
             raise
         finally:
             con.close()
@@ -97,8 +101,9 @@ class BancoErp:
 
 def _contexto_tls_sem_verificar() -> ssl.SSLContext:
     # Igual ao sslMode=REQUIRED do JDBC: TLS obrigatório, certificado e nome do servidor não conferidos.
-    # Um SSLContext em ssl= faz o PyMySQL exigir TLS (falha se o servidor não oferecer); só ssl_verify_cert=False
-    # não liga nada sozinho e cairia no modo "preferido", que aceita conexão sem TLS.
+    # Um SSLContext em ssl= faz o PyMySQL >= 1.2 exigir TLS (falha se o servidor não oferecer; na 1.1 o TLS era
+    # opcional, por isso o requirements fixa >= 1.2). Só ssl_verify_cert=False não liga nada sozinho e cairia no
+    # modo "preferido", que aceita conexão sem TLS.
     contexto = ssl.create_default_context()
     contexto.check_hostname = False
     contexto.verify_mode = ssl.CERT_NONE
@@ -119,6 +124,8 @@ def conectar_pymysql(config, leitura: bool = False) -> Callable[[], Any]:
             charset="utf8mb4",
             ssl=_contexto_tls_sem_verificar(),
             autocommit=False,
+            read_timeout=TIMEOUT_LEITURA_ESCRITA_S,
+            write_timeout=TIMEOUT_LEITURA_ESCRITA_S,
         )
 
     return conectar

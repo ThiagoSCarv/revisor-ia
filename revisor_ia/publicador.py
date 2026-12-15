@@ -330,7 +330,11 @@ def separar_evidencias(caminhos: list[Path]) -> tuple[list[Path], list[str]]:
     """(anexáveis, nomes que não vão: tamanho acima do limite ou sufixo desconhecido)."""
     anexaveis, recusados = [], []
     for caminho in caminhos:
-        if caminho.suffix.lower() in TIPOS_DE_EVIDENCIA and caminho.stat().st_size <= LIMITE_ANEXO_BYTES:
+        try:
+            cabe = caminho.suffix.lower() in TIPOS_DE_EVIDENCIA and caminho.stat().st_size <= LIMITE_ANEXO_BYTES
+        except OSError:
+            cabe = False
+        if cabe:
             anexaveis.append(caminho)
         else:
             recusados.append(caminho.name)
@@ -340,8 +344,13 @@ def separar_evidencias(caminhos: list[Path]) -> tuple[list[Path], list[str]]:
 def anexar_evidencias(jira, chave: str, caminhos: list[Path]) -> list[str]:
     anexaveis, recusados = separar_evidencias(caminhos)
     for caminho in anexaveis:
+        try:
+            dados = caminho.read_bytes()
+        except OSError:
+            recusados.append(caminho.name)
+            continue
         with _recusa_vira_falha_comentario():
-            jira.anexar_arquivo(chave, caminho.name, caminho.read_bytes(), TIPOS_DE_EVIDENCIA[caminho.suffix.lower()])
+            jira.anexar_arquivo(chave, caminho.name, dados, TIPOS_DE_EVIDENCIA[caminho.suffix.lower()])
     return recusados
 
 

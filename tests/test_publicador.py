@@ -496,3 +496,17 @@ def test_anexo_recusado_de_evidencia_vira_falha_de_comentario(tmp_path):
     jira.falha_anexo = 400
     with pytest.raises(FalhaComentario):
         anexar_evidencias(jira, "PROJ-1", [_arquivo(tmp_path, "a.png")])
+
+
+def test_evidencia_ausente_nao_derruba_a_separacao(tmp_path):
+    ok = _arquivo(tmp_path, "a.png")
+    assert separar_evidencias([tmp_path / "sumiu.png", ok]) == ([ok], ["sumiu.png"])
+
+
+def test_evidencia_ilegivel_na_leitura_volta_na_lista_e_segue(tmp_path):
+    jira = FakeJira()
+    ilegivel = tmp_path / "pasta.png"
+    ilegivel.mkdir()
+    ok = _arquivo(tmp_path, "b.png")
+    assert anexar_evidencias(jira, "PROJ-1", [ilegivel, tmp_path / "sumiu.zip", ok]) == ["sumiu.zip", "pasta.png"]
+    assert jira.anexos == [("PROJ-1", "b.png", "image/png", 10)]

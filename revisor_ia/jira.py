@@ -128,6 +128,7 @@ class ClienteJira:
         return self.anexar_arquivo(chave, nome, conteudo.encode("utf-8"), "text/markdown; charset=utf-8")
 
     def anexar_arquivo(self, chave: str, nome: str, dados: bytes, tipo: str) -> list[dict]:
+        nome = "".join("_" if c in '\r\n"' else c for c in nome)
         fronteira = uuid.uuid4().hex
         corpo = (f'--{fronteira}\r\nContent-Disposition: form-data; name="file"; filename="{nome}"\r\n'
                  f"Content-Type: {tipo}\r\n\r\n").encode("utf-8")

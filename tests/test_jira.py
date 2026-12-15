@@ -208,3 +208,9 @@ def test_anexar_texto_delega_com_markdown_utf8():
     abrir = AbrirFalso([{"id": "1"}])
     ClienteJira("https://x", "a@b", "tok", abrir).anexar("PROJ-1", "a.md", "olá")
     assert b"Content-Type: text/markdown; charset=utf-8\r\n\r\nol\xc3\xa1\r\n" in abrir.pedidos[0].data
+
+
+def test_anexar_arquivo_sanea_o_nome_no_cabecalho():
+    abrir = AbrirFalso([{"id": "1"}])
+    ClienteJira("https://x", "a@b", "tok", abrir).anexar_arquivo("PROJ-1", 'a"\r\nX: y.png', b"d", "image/png")
+    assert b'filename="a___X: y.png"' in abrir.pedidos[0].data

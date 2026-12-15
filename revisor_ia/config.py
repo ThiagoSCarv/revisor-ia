@@ -11,6 +11,9 @@ MODELO_PADRAO = "claude-opus-5-5"
 EFFORT_PADRAO = "high"
 EFFORTS_VALIDOS = ("low", "medium", "high", "xhigh", "max")
 MAX_TURNS_PADRAO = 40
+BANCO_PORTA_PADRAO = 3306
+TIMEOUT_TESTE_S_PADRAO = 3600
+MAX_TURNS_TESTE_PADRAO = 200
 INTERVALO_CICLO_S = 180
 INTERVALO_INATIVO_S = 3600
 CODIGO_CONFIGURACAO_INVALIDA = 2
@@ -56,6 +59,47 @@ class Configuracao:
     so_chaves: tuple[str, ...] = ()
     projeto: str = ""
     arquivos_segredo: tuple[str, ...] = ()
+    teste_usuario: bool = False
+    banco_host: str = ""
+    banco_porta: int = BANCO_PORTA_PADRAO
+    banco_schema: str = ""
+    banco_usuario: str = ""
+    banco_senha: str = field(default="", repr=False)
+    banco_leitura_usuario: str = ""
+    banco_leitura_senha: str = field(default="", repr=False)
+    qa_admin_login: str = ""
+    qa_admin_senha: str = field(default="", repr=False)
+    qa_persona_login: str = ""
+    qa_persona_senha: str = field(default="", repr=False)
+    maven_settings: str = ""
+    timeout_teste_s: int = TIMEOUT_TESTE_S_PADRAO
+    max_turns_teste: int = MAX_TURNS_TESTE_PADRAO
+
+    def credenciais_teste(self) -> dict[str, str]:
+        return {
+            "senha do banco": self.banco_senha,
+            "senha do banco de leitura": self.banco_leitura_senha,
+            "senha do admin de teste": self.qa_admin_senha,
+            "senha da persona de teste": self.qa_persona_senha,
+        }
+
+    def exigir_credenciais_teste(self) -> None:
+        obrigatorias = (
+            ("REVISOR_BANCO_HOST", self.banco_host),
+            ("REVISOR_BANCO_SCHEMA", self.banco_schema),
+            ("REVISOR_BANCO_USUARIO", self.banco_usuario),
+            ("REVISOR_BANCO_SENHA", self.banco_senha),
+            ("REVISOR_BANCO_LEITURA_USUARIO", self.banco_leitura_usuario),
+            ("REVISOR_BANCO_LEITURA_SENHA", self.banco_leitura_senha),
+            ("REVISOR_QA_ADMIN_LOGIN", self.qa_admin_login),
+            ("REVISOR_QA_ADMIN_SENHA", self.qa_admin_senha),
+            ("REVISOR_QA_PERSONA_LOGIN", self.qa_persona_login),
+            ("REVISOR_QA_PERSONA_SENHA", self.qa_persona_senha),
+            ("REVISOR_MAVEN_SETTINGS", self.maven_settings),
+        )
+        faltando = [nome for nome, valor in obrigatorias if not valor]
+        if faltando:
+            raise ConfiguracaoInvalida("Falta no arquivo de ambiente para o teste de usuário: " + ", ".join(faltando))
 
     def credenciais(self) -> dict[str, str]:
         return {
@@ -139,4 +183,19 @@ def carregar(ambiente=None) -> Configuracao:
         so_chaves=_chaves(amb, "REVISOR_SO_CHAVES"),
         projeto=_projeto(amb),
         arquivos_segredo=_arquivos_segredo(amb),
+        teste_usuario=_so_true_liga(amb, "REVISOR_TESTE_USUARIO"),
+        banco_host=_valor(amb, "REVISOR_BANCO_HOST"),
+        banco_porta=_inteiro_positivo(amb, "REVISOR_BANCO_PORTA", BANCO_PORTA_PADRAO),
+        banco_schema=_valor(amb, "REVISOR_BANCO_SCHEMA"),
+        banco_usuario=_valor(amb, "REVISOR_BANCO_USUARIO"),
+        banco_senha=_valor(amb, "REVISOR_BANCO_SENHA"),
+        banco_leitura_usuario=_valor(amb, "REVISOR_BANCO_LEITURA_USUARIO"),
+        banco_leitura_senha=_valor(amb, "REVISOR_BANCO_LEITURA_SENHA"),
+        qa_admin_login=_valor(amb, "REVISOR_QA_ADMIN_LOGIN"),
+        qa_admin_senha=_valor(amb, "REVISOR_QA_ADMIN_SENHA"),
+        qa_persona_login=_valor(amb, "REVISOR_QA_PERSONA_LOGIN"),
+        qa_persona_senha=_valor(amb, "REVISOR_QA_PERSONA_SENHA"),
+        maven_settings=_valor(amb, "REVISOR_MAVEN_SETTINGS"),
+        timeout_teste_s=_inteiro_positivo(amb, "REVISOR_TIMEOUT_TESTE_S", TIMEOUT_TESTE_S_PADRAO),
+        max_turns_teste=_inteiro_positivo(amb, "REVISOR_MAX_TURNS_TESTE", MAX_TURNS_TESTE_PADRAO),
     )

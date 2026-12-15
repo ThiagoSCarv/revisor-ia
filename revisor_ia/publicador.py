@@ -281,12 +281,12 @@ def _variantes_da_credencial(valor: str) -> set[str]:
     return variantes
 
 
-def credencial_vazada(saida: dict, credenciais: dict[str, str]) -> str | None:
+def credencial_vazada(saida: dict, credenciais: dict[str, str], exatas: dict[str, str] | None = None) -> str | None:
     texto = "\n".join(_textos(saida))
     compacto = re.sub(r"\s", "", texto)
-    for nome, valor in credenciais.items():
-        if len(valor) < TAMANHO_MINIMO_CREDENCIAL:
-            continue
+    candidatas = [(nome, valor) for nome, valor in credenciais.items() if len(valor) >= TAMANHO_MINIMO_CREDENCIAL]
+    candidatas += [(nome, valor) for nome, valor in (exatas or {}).items() if valor]
+    for nome, valor in candidatas:
         if any(variante in texto or variante in compacto for variante in _variantes_da_credencial(valor)):
             return nome
     return None

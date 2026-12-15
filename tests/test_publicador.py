@@ -8,7 +8,7 @@ from revisor_ia.config import STATUS_DEVOLUCAO
 from revisor_ia.constantes import Resultado
 from revisor_ia.jira import ErroJira, adf_para_texto
 from revisor_ia.modelos import Metricas
-from revisor_ia.publicador import (ComentarioPublico, Contexto, FalhaComentario, montar_comentario,
+from revisor_ia.publicador import (ComentarioPublico, Contexto, FalhaComentario, credencial_vazada, montar_comentario,
                                    publicar_revisao)
 
 
@@ -439,3 +439,15 @@ def test_adiar_na_sombra_nao_promete_devolucao():
     texto = textos_dos_comentarios(jira)[-1]
     assert "Modo sombra: o chamado não foi devolvido." in texto
     assert "Devolução decidida após o teste de usuário." not in texto
+
+
+def test_senha_de_teste_curta_e_detectada():
+    assert credencial_vazada({"resumo": "senha abc12"}, {}, {"persona": "abc12"}) == "persona"
+
+
+def test_senha_de_teste_vazia_e_ignorada():
+    assert credencial_vazada({"resumo": "qualquer texto"}, {}, {"persona": ""}) is None
+
+
+def test_credencial_comum_curta_continua_ignorada():
+    assert credencial_vazada({"resumo": "senha abc12"}, {"token": "abc12"}) is None

@@ -33,6 +33,8 @@ def main() -> int:
         config = carregar()
         if config.ativo:
             config.exigir_credenciais()
+            if config.teste_usuario:
+                config.exigir_credenciais_teste()
     except ConfiguracaoInvalida as erro:
         log.error("configuração inválida: %s", erro)
         return CODIGO_CONFIGURACAO_INVALIDA

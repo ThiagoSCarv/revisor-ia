@@ -56,3 +56,20 @@ def test_orquestrador_restringe_o_safe_directory():
     assert "git config --system --add safe.directory /repo" in texto
     assert "git config --system --add safe.directory /trabalho/wt" in texto
     assert "git config --system safe.bareRepository explicit" in texto
+
+
+VARIAVEIS_TESTE = {
+    "REVISOR_TESTE_USUARIO", "REVISOR_BANCO_HOST", "REVISOR_BANCO_PORTA", "REVISOR_BANCO_SCHEMA",
+    "REVISOR_BANCO_USUARIO", "REVISOR_BANCO_SENHA", "REVISOR_BANCO_LEITURA_USUARIO", "REVISOR_BANCO_LEITURA_SENHA",
+    "REVISOR_QA_ADMIN_LOGIN", "REVISOR_QA_ADMIN_SENHA", "REVISOR_QA_PERSONA_LOGIN", "REVISOR_QA_PERSONA_SENHA",
+    "REVISOR_MAVEN_SETTINGS", "REVISOR_TIMEOUT_TESTE_S", "REVISOR_MAX_TURNS_TESTE",
+}
+
+
+def test_exemplo_de_ambiente_traz_o_teste_de_usuario_desligado_e_sem_senha():
+    valores = dict(linha.strip().split("=", 1) for linha in
+                   (RAIZ / "revisor.env.exemplo").read_text(encoding="utf-8").splitlines() if "=" in linha)
+    assert VARIAVEIS_TESTE <= valores.keys()
+    senhas = [nome for nome in valores if nome.endswith("_SENHA")]
+    assert len(senhas) == 4 and all(valores[nome] == "" for nome in senhas)
+    assert valores["REVISOR_TESTE_USUARIO"] == "false"

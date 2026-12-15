@@ -1,7 +1,7 @@
 import threading
 
 from revisor_ia import __main__ as principal
-from revisor_ia.config import INTERVALO_CICLO_S, INTERVALO_INATIVO_S
+from revisor_ia.config import CODIGO_CONFIGURACAO_INVALIDA, INTERVALO_CICLO_S, INTERVALO_INATIVO_S
 from conftest import config_teste
 
 
@@ -63,3 +63,23 @@ def test_credencial_ausente_devolve_2(monkeypatch):
                  "REVISOR_BITBUCKET_TOKEN", "REVISOR_REPO_URL", "ANTHROPIC_API_KEY"):
         monkeypatch.delenv(nome, raising=False)
     assert principal.main() == 2
+
+
+def test_main_com_teste_ligado_exige_credenciais_teste(monkeypatch):
+    base = {"CLAUDE_CODE_OAUTH_TOKEN": "a", "REVISOR_JIRA_URL": "https://jira.teste", "REVISOR_JIRA_EMAIL": "e",
+            "REVISOR_JIRA_TOKEN": "b", "REVISOR_BITBUCKET_TOKEN": "c", "REVISOR_REPO_URL": "https://repo.teste/x.git",
+            "REVISOR_PROJETO": "PROJ", "REVISOR_ATIVO": "true", "REVISOR_TESTE_USUARIO": "true"}
+    for nome, valor in base.items():
+        monkeypatch.setenv(nome, valor)
+    for nome in ("ANTHROPIC_API_KEY", "REVISOR_BANCO_HOST", "REVISOR_BANCO_SCHEMA", "REVISOR_BANCO_USUARIO",
+                 "REVISOR_BANCO_SENHA", "REVISOR_BANCO_LEITURA_USUARIO", "REVISOR_BANCO_LEITURA_SENHA",
+                 "REVISOR_QA_ADMIN_LOGIN", "REVISOR_QA_ADMIN_SENHA", "REVISOR_QA_PERSONA_LOGIN",
+                 "REVISOR_QA_PERSONA_SENHA", "REVISOR_MAVEN_SETTINGS"):
+        monkeypatch.delenv(nome, raising=False)
+
+    def nao_devia_passar_da_configuracao(*_):
+        raise AssertionError("main passou da checagem de configuração")
+
+    monkeypatch.setattr(principal.signal, "signal", lambda *_: None)
+    monkeypatch.setattr(principal.preparador, "ambiente_git", nao_devia_passar_da_configuracao)
+    assert principal.main() == CODIGO_CONFIGURACAO_INVALIDA

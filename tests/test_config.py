@@ -86,3 +86,61 @@ def test_arquivos_de_segredo_vem_da_lista_separada_por_virgula():
     assert carregar({"REVISOR_ARQUIVOS_SEGREDO": "a.txt, deploy/*/x.yaml ,"}).arquivos_segredo == (
         "a.txt", "deploy/*/x.yaml")
     assert carregar({}).arquivos_segredo == ()
+
+
+CREDENCIAIS_TESTE = {
+    "REVISOR_BANCO_HOST": "192.0.2.10", "REVISOR_BANCO_SCHEMA": "erp", "REVISOR_BANCO_USUARIO": "orq",
+    "REVISOR_BANCO_SENHA": "senha-banco-1", "REVISOR_BANCO_LEITURA_USUARIO": "leitor",
+    "REVISOR_BANCO_LEITURA_SENHA": "senha-leitura-2", "REVISOR_QA_ADMIN_LOGIN": "qa.admin",
+    "REVISOR_QA_ADMIN_SENHA": "senha-admin-3", "REVISOR_QA_PERSONA_LOGIN": "qa.persona",
+    "REVISOR_QA_PERSONA_SENHA": "senha-persona-4", "REVISOR_MAVEN_SETTINGS": "/opt/revisor/settings.xml",
+}
+
+
+@pytest.mark.parametrize(("valor", "esperado"), [("TRUE", True), ("true", True), ("sim", False), (None, False)])
+def test_teste_usuario_so_liga_com_true(valor, esperado):
+    ambiente = {} if valor is None else {"REVISOR_TESTE_USUARIO": valor}
+    assert carregar(ambiente).teste_usuario is esperado
+
+
+def test_exigir_credenciais_teste_lista_as_que_faltam():
+    ambiente = {nome: valor for nome, valor in CREDENCIAIS_TESTE.items()
+                if nome not in ("REVISOR_QA_PERSONA_SENHA", "REVISOR_BANCO_SENHA")}
+    with pytest.raises(ConfiguracaoInvalida) as erro:
+        carregar(ambiente).exigir_credenciais_teste()
+    mensagem = str(erro.value)
+    assert "REVISOR_QA_PERSONA_SENHA" in mensagem and "REVISOR_BANCO_SENHA" in mensagem
+    assert "REVISOR_QA_ADMIN_SENHA" not in mensagem
+
+
+def test_exigir_credenciais_teste_completas_nao_levanta():
+    carregar(CREDENCIAIS_TESTE).exigir_credenciais_teste()
+
+
+def test_campos_do_teste_vem_do_ambiente():
+    config = carregar({**CREDENCIAIS_TESTE, "REVISOR_BANCO_PORTA": "3307", "REVISOR_TIMEOUT_TESTE_S": "120",
+                       "REVISOR_MAX_TURNS_TESTE": "50"})
+    assert (config.banco_host, config.banco_porta, config.banco_schema, config.banco_usuario,
+            config.banco_leitura_usuario, config.qa_admin_login, config.qa_persona_login, config.maven_settings) == (
+        "192.0.2.10", 3307, "erp", "orq", "leitor", "qa.admin", "qa.persona", "/opt/revisor/settings.xml")
+    assert (config.timeout_teste_s, config.max_turns_teste) == (120, 50)
+
+
+def test_numeros_do_teste_invalidos_usam_o_padrao():
+    config = carregar({"REVISOR_BANCO_PORTA": "abc", "REVISOR_TIMEOUT_TESTE_S": "-1", "REVISOR_MAX_TURNS_TESTE": "0"})
+    assert (config.banco_porta, config.timeout_teste_s, config.max_turns_teste) == (3306, 3600, 200)
+
+
+def test_credenciais_teste_tem_as_senhas_do_banco_e_das_contas():
+    assert carregar(CREDENCIAIS_TESTE).credenciais_teste() == {
+        "senha do banco": "senha-banco-1",
+        "senha do banco de leitura": "senha-leitura-2",
+        "senha do admin de teste": "senha-admin-3",
+        "senha da persona de teste": "senha-persona-4",
+    }
+
+
+def test_repr_nao_vaza_senhas_de_teste():
+    texto = repr(carregar(CREDENCIAIS_TESTE))
+    for senha in ("senha-banco-1", "senha-leitura-2", "senha-admin-3", "senha-persona-4"):
+        assert senha not in texto

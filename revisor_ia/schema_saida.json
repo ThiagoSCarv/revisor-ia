@@ -1,0 +1,41 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["atende_chamado", "faltando", "fora_do_escopo", "resumo", "achados", "roteiro_qa", "regressao"],
+  "properties": {
+    "atende_chamado": {"type": "boolean"},
+    "faltando": {"type": "array", "items": {"type": "string"}},
+    "fora_do_escopo": {"type": "array", "items": {"type": "string"}},
+    "resumo": {"type": "string"},
+    "achados": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["gravidade", "arquivo", "linha", "problema", "cenario", "sugestao"],
+        "properties": {
+          "gravidade": {"type": "string", "enum": ["grave", "medio", "baixo"]},
+          "arquivo": {"type": "string"},
+          "linha": {"type": "integer", "minimum": 0},
+          "problema": {"type": "string"},
+          "cenario": {"type": "string"},
+          "sugestao": {"type": "string"}
+        }
+      }
+    },
+    "roteiro_qa": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tela", "passos", "esperado"],
+        "properties": {
+          "tela": {"type": "string"},
+          "passos": {"type": "array", "items": {"type": "string"}},
+          "esperado": {"type": "string"}
+        }
+      }
+    },
+    "regressao": {"type": "array", "items": {"type": "string"}}
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "disableAllHooks": true,
+  "permissions": {
+    "deny": [
+      "Read(//proc/**)", "Read(//sys/**)", "Read(//dev/**)", "Read(//etc/**)", "Read(//home/**)",
+      "Read(//root/**)", "Read(//tmp/**)", "Read(//opt/**)", "Read(//usr/**)", "Read(//var/**)",
+      "Read(//run/**)", "Read(//bin/**)", "Read(//sbin/**)", "Read(//lib/**)", "Read(//lib64/**)",
+      "Read(//boot/**)", "Read(//mnt/**)", "Read(//media/**)", "Read(//srv/**)"
+    ]
+  }
+}

@@ -1,0 +1,23 @@
+services:
+  orquestrador:
+    build:
+      context: .
+      dockerfile: orquestrador/Dockerfile
+    image: revisor-ia-orquestrador:fase1
+    restart: unless-stopped
+    stop_grace_period: 2m
+    env_file:
+      - ${REVISOR_ENV_FILE:-./revisor.env}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - revisor-repo:/repo
+      - revisor-trabalho:/trabalho
+      - revisor-dados:/dados
+
+volumes:
+  revisor-repo:
+    name: revisor-repo
+  revisor-trabalho:
+    name: revisor-trabalho
+  revisor-dados:
+    name: revisor-dados

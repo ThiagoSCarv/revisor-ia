@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["verificacoes"],
+  "properties": {
+    "verificacoes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["indice", "veredito", "motivo"],
+        "properties": {
+          "indice": {"type": "integer", "minimum": 0},
+          "veredito": {"type": "string", "enum": ["confirmado", "plausivel", "refutado"]},
+          "motivo": {"type": "string"}
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,101 @@
+from datetime import datetime, timedelta, timezone
+
+from conftest import FakeJira, historico, saida
+from revisor_ia.banco import Banco
+from revisor_ia.config import STATUS_TESTE
+from revisor_ia.modelos import RegistroRevisao
+from revisor_ia.vigia import Pendente, _data, jql, minutos_da_janela, pendentes, ultima_transicao
+
+AGORA = datetime(2026, 12, 14, 13, 0, tzinfo=timezone.utc)
+D1 = "2026-12-14T09:50:00.000-0300"
+D2 = "2026-12-14T09:58:00.000-0300"
+
+
+def test_primeira_execucao_usa_15_minutos():
+    assert minutos_da_janela(None, AGORA) == 15
+
+
+def test_janela_parte_do_ultimo_ciclo_ok_com_5_minutos_de_folga():
+    assert minutos_da_janela(AGORA - timedelta(minutes=10, seconds=20), AGORA) == 16
+
+
+def test_jql_usa_data_relativa():
+    assert jql("PROJ", 16) == ('project = PROJ AND status changed to "Para Lançar em Teste" after "-16m" '
+                       'AND status = "Para Lançar em Teste" ORDER BY updated ASC')
+
+
+def test_janela_nunca_fica_menor_que_a_folga():
+    futuro = AGORA + timedelta(minutes=10)
+    assert minutos_da_janela(futuro, AGORA) == 5
+    assert '"-5m"' in jql("PROJ", minutos_da_janela(futuro, AGORA))
+
+
+def test_data_aceita_com_e_sem_milissegundos():
+    assert _data("2026-12-14T10:00:00-0300") == _data("2026-12-14T10:00:00.000-0300")
+
+
+def test_ultima_transicao_pega_a_mais_recente_e_ignora_outros_status():
+    entradas = historico(D1, D2) + historico("2026-12-14T10:30:00.000-0300", status="Em teste")
+    assert ultima_transicao(entradas, "Para lançar em teste") == D2
+
+
+def test_ultima_transicao_compara_instantes_com_offsets_diferentes():
+    mais_nova = "2026-12-14T10:00:00.000-0300"
+    mais_antiga = "2026-12-14T12:00:00.000+0000"
+    assert ultima_transicao(historico(mais_antiga, mais_nova), "Para lançar em teste") == mais_nova
+
+
+def test_pendentes_pula_transicao_ja_revisada():
+    jira, banco = FakeJira(), Banco(":memory:")
+    jira.busca = ["PROJ-1", "PROJ-2"]
+    jira.historicos = {"PROJ-1": historico(D1), "PROJ-2": historico(D2)}
+    banco.registrar_revisao(RegistroRevisao("PROJ-1", D1, "ok", saida=saida()))
+    assert pendentes(jira, banco, AGORA, "PROJ") == [Pendente("PROJ-2", D2)]
+    assert '"-15m"' in jira.ultima_jql
+
+
+def test_nova_passagem_pela_transicao_revisa_de_novo():
+    jira, banco = FakeJira(), Banco(":memory:")
+    jira.busca = ["PROJ-1"]
+    jira.historicos = {"PROJ-1": historico(D1, D2)}
+    banco.registrar_revisao(RegistroRevisao("PROJ-1", D1, "ok", saida=saida()))
+    assert pendentes(jira, banco, AGORA, "PROJ") == [Pendente("PROJ-1", D2)]
+
+
+def test_janela_vem_do_ultimo_ciclo_ok_do_banco():
+    jira, banco = FakeJira(), Banco(":memory:")
+    banco.registrar_ciclo(AGORA - timedelta(minutes=3), AGORA - timedelta(minutes=2), True)
+    pendentes(jira, banco, AGORA, "PROJ")
+    assert '"-8m"' in jira.ultima_jql
+
+
+def test_sem_ciclo_ok_janela_parte_do_primeiro_ciclo_tentado():
+    jira, banco = FakeJira(), Banco(":memory:")
+    banco.registrar_ciclo(AGORA - timedelta(minutes=40), AGORA - timedelta(minutes=39), False)
+    pendentes(jira, banco, AGORA, "PROJ")
+    assert '"-45m"' in jira.ultima_jql
+
+
+def test_jql_restringe_as_chaves_do_filtro():
+    assert jql("PROJ", 16, ("PROJ-1", "PROJ-22")) == (
+        'project = PROJ AND status changed to "Para Lançar em Teste" after "-16m" '
+        'AND status = "Para Lançar em Teste" AND key in (PROJ-1, PROJ-22) ORDER BY updated ASC')
+
+
+def test_pendentes_repassa_o_filtro_de_chaves():
+    jira, banco = FakeJira(), Banco(":memory:")
+    pendentes(jira, banco, AGORA, "PROJ", ("PROJ-7",))
+    assert "AND key in (PROJ-7) ORDER BY" in jira.ultima_jql
+
+
+def test_status_do_jira_vale_sem_diferenciar_maiusculas():
+    assert STATUS_TESTE == "Para Lançar em Teste"
+    assert ultima_transicao(historico(D1, status="Para Lançar em Teste"), STATUS_TESTE) == D1
+    assert ultima_transicao(historico(D2, status="PARA LANÇAR EM TESTE"), STATUS_TESTE) == D2
+
+
+def test_pendentes_acha_o_status_com_a_caixa_do_jira():
+    jira, banco = FakeJira(), Banco(":memory:")
+    jira.busca = ["PROJ-2524"]
+    jira.historicos = {"PROJ-2524": historico(D1, status="Para Lançar em Teste")}
+    assert pendentes(jira, banco, AGORA, "PROJ") == [Pendente("PROJ-2524", D1)]

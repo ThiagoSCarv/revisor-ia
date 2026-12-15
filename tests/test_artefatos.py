@@ -1,0 +1,58 @@
+import json
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parents[1]
+CREDENCIAIS = {"CLAUDE_CODE_OAUTH_TOKEN", "REVISOR_JIRA_TOKEN", "REVISOR_BITBUCKET_TOKEN"}
+
+
+def test_compose_fixa_o_nome_dos_volumes_e_nao_monta_disco_do_host():
+    texto = (RAIZ / "docker-compose.yml").read_text(encoding="utf-8")
+    for volume in ("revisor-repo", "revisor-trabalho", "revisor-dados"):
+        assert f"name: {volume}" in texto
+    linhas_de_volume = [l.strip() for l in texto.splitlines() if l.strip().startswith("- ") and ":/" in l]
+    assert all(l.startswith(("- revisor-", "- /var/run/docker.sock:")) for l in linhas_de_volume)
+
+
+def test_settings_do_agente_desliga_hooks_e_nega_leitura_fora_da_worktree():
+    dados = json.loads((RAIZ / "agente/settings-agente.json").read_text(encoding="utf-8"))
+    assert dados["disableAllHooks"] is True
+    negados = dados["permissions"]["deny"]
+    for pasta in ("proc", "sys", "etc", "home", "tmp", "opt", "root"):
+        assert f"Read(//{pasta}/**)" in negados
+    assert not any("trabalho" in regra for regra in negados)
+
+
+def test_exemplo_de_ambiente_nao_tem_valor_de_credencial_e_vem_seguro():
+    valores = dict(linha.split("=", 1) for linha in
+                   (RAIZ / "revisor.env.exemplo").read_text(encoding="utf-8").splitlines() if "=" in linha)
+    assert all(valores[nome] == "" for nome in CREDENCIAIS)
+    assert (valores["REVISOR_ATIVO"], valores["REVISOR_SOMBRA"], valores["REVISOR_DEVOLVER"]) == \
+           ("false", "true", "false")
+    assert "ANTHROPIC_API_KEY" not in valores
+
+
+def test_imagem_do_agente_roda_sem_root_e_fixa_a_versao():
+    texto = (RAIZ / "agente/Dockerfile").read_text(encoding="utf-8")
+    assert "USER 10001" in texto and "ARG CLAUDE_CODE_VERSAO" in texto
+    assert "COPY settings-agente.json /opt/revisor/settings-agente.json" in texto
+    assert "codebase-memory-mcp" not in texto
+
+
+def test_orquestrador_sem_indexador_de_codigo():
+    texto = (RAIZ / "orquestrador/Dockerfile").read_text(encoding="utf-8")
+    assert "codebase-memory-mcp" not in texto and "CBM_" not in texto
+    assert "CBM_SHA256" not in (RAIZ / "docker-compose.yml").read_text(encoding="utf-8")
+
+
+def test_contexto_de_build_do_orquestrador_so_leva_o_codigo():
+    linhas = [l.strip() for l in (RAIZ / ".dockerignore").read_text(encoding="utf-8").splitlines() if l.strip()]
+    assert linhas[0] == "*"
+    assert {l for l in linhas if l.startswith("!")} == {"!requirements.txt", "!revisor_ia/"}
+
+
+def test_orquestrador_restringe_o_safe_directory():
+    texto = (RAIZ / "orquestrador/Dockerfile").read_text(encoding="utf-8")
+    assert "safe.directory '*'" not in texto
+    assert "git config --system --add safe.directory /repo" in texto
+    assert "git config --system --add safe.directory /trabalho/wt" in texto
+    assert "git config --system safe.bareRepository explicit" in texto

@@ -1,0 +1,108 @@
+# revisor-ia
+
+Revisão de código automática para chamados do Jira, feita pelo [Claude Code](https://docs.claude.com/en/docs/claude-code)
+em modo não interativo.
+
+Quando um chamado entra no status de teste, o serviço lê o diff da branch do chamado, roda uma revisão em um
+container descartável e comenta o resultado no próprio chamado: se a mudança atende ao que foi pedido, um resumo,
+um roteiro de QA e, num anexo `.md`, os achados técnicos com arquivo, linha, cenário e sugestão. Com achado grave
+(e a devolução ligada), o chamado volta para desenvolvimento.
+
+## Como funciona
+
+1. **Vigia**: a cada 3 minutos consulta o Jira (JQL) pelos chamados que mudaram para o status de teste desde o
+   último ciclo bem-sucedido. Nenhum chamado se perde se a máquina ou o Jira ficarem fora do ar: a janela só
+   avança quando o ciclo termina sem erro.
+2. **Preparador**: atualiza um clone do repositório, acha a branch `feature/`, `bugfix/` ou `hotfix/<CHAVE>`,
+   calcula o diff contra a branch principal (ou só o incremento desde a revisão anterior) e monta uma worktree
+   descartável. Na worktree, a configuração do Claude (`CLAUDE.md`, `.claude/`) é sempre a da branch principal:
+   a branch revisada não controla hook, permissão nem prompt.
+3. **Revisor**: roda `claude -p` num container próprio, só com ferramentas de leitura (`Read`, `Grep`, `Glob`),
+   e exige a saída num schema JSON.
+4. **Verificador**: um segundo `claude -p` tenta refutar cada achado grave ou médio lendo o código. O que é
+   refutado sai; o grave só "plausível" vira médio.
+5. **Publicador**: anexa os achados, comenta no chamado e, se houver grave, devolve o chamado.
+
+Tudo fica registrado num SQLite (custo equivalente, tokens, passos, achados), usado pela revisão incremental e
+pelos relatórios.
+
+## Segurança
+
+O conteúdo da branch e o texto do chamado são tratados como não confiáveis.
+
+- O container do agente só monta a worktree (somente leitura) e recebe só o token do Claude: sem tokens do Jira
+  ou do repositório, sem socket do Docker. Roda sem root, com `--cap-drop ALL`, `no-new-privileges` e limites de
+  memória e processos.
+- O agente não lê fora da worktree (`permissions.deny` em `agente/settings-agente.json`) e roda com hooks e MCP
+  desligados.
+- O clone usa `core.symlinks false`; arquivos listados em `REVISOR_ARQUIVOS_SEGREDO` saem do diff e da worktree.
+- Antes de publicar, a saída é conferida contra os valores das credenciais (puros e codificados); se aparecer
+  algum, nada é publicado.
+- Branch ambígua (mais de uma aberta com a mesma chave) não é revisada.
+
+O orquestrador tem o socket do Docker e, por isso, controla a máquina: rode-o numa máquina dedicada, sem nada
+exposto à internet.
+
+## Requisitos
+
+- Docker com Compose.
+- Uma assinatura do Claude com token de longa duração (`claude setup-token`). A `ANTHROPIC_API_KEY` não pode
+  estar definida: o serviço recusa subir com ela.
+- Uma conta de serviço do Jira com permissão de comentar, anexar e transicionar.
+- Um token de leitura do repositório (enviado ao git como `Authorization: Bearer`).
+
+## Configuração
+
+Copie `revisor.env.exemplo` para `revisor.env` (fora do git) e preencha:
+
+| Variável | Para quê |
+|---|---|
+| `CLAUDE_CODE_OAUTH_TOKEN` | token do Claude (`claude setup-token`) |
+| `REVISOR_JIRA_URL`, `REVISOR_JIRA_EMAIL`, `REVISOR_JIRA_TOKEN` | acesso ao Jira |
+| `REVISOR_PROJETO` | chave do projeto do Jira a vigiar |
+| `REVISOR_REPO_URL`, `REVISOR_BITBUCKET_TOKEN` | repositório revisado e token de leitura |
+| `REVISOR_ARQUIVOS_SEGREDO` | padrões (glob, separados por vírgula) de arquivos que nunca vão ao agente |
+| `REVISOR_ATIVO` | `true` liga o serviço |
+| `REVISOR_SOMBRA` | `true` (padrão) comenta com prefixo de teste e não devolve |
+| `REVISOR_DEVOLVER` | `true` devolve o chamado com achado grave |
+| `REVISOR_EFFORT`, `REVISOR_MAX_TURNS` | esforço do modelo e teto de passos por revisão |
+| `REVISOR_SO_CHAVES` | opcional: restringe a revisão a estes chamados, para testar |
+
+Variável ausente ou inválida vale o mais seguro: desligado, modo sombra e sem devolução.
+
+Os nomes dos status ficam em `revisor_ia/config.py` (`STATUS_TESTE`, `STATUS_DEVOLUCAO`).
+
+## Uso
+
+```bash
+docker build -t revisor-ia-agente:fase1 --build-arg CLAUDE_CODE_VERSAO=<versão> agente
+docker compose up -d --build
+docker compose logs -f orquestrador
+```
+
+Calibrar em chamados já fechados, sem publicar nada:
+
+```bash
+docker compose exec orquestrador python -m revisor_ia.calibrar PROJ-1 PROJ-2
+```
+
+Relatórios:
+
+```bash
+docker compose exec orquestrador python -m revisor_ia.relatorio graves
+docker compose exec orquestrador python -m revisor_ia.relatorio avaliar <revisão> <índice> certo|errado
+docker compose exec orquestrador python -m revisor_ia.relatorio mes 2026-12
+```
+
+Se o serviço gravar `/dados/BLOQUEADO` (um comentário saiu público num projeto service desk), ele para de
+comentar até alguém corrigir a causa e apagar o arquivo.
+
+## Testes
+
+```bash
+python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m pytest -q
+```
+
+Os testes não usam rede: Jira, Docker e Claude são substituídos por fakes, e o git roda em repositórios
+temporários.

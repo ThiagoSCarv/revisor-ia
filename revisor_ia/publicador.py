@@ -1,4 +1,5 @@
 import base64
+import html
 import json
 import math
 import posixpath
@@ -277,6 +278,9 @@ def _textos(valor):
 def _variantes_da_credencial(valor: str) -> set[str]:
     bruto = valor.encode("utf-8")
     variantes = {valor, urllib.parse.quote(valor, safe=""), bruto.hex(), bruto.hex().upper()}
+    # Trace e relatório do Playwright são JSON e HTML: a senha aparece escapada (\" \\ é &quot; &amp;).
+    variantes |= {json.dumps(valor, ensure_ascii=True)[1:-1], json.dumps(valor, ensure_ascii=False)[1:-1],
+                  html.escape(valor, quote=True), html.escape(valor, quote=False)}
     for codificar in (base64.b64encode, base64.urlsafe_b64encode):
         variantes.add(codificar(bruto).decode("ascii").rstrip("="))
         for deslocamento in (0, 1, 2):

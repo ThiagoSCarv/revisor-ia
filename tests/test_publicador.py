@@ -1,4 +1,5 @@
 import base64
+import html
 import struct
 import json
 import zipfile
@@ -449,6 +450,33 @@ def test_adiar_na_sombra_nao_promete_devolucao():
 
 def test_senha_de_teste_curta_e_detectada():
     assert credencial_vazada({"resumo": "senha abc12"}, {}, {"persona": "abc12"}) == "persona"
+
+
+SENHA_COM_ESCAPE = 'sé"nh\\a&1'
+
+
+@pytest.mark.parametrize("como_aparece", [
+    json.dumps(SENHA_COM_ESCAPE)[1:-1],
+    json.dumps(SENHA_COM_ESCAPE, ensure_ascii=False)[1:-1],
+    html.escape(SENHA_COM_ESCAPE, quote=True),
+    html.escape(SENHA_COM_ESCAPE, quote=False),
+])
+def test_senha_escapada_em_json_ou_html_e_detectada(como_aparece):
+    assert como_aparece != SENHA_COM_ESCAPE
+    texto = f'{{"type":"fill","value":"{como_aparece}"}} <td>{como_aparece}</td>'
+    assert credencial_vazada({"evidencia": texto}, {}, {"persona": SENHA_COM_ESCAPE}) == "persona"
+
+
+def test_senha_com_aspas_e_barra_dentro_do_trace_json_so_avisa(tmp_path):
+    trace = tmp_path / "trace.zip"
+    with zipfile.ZipFile(trace, "w") as arquivo:
+        arquivo.writestr("trace.trace", json.dumps({"method": "fill", "params": {"value": SENHA_COM_ESCAPE}}))
+        arquivo.writestr("report.html", f"<span>{html.escape(SENHA_COM_ESCAPE)}</span>")
+    jira = FakeJira()
+    assert publicar_teste_usuario(jira, config_teste(qa_persona_senha=SENHA_COM_ESCAPE), contexto(), RELATORIO,
+                                  comentario_qa(), [trace], False, completo=True, aviso_banco=None,
+                                  pasta=tmp_path) == Resultado.CREDENCIAL
+    assert jira.anexos == []
 
 
 def test_senha_de_teste_vazia_e_ignorada():

@@ -1,0 +1,205 @@
+import logging
+
+import pytest
+
+from revisor_ia.banco_erp import LinhaVersao, SemLinhaDaMaster
+from revisor_ia.migracao import AnaliseMigracao
+from revisor_ia.preparar_banco import MSG_BANCO_NAO_DEVOLVIDO, banco_preparado, conferir_versao
+
+IDEMPOTENTE = {"idempotente": True, "mysql_e_oracle": True, "motivos": []}
+
+
+class _BancoFalso:
+    """CF_VERSAO_ERP em memória, com as mesmas regras do BancoErp."""
+
+    def __init__(self, versoes, falhar_no_fim=False, falhar_leitura=False, erro_no_inicio=None):
+        self.linhas = [LinhaVersao(i, versao, f"2026-12-{i:02d}") for i, versao in enumerate(versoes, start=1)]
+        self.falhar_no_fim = falhar_no_fim
+        self.falhar_leitura = falhar_leitura
+        self.erro_no_inicio = erro_no_inicio
+        self.exclusoes = 0
+
+    def acrescentar(self, versao):
+        self.linhas.append(LinhaVersao(self.linhas[-1].id + 1, versao, "2026-12-15"))
+
+    def versao_atual(self):
+        if self.falhar_leitura:
+            raise ConnectionError("banco fora do ar")
+        return self.linhas[-1].versao if self.linhas else ""
+
+    def excluir_acima_de(self, versao):
+        self.exclusoes += 1
+        if self.exclusoes == 1 and self.erro_no_inicio:
+            raise self.erro_no_inicio
+        if self.exclusoes > 1 and self.falhar_no_fim:
+            raise ConnectionError("banco fora do ar")
+        ids = [linha.id for linha in self.linhas if linha.versao == versao]
+        if not ids:
+            raise SemLinhaDaMaster(f"Não há linha da versão {versao}")
+        acima = [linha for linha in self.linhas if linha.id > max(ids)]
+        self.linhas = [linha for linha in self.linhas if linha.id <= max(ids)]
+        return acima
+
+
+def _analise(novas=("206.2", "206.3"), problema=None, master="206.1"):
+    return AnaliseMigracao(master, list(novas), problema, "diff")
+
+
+def test_reset_exclui_antes_do_yield_e_devolve_no_fim():
+    banco = _BancoFalso(["206.0", "206.1", "206.2"])
+    with banco_preparado(_analise(), banco, IDEMPOTENTE) as preparo:
+        assert preparo.resetou is True
+        assert [linha.versao for linha in preparo.excluidas_antes] == ["206.2"]
+        assert preparo.excluidas_depois == []
+        assert banco.versao_atual() == "206.1"
+        banco.acrescentar("206.2")
+        banco.acrescentar("206.3")
+    assert [linha.versao for linha in preparo.excluidas_depois] == ["206.2", "206.3"]
+    assert banco.versao_atual() == "206.1"
+    assert preparo.falha_ao_devolver is None
+    assert preparo.achados == []
+
+
+def test_excecao_dentro_do_with_ainda_devolve_e_propaga():
+    banco = _BancoFalso(["206.1"])
+    with pytest.raises(RuntimeError, match="ERP não subiu"):
+        with banco_preparado(_analise(), banco, IDEMPOTENTE) as preparo:
+            banco.acrescentar("206.2")
+            raise RuntimeError("ERP não subiu")
+    assert [linha.versao for linha in preparo.excluidas_depois] == ["206.2"]
+    assert banco.versao_atual() == "206.1"
+
+
+def test_falha_ao_devolver_vira_aviso_sem_excecao(caplog):
+    banco = _BancoFalso(["206.1"], falhar_no_fim=True)
+    with caplog.at_level(logging.WARNING, logger="revisor_ia"):
+        with banco_preparado(_analise(), banco, IDEMPOTENTE) as preparo:
+            banco.acrescentar("206.2")
+    assert preparo.falha_ao_devolver is not None
+    assert "206.1" in preparo.falha_ao_devolver
+    assert "206.2" in preparo.falha_ao_devolver
+    assert "CF_VERSAO_ERP" in preparo.falha_ao_devolver
+    assert preparo.excluidas_depois == []
+    assert preparo.falha_ao_devolver in caplog.text
+
+
+def test_falha_ao_devolver_com_leitura_falhando_diz_desconhecida():
+    banco = _BancoFalso(["206.1"], falhar_no_fim=True)
+    with banco_preparado(_analise(), banco, IDEMPOTENTE) as preparo:
+        banco.falhar_leitura = True
+    assert "206.1" in preparo.falha_ao_devolver
+    assert "desconhecida" in preparo.falha_ao_devolver
+
+
+def test_falha_ao_devolver_nao_engole_a_excecao_do_with():
+    banco = _BancoFalso(["206.1"], falhar_no_fim=True)
+    with pytest.raises(RuntimeError, match="ERP não subiu"):
+        with banco_preparado(_analise(), banco, IDEMPOTENTE) as preparo:
+            raise RuntimeError("ERP não subiu")
+    assert "206.1" in preparo.falha_ao_devolver
+
+
+def test_mensagem_de_banco_nao_devolvido_tem_as_versoes():
+    texto = MSG_BANCO_NAO_DEVOLVIDO.format(master="206.1", atual="206.3")
+    assert "206.1" in texto and "206.3" in texto
+
+
+def test_idempotencia_falsa_nao_reseta_e_explica():
+    banco = _BancoFalso(["206.1", "206.2"])
+    idempotencia = {"idempotente": False, "mysql_e_oracle": True,
+                    "motivos": [{"versao": "206.2", "motivo": "ALTER TABLE fora do existeColunaTabela"}]}
+    with banco_preparado(_analise(), banco, idempotencia) as preparo:
+        assert preparo.resetou is False
+    assert banco.exclusoes == 0
+    assert preparo.excluidas_antes == [] and preparo.excluidas_depois == []
+    assert any("ALTER TABLE fora do existeColunaTabela" in achado and "206.2" in achado for achado in preparo.achados)
+    assert banco.versao_atual() == "206.2"
+
+
+def test_sem_mysql_e_oracle_nao_reseta():
+    banco = _BancoFalso(["206.1"])
+    idempotencia = {"idempotente": True, "mysql_e_oracle": False,
+                    "motivos": [{"versao": "206.3", "motivo": "falta a variante Oracle"}]}
+    with banco_preparado(_analise(), banco, idempotencia) as preparo:
+        pass
+    assert preparo.resetou is False
+    assert banco.exclusoes == 0
+    assert any("falta a variante Oracle" in achado for achado in preparo.achados)
+
+
+def test_idempotencia_nao_verificada_nao_reseta():
+    banco = _BancoFalso(["206.1"])
+    with banco_preparado(_analise(), banco, None) as preparo:
+        pass
+    assert preparo.resetou is False
+    assert banco.exclusoes == 0
+    assert any("idempotência" in achado for achado in preparo.achados)
+
+
+def test_problema_da_analise_nao_reseta():
+    banco = _BancoFalso(["206.1"])
+    problema = "Buraco na sequência do AtualizarErp: depois de 206.2 vem 206.4, falta 206.3."
+    with banco_preparado(_analise(problema=problema), banco, IDEMPOTENTE) as preparo:
+        pass
+    assert preparo.resetou is False
+    assert banco.exclusoes == 0
+    assert any(problema in achado for achado in preparo.achados)
+
+
+def test_sem_novas_nao_toca_no_banco():
+    banco = _BancoFalso(["206.1"], falhar_leitura=True)
+    with banco_preparado(_analise(novas=()), banco, None) as preparo:
+        pass
+    assert preparo.resetou is False
+    assert banco.exclusoes == 0
+    assert preparo.achados == [] and preparo.falha_ao_devolver is None
+
+
+def test_sem_linha_da_master_nao_reseta_e_vira_achado():
+    banco = _BancoFalso(["205.9"])
+    with banco_preparado(_analise(), banco, IDEMPOTENTE) as preparo:
+        pass
+    assert preparo.resetou is False
+    assert banco.exclusoes == 1
+    assert any("206.1" in achado for achado in preparo.achados)
+    assert preparo.falha_ao_devolver is None
+
+
+def test_erro_no_reset_inicial_propaga_sem_devolver():
+    banco = _BancoFalso(["206.1"], erro_no_inicio=ConnectionError("sem rede"))
+    with pytest.raises(ConnectionError, match="sem rede"):
+        with banco_preparado(_analise(), banco, IDEMPOTENTE):
+            pytest.fail("o corpo não pode rodar sem o banco preparado")
+    assert banco.exclusoes == 1
+
+
+def test_conferir_versao_aponta_a_ultima_nova():
+    banco = _BancoFalso(["206.1", "206.2"])
+    with banco_preparado(_analise(), banco, IDEMPOTENTE) as preparo:
+        banco.acrescentar("206.2")
+        achado = conferir_versao(preparo, banco)
+    assert achado is not None
+    assert "206.3" in achado and "206.2" in achado
+
+
+def test_conferir_versao_sem_achado_quando_chegou_na_ultima():
+    banco = _BancoFalso(["206.1"])
+    with banco_preparado(_analise(), banco, IDEMPOTENTE) as preparo:
+        banco.acrescentar("206.2")
+        banco.acrescentar("206.3")
+        assert conferir_versao(preparo, banco) is None
+
+
+def test_conferir_versao_sem_novas_nao_le_o_banco():
+    banco = _BancoFalso(["206.1"], falhar_leitura=True)
+    with banco_preparado(_analise(novas=()), banco, None) as preparo:
+        assert conferir_versao(preparo, banco) is None
+
+
+def test_conferir_versao_com_leitura_falhando_vira_achado():
+    banco = _BancoFalso(["206.1"])
+    with banco_preparado(_analise(), banco, IDEMPOTENTE) as preparo:
+        banco.falhar_leitura = True
+        achado = conferir_versao(preparo, banco)
+        banco.falhar_leitura = False
+    assert achado is not None and "206.3" in achado

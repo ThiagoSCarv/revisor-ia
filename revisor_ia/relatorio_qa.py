@@ -27,6 +27,10 @@ NOMES_DO_STATUS = {StatusCaso.FALHOU: "falhou", StatusCaso.BLOQUEADO: "bloqueado
 VEREDITO_DEVOLVIDO = f"Reprovado no teste de usuário: o chamado será devolvido para {STATUS_DEVOLUCAO}."
 VEREDITO_SOMBRA = "Reprovado no teste de usuário. Modo sombra: o chamado não foi devolvido."
 VEREDITO_DESLIGADA = "Reprovado no teste de usuário. Devolução automática desligada: o chamado não foi devolvido."
+VEREDITO_REVISAO_DEVOLVIDO = f"Reprovado pela revisão de código: o chamado será devolvido para {STATUS_DEVOLUCAO}."
+VEREDITO_REVISAO_SOMBRA = "Reprovado pela revisão de código. Modo sombra: o chamado não foi devolvido."
+VEREDITO_REVISAO_DESLIGADA = ("Reprovado pela revisão de código. Devolução automática desligada: o chamado não foi "
+                              "devolvido.")
 VEREDITO_APROVADO = ("Aprovado no teste de usuário: nenhum achado bloqueante ou de gravidade alta, nem grave na "
                      "revisão de código.")
 VEREDITO_INCOMPLETO = "Teste de usuário sem resultado completo: o chamado não foi devolvido."
@@ -217,14 +221,15 @@ def montar_relatorio(chave: str, preparo_banco: PreparoBanco | None, saida_revis
     return "\n\n".join(partes) + "\n"
 
 
-def _veredito(sombra: bool, devolve: bool, devolucao_ligada: bool, completo: bool) -> str:
+def _veredito(sombra: bool, devolve: bool, devolucao_ligada: bool, completo: bool, pelo_teste: bool) -> str:
+    """`pelo_teste` falso com `devolve`: só o grave da revisão de código reprova (os testers não acharam nada sério)."""
     if not devolve:
         return VEREDITO_APROVADO if completo else VEREDITO_INCOMPLETO
     if sombra:
-        return VEREDITO_SOMBRA
+        return VEREDITO_SOMBRA if pelo_teste else VEREDITO_REVISAO_SOMBRA
     if not devolucao_ligada:
-        return VEREDITO_DESLIGADA
-    return VEREDITO_DEVOLVIDO
+        return VEREDITO_DESLIGADA if pelo_teste else VEREDITO_REVISAO_DESLIGADA
+    return VEREDITO_DEVOLVIDO if pelo_teste else VEREDITO_REVISAO_DEVOLVIDO
 
 
 def _resumo_curto(texto: str) -> str:
@@ -241,7 +246,8 @@ def montar_comentario_qa(chave: str, sombra: bool, testes: list[ResultadoTeste],
     achados = _achados_ordenados(testes)
     contagem = {gravidade: sum(1 for _, achado in achados if achado["gravidade"] == gravidade)
                 for gravidade in GravidadeTeste}
-    veredito = _veredito(sombra, devolve, devolucao_ligada, resultado_completo(testes))
+    pelo_teste = any(achado["gravidade"] in GRAVIDADES_QUE_DEVOLVEM for _, achado in achados)
+    veredito = _veredito(sombra, devolve, devolucao_ligada, resultado_completo(testes), pelo_teste)
     blocos = [_titulo(f"{_prefixo(sombra)} · teste de usuário")]
     if preparo_banco and preparo_banco.falha_ao_devolver:
         blocos.append(_paragrafo(_texto(preparo_banco.falha_ao_devolver, negrito=True)))

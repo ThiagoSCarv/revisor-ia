@@ -245,6 +245,28 @@ def test_tres_vereditos_diferentes():
     assert "Aprovado" in aprovado and "devolvido para" not in aprovado
 
 
+@pytest.mark.parametrize("sombra, ligada, trecho", [
+    (False, True, "será devolvido para Em Desenvolvimento"),
+    (True, True, "Modo sombra: o chamado não foi devolvido"),
+    (False, False, "Devolução automática desligada: o chamado não foi devolvido"),
+])
+def test_devolucao_so_pelo_grave_da_revisao_tem_veredito_proprio(sombra, ligada, trecho):
+    revisao = saida([achado("grave")])
+    testes = [rodada(saida_tester=saida_teste([achado_teste("media")], [caso()]))]
+    assert deve_devolver(revisao, testes) is True
+    texto = _texto_comentario(montar_comentario_qa("PROJ-1", sombra, testes, True, devolucao_ligada=ligada,
+                                                   preparo_banco=None))
+    assert "Reprovado pela revisão de código" in texto and trecho in texto
+    assert "Reprovado no teste de usuário" not in texto
+
+
+def test_alta_no_teste_com_grave_na_revisao_continua_reprovado_no_teste():
+    testes = [rodada(saida_tester=saida_teste([achado_teste("alta")]))]
+    texto = _texto_comentario(montar_comentario_qa("PROJ-1", False, testes, True, devolucao_ligada=True,
+                                                   preparo_banco=None))
+    assert "Reprovado no teste de usuário" in texto and "revisão de código" not in texto
+
+
 def test_comentario_na_sombra_usa_o_prefixo_de_teste():
     texto = _texto_comentario(montar_comentario_qa("PROJ-1", True, [], False, devolucao_ligada=True, preparo_banco=None))
     assert "[revisão IA – teste]" in texto

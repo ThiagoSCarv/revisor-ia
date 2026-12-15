@@ -3,7 +3,8 @@
 Antes de subir o ERP da branch, as linhas de CF_VERSAO_ERP acima da versão da master são apagadas, para que os
 blocos novos do AtualizarErp rodem. No fim (mesmo com erro ou Ctrl-C), com ou sem reset, a versão do banco é lida
 de novo: se ficou numa versão da branch (uma das novas, ou acima da master num banco que começou nela ou abaixo),
-as linhas acima da master são apagadas e o banco volta a ela. Versão de outra branch que já estava lá não é mexida.
+as linhas acima da master são apagadas e o banco volta a ela. Banco que começou numa versão de outra branch
+volta só até ela: o que esta branch pôs por cima sai, a versão da outra fica.
 Se essa devolução falhar, vira aviso em falha_ao_devolver, nunca silêncio.
 """
 
@@ -25,6 +26,12 @@ MSG_BANCO_NAO_DEVOLVIDO = (
     f"Corrija à mão: em {TABELA_VERSAO}, ache o maior ID_VERSAO_ERP das linhas com VERSAO = '{{master}}' e "
     "apague as linhas de ID_VERSAO_ERP maior que ele. Até isso ser feito, o ERP de outras branches sobe com as "
     "migrações desta."
+)
+MSG_BANCO_NAO_VOLTOU_AO_INICIO = (
+    "ATENÇÃO: o banco do ERP NÃO voltou para a versão em que estava antes da rodada ({inicio}, de outra branch); a "
+    f"versão atual dele é {{atual}}. Corrija à mão: em {TABELA_VERSAO}, ache o maior ID_VERSAO_ERP das linhas com "
+    "VERSAO = '{inicio}' e apague as linhas de ID_VERSAO_ERP maior que ele. Até isso ser feito, o ERP de outras "
+    "branches sobe com as migrações desta."
 )
 
 
@@ -75,6 +82,25 @@ def _motivos_para_nao_resetar(analise: AnaliseMigracao, idempotencia: dict | Non
     return achados + _achados_da_idempotencia(idempotencia)
 
 
+def _de_outra_branch(preparo: PreparoBanco) -> bool:
+    """O banco começou acima da master numa versão que não é desta branch."""
+    inicio = preparo.versao_inicial
+    return (inicio is not None and acima_de(inicio, preparo.analise.versao_master)
+            and inicio not in preparo.analise.novas)
+
+
+def _alvo_da_devolucao(preparo: PreparoBanco, atual: str) -> str | None:
+    """Versão até onde o fim apaga, ou None se não há o que apagar.
+
+    Banco que começou numa versão de outra branch volta só até ela (bloco desta que rodou por cima sai, a de outra
+    fica); nos outros casos volta à master, se a versão do fim for da branch.
+    """
+    if _de_outra_branch(preparo):
+        inicio = preparo.versao_inicial
+        return inicio if atual != inicio and (atual in preparo.analise.novas or acima_de(atual, inicio)) else None
+    return preparo.analise.versao_master if _da_rodada(preparo, atual) else None
+
+
 def _da_rodada(preparo: PreparoBanco, atual: str) -> bool:
     """A versão do fim é da branch: uma das novas, ou acima da master num banco que começou na master ou abaixo."""
     analise = preparo.analise
@@ -88,15 +114,17 @@ def _da_rodada(preparo: PreparoBanco, atual: str) -> bool:
 def _devolver(preparo: PreparoBanco, banco: BancoErp) -> None:
     """Decide pelo estado do fim: só apaga se o banco ficou numa versão da branch; nunca grava versão."""
     master = preparo.analise.versao_master
+    alvo = preparo.versao_inicial if _de_outra_branch(preparo) else master
     try:
         atual = banco.versao_atual()
-        if not _da_rodada(preparo, atual):
+        alvo = _alvo_da_devolucao(preparo, atual)
+        if alvo is None:
             log.info("Banco do ERP na versão %s no fim, fora das migrações da branch: nada a devolver",
                      atual or VERSAO_DESCONHECIDA)
             return
         preparo.devolucao_tentada = True
-        preparo.excluidas_depois = banco.excluir_acima_de(master)
-        log.info("Banco do ERP devolvido à versão %s; linhas excluídas: %s", master,
+        preparo.excluidas_depois = banco.excluir_acima_de(alvo)
+        log.info("Banco do ERP devolvido à versão %s; linhas excluídas: %s", alvo,
                  _versoes(preparo.excluidas_depois))
     except BaseException as erro:
         preparo.devolucao_tentada = True
@@ -107,7 +135,10 @@ def _devolver(preparo: PreparoBanco, banco: BancoErp) -> None:
                 atual = banco.versao_atual() or VERSAO_DESCONHECIDA
             except Exception:
                 pass
-        preparo.falha_ao_devolver = MSG_BANCO_NAO_DEVOLVIDO.format(master=master, atual=atual)
+        if alvo == master:
+            preparo.falha_ao_devolver = MSG_BANCO_NAO_DEVOLVIDO.format(master=master, atual=atual)
+        else:
+            preparo.falha_ao_devolver = MSG_BANCO_NAO_VOLTOU_AO_INICIO.format(inicio=alvo, atual=atual)
         log.warning("%s (erro: %s)", preparo.falha_ao_devolver, type(erro).__name__)
         if interrompido:
             raise
@@ -131,7 +162,8 @@ def _ler_versao_inicial(preparo: PreparoBanco, banco: BancoErp) -> None:
                  atual or VERSAO_DESCONHECIDA, master)
     else:
         preparo.achados.append(f"O banco está na versão {atual}, acima da master ({master}) e fora das migrações "
-                               "da branch: os blocos novos não rodam nesta subida e o banco não é mexido.")
+                               "da branch: os blocos novos só rodam se algum partir dessa versão, e no fim o banco "
+                               "volta a ela, sem apagar a versão da outra branch.")
 
 
 def _resetar(preparo: PreparoBanco, banco: BancoErp) -> None:
@@ -172,14 +204,29 @@ def banco_preparado(analise: AnaliseMigracao, banco: BancoErp, idempotencia: dic
 
 def conferir_versao(preparo: PreparoBanco, banco: BancoErp) -> str | None:
     novas = preparo.analise.novas
-    if not novas or not preparo.blocos_rodam:  # sem isso os blocos novos não tinham como rodar
+    if not novas:
         return None
     esperada = novas[-1]
+    if not preparo.blocos_rodam:
+        if not _de_outra_branch(preparo):  # sem leitura do início não dá para saber se rodaram
+            return None
+        try:
+            atual = banco.versao_atual()
+        except Exception:
+            return None
+        if atual not in novas:  # nenhum bloco desta branch partiu da versão da outra
+            return None
+        preparo.blocos_rodam = True  # um bloco da branch rodou por cima da versão de outra branch
+        return _divergencia(atual, esperada)
     try:
         atual = banco.versao_atual()
     except Exception as erro:
         return (f"Não foi possível ler a versão do banco do ERP depois de subir a branch ({type(erro).__name__}): "
                 f"não dá para conferir se as migrações chegaram a {esperada}.")
+    return _divergencia(atual, esperada)
+
+
+def _divergencia(atual: str, esperada: str) -> str | None:
     if atual == esperada:
         return None
     return (f"Depois de subir o ERP da branch, o banco está na versão {atual or VERSAO_DESCONHECIDA}, mas a última "

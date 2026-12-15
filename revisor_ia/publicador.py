@@ -23,7 +23,7 @@ MSG_CREDENCIAL = ("Revisão descartada: a saída do agente continha o {nome}. Re
 MSG_CREDENCIAL_TESTE = ("Teste de usuário descartado: o relatório, o comentário ou uma evidência continha a credencial "
                         "\"{nome}\". Nada foi anexado. Responsável pelo revisor: troque essa credencial.")
 MSG_EVIDENCIAS_RECUSADAS = "Evidências que não puderam ser anexadas (recusadas pelo Jira ou ilegíveis): {nomes}."
-MSG_DEVOLUCAO_FALHOU =f"Não consegui devolver o chamado para {STATUS_DEVOLUCAO}: devolva à mão."
+MSG_DEVOLUCAO_FALHOU = f"Não consegui devolver o chamado para {STATUS_DEVOLUCAO}: devolva à mão."
 MSG_DEVOLUCAO_ADIADA = "Devolução decidida após o teste de usuário."
 MSG_VERIFICACAO_FALHOU = ("A verificação dos achados não rodou: os graves foram rebaixados para médio e o chamado não "
                           "foi devolvido.")

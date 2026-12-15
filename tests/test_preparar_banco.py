@@ -197,7 +197,38 @@ def test_banco_a_frente_com_versao_de_outra_branch_nao_e_mexido():
     assert banco.exclusoes == 0 and preparo.devolucao_tentada is False
     assert preparo.excluidas_depois == [] and preparo.falha_ao_devolver is None
     assert [linha.versao for linha in banco.linhas] == ["206.1", "206.5"]
-    assert any("206.5" in achado and "não rodam" in achado for achado in preparo.achados)
+    assert any("206.5" in achado and "volta a ela" in achado for achado in preparo.achados)
+
+
+def test_bloco_da_branch_que_roda_sobre_versao_de_outra_branch_volta_so_ate_ela():
+    banco = _BancoFalso(["206.1", "206.5"])
+    analise = _analise(novas=("206.6",), problema='Nenhum bloco novo parte da master: falta equals("206.1").')
+    with banco_preparado(analise, banco, IDEMPOTENTE) as preparo:
+        assert preparo.resetou is False and preparo.versao_inicial == "206.5"
+        banco.acrescentar("206.6")  # o bloco da branch parte de 206.5, a versão da outra branch
+        assert conferir_versao(preparo, banco) is None
+        assert preparo.blocos_rodam is True
+    assert [linha.versao for linha in preparo.excluidas_depois] == ["206.6"]
+    assert [linha.versao for linha in banco.linhas] == ["206.1", "206.5"]
+    assert preparo.devolucao_tentada is True and preparo.falha_ao_devolver is None
+
+
+def test_bloco_sobre_versao_de_outra_branch_que_parou_no_meio_vira_achado():
+    banco = _BancoFalso(["206.1", "206.5"])
+    with banco_preparado(_analise(novas=("206.6", "206.7"), problema="sem equals da master"), banco,
+                         IDEMPOTENTE) as preparo:
+        banco.acrescentar("206.6")
+        achado = conferir_versao(preparo, banco)
+    assert achado is not None and "206.7" in achado
+    assert [linha.versao for linha in banco.linhas] == ["206.1", "206.5"]
+
+
+def test_falha_ao_voltar_a_versao_de_outra_branch_avisa_com_ela():
+    banco = _BancoFalso(["206.1", "206.5"], erros=[ConnectionError("banco fora do ar")])
+    with banco_preparado(_analise(novas=("206.6",), problema="sem equals da master"), banco, IDEMPOTENTE) as preparo:
+        banco.acrescentar("206.6")
+    assert "206.5" in preparo.falha_ao_devolver and "206.6" in preparo.falha_ao_devolver
+    assert "CF_VERSAO_ERP" in preparo.falha_ao_devolver
 
 
 def test_banco_a_frente_numa_versao_nova_desta_branch_e_devolvido():
@@ -347,9 +378,9 @@ def test_conferir_versao_sem_novas_nao_le_o_banco():
 def test_conferir_versao_sem_os_blocos_novos_rodarem_nao_confere():
     banco = _BancoFalso(["206.1", "206.5"])
     with banco_preparado(_analise(), banco, NAO_IDEMPOTENTE) as preparo:
-        leituras = banco.leituras
         assert conferir_versao(preparo, banco) is None
-        assert banco.leituras == leituras
+        assert preparo.blocos_rodam is False
+    assert banco.exclusoes == 0
 
 
 def test_colisao_com_a_master_sem_versao_nova_chega_ao_relatorio():

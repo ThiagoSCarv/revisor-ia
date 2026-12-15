@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass
 from itertools import pairwise
 
-from .config import Configuracao
+from .config import LIMITE_DIFF_CARACTERES, Configuracao
 from .modelos import Metricas
 from .prompt import _bloco
 from .revisor import carregar_schema, executar_agente, executar_docker
@@ -40,6 +40,10 @@ INSTRUCOES = (
     "motivo, citando a linha; sem problema, motivos fica vazio. Responda só pelo schema, em português."
 )
 
+CORTE = ("O diff passou de {limite} caracteres e foi cortado em fronteira de linha: o fim dele ficou fora. "
+         f"Leia o resto dos blocos novos em {ARQUIVO_ATUALIZAR_ERP} com Read. "
+         "Sem o diff desse trecho, só aponte o que tiver certeza de ser código novo da branch.")
+
 
 @dataclass
 class AnaliseMigracao:
@@ -67,9 +71,19 @@ def _tem_arquivo(git, ref: str) -> bool:
     return bool(git("ls-tree", "--name-only", ref, "--", ARQUIVO_ATUALIZAR_ERP).strip())
 
 
-def _problema(versao_master: str, novas: list[str], texto_branch: str) -> str | None:
+def _versoes_do_lado(diff: str, sinal: str) -> set[str]:
+    linhas = [linha for linha in diff.splitlines() if linha.startswith(sinal) and not linha.startswith(sinal * 3)]
+    return set(versoes("\n".join(linhas)))
+
+
+def colisoes(diff: str, das_master: list[str]) -> list[str]:
+    acrescentadas = _versoes_do_lado(diff, "+") - _versoes_do_lado(diff, "-")
+    return sorted(acrescentadas & set(das_master), key=_chave)
+
+
+def _problemas_de_sequencia(versao_master: str, novas: list[str], texto_branch: str) -> list[str]:
     if not novas:
-        return None
+        return []
     problemas = []
     esperada = proxima(versao_master)
     if novas[0] != esperada:
@@ -82,6 +96,13 @@ def _problema(versao_master: str, novas: list[str], texto_branch: str) -> str | 
     if not re.search(rf'equals\(\s*"{re.escape(versao_master)}"\s*\)', texto_branch):
         problemas.append(f'Nenhum bloco novo do AtualizarErp parte da versão da master: falta '
                          f'equals("{versao_master}").')
+    return problemas
+
+
+def _problema(versao_master: str, novas: list[str], texto_branch: str, colididas: list[str]) -> str | None:
+    problemas = [f'A branch acrescenta atualizarVersao("{versao}") no AtualizarErp, que a master já tem: '
+                 f"renumere para {proxima(versao_master)} em diante." for versao in colididas]
+    problemas += _problemas_de_sequencia(versao_master, novas, texto_branch)
     return " ".join(problemas) or None
 
 
@@ -95,14 +116,27 @@ def analisar(git, head: str) -> AnaliseMigracao:
     versao_master = das_master[-1]
     novas = [versao for versao in versoes(texto_branch) if versao not in das_master]
     diff = git("diff", f"{REF_MASTER}...{head}", "--", ARQUIVO_ATUALIZAR_ERP)
-    return AnaliseMigracao(versao_master, novas, _problema(versao_master, novas, texto_branch), diff)
+    problema = _problema(versao_master, novas, texto_branch, colisoes(diff, das_master))
+    return AnaliseMigracao(versao_master, novas, problema, diff)
 
 
-def montar_prompt(diff: str) -> str:
-    return f"{INSTRUCOES}\n\n{_bloco('diff', diff)}"
+def _cortar(diff: str, limite: int) -> tuple[str, bool]:
+    if len(diff) <= limite:
+        return diff, False
+    corte = diff.rfind("\n", 0, limite)
+    return diff[:corte + 1 if corte >= 0 else limite], True
 
 
-def verificar_idempotencia(config: Configuracao, diff: str, nome: str,
-                           executar=executar_docker) -> tuple[dict, Metricas]:
-    return executar_agente(config, montar_prompt(diff), nome, SCHEMA_MIGRACAO_COMPACTO, VALIDADOR_MIGRACAO,
+def montar_prompt(diff: str, limite: int = LIMITE_DIFF_CARACTERES) -> str:
+    enviado, cortado = _cortar(diff, limite)
+    partes = [INSTRUCOES]
+    if cortado:
+        partes.append(CORTE.format(limite=limite))
+    partes.append(_bloco("diff", enviado))
+    return "\n\n".join(partes)
+
+
+def verificar_idempotencia(config: Configuracao, diff: str, nome: str, executar=executar_docker,
+                           limite: int = LIMITE_DIFF_CARACTERES) -> tuple[dict, Metricas]:
+    return executar_agente(config, montar_prompt(diff, limite), nome, SCHEMA_MIGRACAO_COMPACTO, VALIDADOR_MIGRACAO,
                            executar)

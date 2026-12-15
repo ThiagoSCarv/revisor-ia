@@ -138,3 +138,38 @@ def test_saida_fora_do_schema_e_recusada():
     executar = ExecutarFalso(*[resultado_cli(structured_output={"idempotente": True})] * 3)
     with pytest.raises(FalhaRevisao):
         migracao.verificar_idempotencia(config_teste(), DIFF, "n", executar)
+
+
+def test_branch_atras_da_master_que_acrescenta_versao_ja_existente_vira_problema():
+    master = atualizar_erp(("206.0", "206.1"), ("206.1", "206.2"), ("206.2", "206.3"))
+    branch = atualizar_erp(("206.0", "206.1"), ("206.1", "206.2"))
+    diff = ("--- a/AtualizarErp.java\n+++ b/AtualizarErp.java\n@@ -3,0 +4,4 @@\n"
+            + "".join(f"+{linha}\n" for linha in bloco("206.1", "206.2").splitlines()))
+    analise = migracao.analisar(GitFalso(master=master, branch=branch, diff=diff), HEAD)
+    assert analise.novas == []
+    assert 'atualizarVersao("206.2")' in analise.problema
+    assert "renumere para 206.4" in analise.problema
+
+
+def test_linha_de_versao_so_reformatada_nao_e_colisao():
+    branch = atualizar_erp(("206.0", "206.1"))
+    diff = '@@ -2 +2 @@\n-            atualizarVersao("206.1");\n+            atualizarVersao( "206.1" );\n'
+    analise = migracao.analisar(GitFalso(branch=branch, diff=diff), HEAD)
+    assert analise.problema is None
+
+
+def test_diff_grande_e_cortado_em_fronteira_de_linha_com_aviso():
+    linhas = [f"+ linha {numero:03d}\n" for numero in range(50)]
+    executar = ExecutarFalso(resultado_cli(structured_output=resposta()))
+    migracao.verificar_idempotencia(config_teste(), "".join(linhas), "n", executar, limite=100)
+    prompt = executar.chamadas[0][1]
+    assert "O diff passou de 100 caracteres e foi cortado" in prompt
+    assert "<diff>\n" + "".join(linhas[:8]) + "\n</diff>" in prompt
+    assert "linha 008" not in prompt
+
+
+def test_diff_dentro_do_limite_vai_inteiro_e_sem_aviso():
+    prompt = migracao.montar_prompt(DIFF)
+    assert DIFF.strip() in prompt
+    assert "foi cortado" not in prompt
+    assert len(migracao.montar_prompt("+x\n" * 200_000)) < len("+x\n" * 200_000)

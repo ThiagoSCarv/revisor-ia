@@ -1,6 +1,9 @@
+import os
+
 import pytest
 
-from revisor_ia.config import ConfiguracaoInvalida, carregar
+from revisor_ia.config import (ConfiguracaoInvalida, Locais, aplicar_arquivo_env, carregar, carregar_arquivo_env,
+                               criar_pastas, locais)
 
 
 def test_ausente_vale_o_mais_seguro():
@@ -144,3 +147,70 @@ def test_repr_nao_vaza_senhas_de_teste():
     texto = repr(carregar(CREDENCIAIS_TESTE))
     for senha in ("senha-banco-1", "senha-leitura-2", "senha-admin-3", "senha-persona-4"):
         assert senha not in texto
+
+
+def test_locais_sem_base_mantem_os_caminhos_do_container():
+    assert locais({}) == Locais(
+        dir_clone="/repo", dir_trabalho="/trabalho", dir_worktree="/trabalho/wt", dir_dados="/dados",
+        arquivo_banco="/dados/revisor.sqlite", arquivo_trava="/dados/revisor.lock",
+        arquivo_bloqueio="/dados/BLOQUEADO", dir_calibragem="/dados/calibragem", origem_trabalho="revisor-trabalho")
+    assert locais({"REVISOR_DIR_BASE": "  "}) == locais({})
+
+
+def test_locais_com_base():
+    lugar = locais({"REVISOR_DIR_BASE": "/b"})
+    assert lugar.arquivo_banco == os.path.join("/b", "dados", "revisor.sqlite")
+    assert lugar.origem_trabalho == os.path.join("/b", "trabalho")
+    assert (lugar.dir_clone, lugar.dir_worktree, lugar.arquivo_trava, lugar.arquivo_bloqueio, lugar.dir_calibragem) == (
+        os.path.join("/b", "repo"), os.path.join("/b", "trabalho", "wt"), os.path.join("/b", "dados", "revisor.lock"),
+        os.path.join("/b", "dados", "BLOQUEADO"), os.path.join("/b", "dados", "calibragem"))
+
+
+def test_locais_le_o_ambiente_do_processo(monkeypatch):
+    monkeypatch.setenv("REVISOR_DIR_BASE", "/base-do-processo")
+    assert locais().dir_dados.startswith("/base-do-processo")
+
+
+def test_criar_pastas_so_com_base(tmp_path):
+    criar_pastas({})
+    assert not (tmp_path / "dados").exists()
+    criar_pastas({"REVISOR_DIR_BASE": str(tmp_path)})
+    assert (tmp_path / "dados").is_dir() and (tmp_path / "trabalho").is_dir()
+
+
+def test_arquivo_env_nao_sobrescreve_o_ambiente(tmp_path):
+    arquivo = tmp_path / "revisor.env"
+    arquivo.write_text("A=1\nB=2\n", encoding="utf-8")
+    ambiente = {"A": "9"}
+    aplicar_arquivo_env(ambiente, str(arquivo))
+    assert ambiente == {"A": "9", "B": "2"}
+
+
+def test_arquivo_env_ignora_comentario_e_linha_vazia(tmp_path):
+    arquivo = tmp_path / "revisor.env"
+    arquivo.write_text("# comentário=x\n\n   \nA=1\n  # outro\nB = valor com = dentro \nC=\nsem_igual\n"
+                       'D="entre aspas"\n', encoding="utf-8")
+    assert carregar_arquivo_env(str(arquivo)) == {"A": "1", "B": "valor com = dentro", "C": "", "D": "entre aspas"}
+
+
+def test_arquivo_env_vem_de_revisor_env_arquivo(tmp_path):
+    arquivo = tmp_path / "outro.env"
+    arquivo.write_text("REVISOR_DIR_BASE=/b\n", encoding="utf-8")
+    ambiente = {"REVISOR_ENV_ARQUIVO": str(arquivo)}
+    aplicar_arquivo_env(ambiente, None)
+    assert ambiente["REVISOR_DIR_BASE"] == "/b"
+
+
+def test_arquivo_env_padrao_ausente_nao_faz_nada(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    ambiente = {}
+    aplicar_arquivo_env(ambiente, None)
+    assert ambiente == {}
+    (tmp_path / "revisor.env").write_text("A=1\n", encoding="utf-8")
+    aplicar_arquivo_env(ambiente, None)
+    assert ambiente == {"A": "1"}
+
+
+def test_arquivo_env_indicado_e_ausente_e_configuracao_invalida(tmp_path):
+    with pytest.raises(ConfiguracaoInvalida, match="REVISOR_ENV_ARQUIVO"):
+        aplicar_arquivo_env({"REVISOR_ENV_ARQUIVO": str(tmp_path / "nao-existe.env")}, None)

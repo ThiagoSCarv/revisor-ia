@@ -1,4 +1,5 @@
 import logging
+import os
 import signal
 import sys
 import threading
@@ -6,8 +7,8 @@ import threading
 from . import preparador
 from .banco import Banco
 from .ciclo import Ciclo, trava
-from .config import (ARQUIVO_BANCO, ARQUIVO_TRAVA, CODIGO_CONFIGURACAO_INVALIDA, DIR_CLONE, INTERVALO_CICLO_S,
-                     INTERVALO_INATIVO_S, ConfiguracaoInvalida, carregar)
+from .config import (CODIGO_CONFIGURACAO_INVALIDA, INTERVALO_CICLO_S, INTERVALO_INATIVO_S, ConfiguracaoInvalida,
+                     aplicar_arquivo_env, carregar, criar_pastas, locais)
 from .jira import ClienteJira
 
 log = logging.getLogger("revisor_ia")
@@ -30,6 +31,7 @@ def laco(config, evento, executar_ciclo) -> None:
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     try:
+        aplicar_arquivo_env(os.environ, None)
         config = carregar()
         if config.ativo:
             config.exigir_credenciais()
@@ -38,6 +40,7 @@ def main() -> int:
     except ConfiguracaoInvalida as erro:
         log.error("configuração inválida: %s", erro)
         return CODIGO_CONFIGURACAO_INVALIDA
+    criar_pastas()
     evento = threading.Event()
     for sinal in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sinal, lambda *_: evento.set())
@@ -45,15 +48,16 @@ def main() -> int:
         laco(config, evento, lambda: None)
         return 0
     ambiente = preparador.ambiente_git(config.bitbucket_token)
-    ciclo = Ciclo(config, Banco(ARQUIVO_BANCO), ClienteJira(config.jira_url, config.jira_email, config.jira_token),
-                  preparador.Git(DIR_CLONE, ambiente))
+    lugar = locais()
+    jira = ClienteJira(config.jira_url, config.jira_email, config.jira_token)
+    ciclo = Ciclo(config, Banco(lugar.arquivo_banco), jira, preparador.Git(lugar.dir_clone, ambiente))
     log.info("revisor ativo; sombra=%s, devolver=%s, só as chaves=%s", config.sombra, config.devolver,
              ", ".join(config.so_chaves) or "todas")
 
     def executar_ciclo() -> None:
-        with trava(ARQUIVO_TRAVA) as obtida:
+        with trava(lugar.arquivo_trava) as obtida:
             if obtida:
-                preparador.garantir_clone(DIR_CLONE, config.repo_url, ambiente)
+                preparador.garantir_clone(lugar.dir_clone, config.repo_url, ambiente)
                 ciclo.executar()
 
     laco(config, evento, executar_ciclo)

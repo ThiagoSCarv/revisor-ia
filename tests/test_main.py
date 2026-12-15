@@ -83,3 +83,37 @@ def test_main_com_teste_ligado_exige_credenciais_teste(monkeypatch):
     monkeypatch.setattr(principal.signal, "signal", lambda *_: None)
     monkeypatch.setattr(principal.preparador, "ambiente_git", nao_devia_passar_da_configuracao)
     assert principal.main() == CODIGO_CONFIGURACAO_INVALIDA
+
+
+def test_main_aplica_o_arquivo_de_ambiente_antes_de_carregar(monkeypatch):
+    eventos = []
+    monkeypatch.setattr(principal, "aplicar_arquivo_env", lambda ambiente, caminho: eventos.append("arquivo"))
+
+    def carregar_falso():
+        eventos.append("carregar")
+        raise principal.ConfiguracaoInvalida("parar aqui")
+
+    monkeypatch.setattr(principal, "carregar", carregar_falso)
+    assert principal.main() == CODIGO_CONFIGURACAO_INVALIDA
+    assert eventos == ["arquivo", "carregar"]
+
+
+def test_main_le_o_arquivo_indicado_e_cria_as_pastas_da_base(tmp_path, monkeypatch):
+    base = tmp_path / "base"
+    arquivo = tmp_path / "revisor.env"
+    arquivo.write_text(f"REVISOR_DIR_BASE={base}\nREVISOR_ATIVO=false\n", encoding="utf-8")
+    monkeypatch.setenv("REVISOR_ENV_ARQUIVO", str(arquivo))
+    for nome in ("REVISOR_DIR_BASE", "REVISOR_ATIVO", "ANTHROPIC_API_KEY"):
+        monkeypatch.setenv(nome, "")  # registra a variável para o monkeypatch apagar o que o arquivo gravar
+        monkeypatch.delenv(nome)
+    monkeypatch.setattr(principal.signal, "signal", lambda *_: None)
+    monkeypatch.setattr(principal, "laco", lambda *_: None)
+    assert principal.main() == 0
+    assert (base / "dados").is_dir() and (base / "trabalho").is_dir()
+
+
+def test_main_com_arquivo_indicado_ausente_devolve_2(tmp_path, monkeypatch):
+    monkeypatch.setenv("REVISOR_ENV_ARQUIVO", str(tmp_path / "nao-existe.env"))
+    monkeypatch.setattr(principal.signal, "signal", lambda *_: None)
+    monkeypatch.setattr(principal, "laco", lambda *_: None)
+    assert principal.main() == CODIGO_CONFIGURACAO_INVALIDA

@@ -1,8 +1,9 @@
+import os
 import re
 import sys
 
 from .banco import Banco
-from .config import ARQUIVO_BANCO
+from .config import aplicar_arquivo_env, locais
 
 USO = "uso: python -m revisor_ia.relatorio graves | avaliar <revisão> <índice> certo|errado | mes <AAAA-MM>"
 PADRAO_MES = re.compile(r"\d{4}-\d{2}")
@@ -54,7 +55,9 @@ def _mes(banco: Banco, ano_mes: str, saida) -> None:
 def main(argumentos=None, banco=None, saida=None) -> int:
     argumentos = sys.argv[1:] if argumentos is None else argumentos
     saida = saida or sys.stdout
-    banco = banco or Banco(ARQUIVO_BANCO)
+    if banco is None:
+        aplicar_arquivo_env(os.environ, None)
+        banco = Banco(locais().arquivo_banco)
     if argumentos == ["graves"]:
         _graves(banco, saida)
         return 0

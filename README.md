@@ -67,6 +67,7 @@ Copie `revisor.env.exemplo` para `revisor.env` (fora do git) e preencha:
 | `REVISOR_DEVOLVER` | `true` devolve o chamado com achado grave |
 | `REVISOR_EFFORT`, `REVISOR_MAX_TURNS` | esforço do modelo e teto de passos por revisão |
 | `REVISOR_SO_CHAVES` | opcional: restringe a revisão a estes chamados, para testar |
+| `REVISOR_DIR_BASE` | opcional: pasta da máquina para rodar sem container (veja "Rodar pelo PyCharm") |
 
 Variável ausente ou inválida vale o mais seguro: desligado, modo sombra e sem devolução.
 
@@ -95,7 +96,27 @@ docker compose exec orquestrador python -m revisor_ia.relatorio mes 2026-12
 ```
 
 Se o serviço gravar `/dados/BLOQUEADO` (um comentário saiu público num projeto service desk), ele para de
-comentar até alguém corrigir a causa e apagar o arquivo.
+comentar até alguém corrigir a causa e apagar o arquivo. Rodando pelo PyCharm, o arquivo fica em
+`<REVISOR_DIR_BASE>\dados\BLOQUEADO`.
+
+## Rodar pelo PyCharm
+
+Para rodar direto na máquina (Windows), sem o `docker compose` para o orquestrador:
+
+1. Abra a pasta do projeto no PyCharm, configure um interpretador Python 3.12 e rode
+   `pip install -r requirements.txt`.
+2. Copie `revisor.env.exemplo` para `revisor.env` (fica fora do git) e preencha as variáveis.
+3. No `revisor.env`, defina `REVISOR_DIR_BASE` com uma pasta da máquina, por exemplo
+   `REVISOR_DIR_BASE=C:\revisor-ia-dados`. O clone, a worktree e o SQLite ficam nela; as pastas são criadas
+   na primeira execução. Com `REVISOR_DIR_BASE` vazio, valem os caminhos do container (`/repo`, `/trabalho`,
+   `/dados`).
+4. Deixe o Docker Desktop aberto: o agente continua rodando num container (`revisor-ia-agente:fase1`), que monta
+   `<REVISOR_DIR_BASE>\trabalho` somente leitura.
+5. Execute a configuração `revisor-ia` (já vem em `.run/`). Ela lê o `revisor.env` da pasta do projeto, e o vigia
+   passa a consultar o Jira a cada 3 minutos.
+
+A etapa de teste de usuário (`REVISOR_TESTE_USUARIO`) depende da parte B, que ainda não foi feita: deixe-a em
+`false`.
 
 ## Testes
 

@@ -1,4 +1,5 @@
 import json
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -73,3 +74,25 @@ def test_exemplo_de_ambiente_traz_o_teste_de_usuario_desligado_e_sem_senha():
     senhas = [nome for nome in valores if nome.endswith("_SENHA")]
     assert len(senhas) == 4 and all(valores[nome] == "" for nome in senhas)
     assert valores["REVISOR_TESTE_USUARIO"] == "false"
+
+
+def test_run_config_do_pycharm_nao_tem_credencial():
+    arvore = ET.parse(RAIZ / ".run/revisor-ia.run.xml")
+    configuracao = arvore.getroot().find("configuration")
+    assert configuracao.get("name") == "revisor-ia" and configuracao.get("type") == "PythonConfigurationType"
+    opcoes = {o.get("name"): o.get("value") for o in configuracao.findall("option")}
+    assert (opcoes["MODULE_MODE"], opcoes["SCRIPT_NAME"], opcoes["WORKING_DIRECTORY"]) == \
+           ("true", "revisor_ia", "$PROJECT_DIR$")
+    variaveis = {e.get("name"): e.get("value") for e in configuracao.iter("env")}
+    assert variaveis["REVISOR_ENV_ARQUIVO"] == "$PROJECT_DIR$/revisor.env"
+    assert variaveis["PYTHONUNBUFFERED"] == "1"
+    for nome, valor in variaveis.items():
+        if any(parte in nome.upper() for parte in ("TOKEN", "SENHA", "PASS")):
+            assert not valor, nome
+
+
+def test_exemplo_de_ambiente_traz_a_base_vazia_para_o_modo_container():
+    valores = dict(linha.strip().split("=", 1) for linha in
+                   (RAIZ / "revisor.env.exemplo").read_text(encoding="utf-8").splitlines()
+                   if "=" in linha and not linha.lstrip().startswith("#"))
+    assert valores["REVISOR_DIR_BASE"] == ""

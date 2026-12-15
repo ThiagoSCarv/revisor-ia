@@ -1,5 +1,6 @@
 import os
 import re
+from collections.abc import MutableMapping
 from dataclasses import dataclass, field
 
 PADRAO_CHAVE = re.compile(r"[A-Z][A-Z0-9]+-\d+")
@@ -36,10 +37,81 @@ ARQUIVO_TRAVA = "/dados/revisor.lock"
 ARQUIVO_BLOQUEIO = "/dados/BLOQUEADO"
 DIR_CALIBRAGEM = "/dados/calibragem"
 SETTINGS_AGENTE = "/opt/revisor/settings-agente.json"
+DIR_TRABALHO_AGENTE = "/trabalho"
+DIR_WORKTREE_AGENTE = "/trabalho/wt"
+ARQUIVO_ENV_PADRAO = "revisor.env"
 
 
 class ConfiguracaoInvalida(Exception):
     pass
+
+
+@dataclass(frozen=True)
+class Locais:
+    dir_clone: str
+    dir_trabalho: str
+    dir_worktree: str
+    dir_dados: str
+    arquivo_banco: str
+    arquivo_trava: str
+    arquivo_bloqueio: str
+    dir_calibragem: str
+    origem_trabalho: str
+
+
+def locais(ambiente=None) -> Locais:
+    amb = os.environ if ambiente is None else ambiente
+    base = _valor(amb, "REVISOR_DIR_BASE")
+    if not base:
+        return Locais(dir_clone=DIR_CLONE, dir_trabalho=DIR_TRABALHO_AGENTE, dir_worktree=DIR_WORKTREE,
+                      dir_dados="/dados", arquivo_banco=ARQUIVO_BANCO, arquivo_trava=ARQUIVO_TRAVA,
+                      arquivo_bloqueio=ARQUIVO_BLOQUEIO, dir_calibragem=DIR_CALIBRAGEM,
+                      origem_trabalho=VOLUME_TRABALHO)
+    trabalho = os.path.join(base, "trabalho")
+    dados = os.path.join(base, "dados")
+    return Locais(dir_clone=os.path.join(base, "repo"), dir_trabalho=trabalho,
+                  dir_worktree=os.path.join(trabalho, "wt"), dir_dados=dados,
+                  arquivo_banco=os.path.join(dados, "revisor.sqlite"),
+                  arquivo_trava=os.path.join(dados, "revisor.lock"),
+                  arquivo_bloqueio=os.path.join(dados, "BLOQUEADO"),
+                  dir_calibragem=os.path.join(dados, "calibragem"),
+                  origem_trabalho=trabalho)
+
+
+def criar_pastas(ambiente=None) -> None:
+    amb = os.environ if ambiente is None else ambiente
+    if not _valor(amb, "REVISOR_DIR_BASE"):
+        return
+    lugar = locais(amb)
+    for pasta in (lugar.dir_dados, lugar.dir_trabalho, os.path.dirname(lugar.dir_clone)):
+        os.makedirs(pasta, exist_ok=True)
+
+
+def carregar_arquivo_env(caminho: str) -> dict[str, str]:
+    valores = {}
+    with open(caminho, encoding="utf-8-sig") as arquivo:
+        for linha in arquivo:
+            linha = linha.strip()
+            if not linha or linha.startswith("#") or "=" not in linha:
+                continue
+            nome, valor = linha.split("=", 1)
+            valor = valor.strip()
+            if len(valor) >= 2 and valor[0] == valor[-1] and valor[0] in "\"'":
+                valor = valor[1:-1]
+            valores[nome.strip()] = valor
+    return valores
+
+
+def aplicar_arquivo_env(ambiente: MutableMapping, caminho: str | None) -> None:
+    indicado = caminho or _valor(ambiente, "REVISOR_ENV_ARQUIVO")
+    if indicado and not os.path.isfile(indicado):
+        raise ConfiguracaoInvalida(f"REVISOR_ENV_ARQUIVO aponta para um arquivo que não existe: {indicado}")
+    if not indicado:
+        if not os.path.isfile(ARQUIVO_ENV_PADRAO):
+            return
+        indicado = ARQUIVO_ENV_PADRAO
+    for nome, valor in carregar_arquivo_env(indicado).items():
+        ambiente.setdefault(nome, valor)
 
 
 @dataclass(frozen=True)

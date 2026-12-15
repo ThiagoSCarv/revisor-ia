@@ -76,8 +76,7 @@ def ambiente_valido(monkeypatch, tmp_path):
     for nome, valor in ambiente.items():
         monkeypatch.setenv(nome, valor)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    monkeypatch.setattr(calibrar, "ARQUIVO_TRAVA", str(tmp_path / "trava"))
-    monkeypatch.setattr(calibrar, "ARQUIVO_BANCO", str(tmp_path / "banco.sqlite"))
+    monkeypatch.setenv("REVISOR_DIR_BASE", str(tmp_path))
 
 
 def test_container_da_calibragem_usa_o_prefixo_do_agente(tmp_path):
@@ -190,7 +189,8 @@ def test_main_com_trava_ocupada_devolve_1(tmp_path, monkeypatch):
     eventos = []
     monkeypatch.setattr(calibrar.preparador, "garantir_clone", lambda *a: eventos.append("clone"))
     monkeypatch.setattr(calibrar, "remover_orfaos", lambda: eventos.append("orfaos"))
-    with trava(str(tmp_path / "trava")) as obtida:
+    (tmp_path / "dados").mkdir()
+    with trava(str(tmp_path / "dados" / "revisor.lock")) as obtida:
         assert obtida
         assert calibrar.main(["PROJ-1"]) == 1
     assert eventos == []
@@ -205,3 +205,13 @@ def test_main_limpa_orfaos_e_clona_dentro_da_trava(tmp_path, monkeypatch):
     monkeypatch.setattr(calibrar, "calibrar_lote", lambda *a, **k: eventos.append("lote") or 0)
     assert calibrar.main(["PROJ-1"]) == 0
     assert eventos == ["clone", "orfaos", "buscar", "lote"]
+
+
+def test_main_cria_as_pastas_e_usa_o_banco_da_base(tmp_path, monkeypatch):
+    ambiente_valido(monkeypatch, tmp_path)
+    monkeypatch.setattr(calibrar.preparador, "garantir_clone", lambda *a: None)
+    monkeypatch.setattr(calibrar.preparador, "buscar", lambda git: None)
+    monkeypatch.setattr(calibrar, "remover_orfaos", lambda: None)
+    monkeypatch.setattr(calibrar, "calibrar_lote", lambda *a, **k: 0)
+    assert calibrar.main(["PROJ-1"]) == 0
+    assert (tmp_path / "dados" / "revisor.sqlite").is_file() and (tmp_path / "trabalho").is_dir()

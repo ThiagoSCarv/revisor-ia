@@ -1,0 +1,124 @@
+"""Versões do banco do ERP (tabela CF_VERSAO_ERP do banco de dev compartilhado).
+
+A única escrita permitida é DELETE em CF_VERSAO_ERP: nunca INSERT/UPDATE de versão, nunca DDL. O SQL é o
+mesmo no MySQL e no sqlite dos testes; só o marcador de parâmetro muda.
+"""
+
+import ssl
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+import pymysql
+
+TABELA_VERSAO = "CF_VERSAO_ERP"
+
+
+@dataclass(frozen=True)
+class LinhaVersao:
+    id: int
+    versao: str
+    data: str
+
+
+class SemLinhaDaMaster(Exception):
+    pass
+
+
+class ExclusaoDivergente(Exception):
+    pass
+
+
+def _linha(registro) -> LinhaVersao:
+    id_versao, versao, data = registro
+    return LinhaVersao(int(id_versao), str(versao), "" if data is None else str(data))
+
+
+class BancoErp:
+    def __init__(self, conectar: Callable[[], Any], marcador: str = "%s"):
+        self._conectar = conectar
+        self._marcador = marcador
+
+    def versao_atual(self) -> str:
+        con = self._conectar()
+        try:
+            cursor = con.cursor()
+            cursor.execute(f"SELECT VERSAO FROM {TABELA_VERSAO} ORDER BY ID_VERSAO_ERP DESC LIMIT 1")
+            registro = cursor.fetchone()
+            return "" if registro is None else str(registro[0])
+        finally:
+            con.close()
+
+    def linhas_acima_de(self, versao: str) -> list[LinhaVersao]:
+        con = self._conectar()
+        try:
+            cursor = con.cursor()
+            return self._listar_acima(cursor, self._id_da_master(cursor, versao))
+        finally:
+            con.close()
+
+    def excluir_acima_de(self, versao: str) -> list[LinhaVersao]:
+        con = self._conectar()
+        try:
+            cursor = con.cursor()
+            id_master = self._id_da_master(cursor, versao)
+            linhas = self._listar_acima(cursor, id_master)
+            if linhas:
+                # O id vem de consulta separada: no MySQL o DELETE não pode ler a própria tabela num subselect.
+                cursor.execute(f"DELETE FROM {TABELA_VERSAO} WHERE ID_VERSAO_ERP > {self._marcador}", (id_master,))
+                if cursor.rowcount != len(linhas):
+                    raise ExclusaoDivergente(
+                        f"O DELETE acima da versão {versao} atingiria {cursor.rowcount} linhas, "
+                        f"mas {len(linhas)} foram listadas; nada foi excluído"
+                    )
+            con.commit()
+            return linhas
+        except BaseException:
+            con.rollback()
+            raise
+        finally:
+            con.close()
+
+    def _id_da_master(self, cursor, versao: str) -> int:
+        cursor.execute(f"SELECT MAX(ID_VERSAO_ERP) FROM {TABELA_VERSAO} WHERE VERSAO = {self._marcador}", (versao,))
+        registro = cursor.fetchone()
+        if registro is None or registro[0] is None:
+            raise SemLinhaDaMaster(f"Não há linha da versão {versao} em {TABELA_VERSAO}")
+        return int(registro[0])
+
+    def _listar_acima(self, cursor, id_master: int) -> list[LinhaVersao]:
+        cursor.execute(
+            f"SELECT ID_VERSAO_ERP, VERSAO, DATA_ATUALIZACAO FROM {TABELA_VERSAO} "
+            f"WHERE ID_VERSAO_ERP > {self._marcador} ORDER BY ID_VERSAO_ERP",
+            (id_master,),
+        )
+        return [_linha(registro) for registro in cursor.fetchall()]
+
+
+def _contexto_tls_sem_verificar() -> ssl.SSLContext:
+    # Igual ao sslMode=REQUIRED do JDBC: TLS obrigatório, certificado e nome do servidor não conferidos.
+    # Um SSLContext em ssl= faz o PyMySQL exigir TLS (falha se o servidor não oferecer); só ssl_verify_cert=False
+    # não liga nada sozinho e cairia no modo "preferido", que aceita conexão sem TLS.
+    contexto = ssl.create_default_context()
+    contexto.check_hostname = False
+    contexto.verify_mode = ssl.CERT_NONE
+    return contexto
+
+
+def conectar_pymysql(config, leitura: bool = False) -> Callable[[], Any]:
+    usuario = config.banco_leitura_usuario if leitura else config.banco_usuario
+    senha = config.banco_leitura_senha if leitura else config.banco_senha
+
+    def conectar():
+        return pymysql.connect(
+            host=config.banco_host,
+            port=config.banco_porta,
+            user=usuario,
+            password=senha,
+            database=config.banco_schema,
+            charset="utf8mb4",
+            ssl=_contexto_tls_sem_verificar(),
+            autocommit=False,
+        )
+
+    return conectar

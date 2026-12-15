@@ -120,6 +120,21 @@ def test_exigir_credenciais_teste_completas_nao_levanta():
     carregar(CREDENCIAIS_TESTE).exigir_credenciais_teste()
 
 
+@pytest.mark.parametrize("nome", ["REVISOR_QA_ADMIN_SENHA", "REVISOR_QA_PERSONA_SENHA", "REVISOR_BANCO_LEITURA_SENHA",
+                                  "REVISOR_BANCO_SENHA"])
+def test_senha_de_teste_curta_e_recusada_sem_mostrar_o_valor(nome):
+    with pytest.raises(ConfiguracaoInvalida) as erro:
+        carregar({**CREDENCIAIS_TESTE, nome: "ab#12"}).exigir_credenciais_teste()
+    mensagem = str(erro.value)
+    assert nome in mensagem and "6" in mensagem
+    assert "ab#12" not in mensagem
+    assert sum(outra in mensagem for outra in CREDENCIAIS_TESTE if outra.endswith("_SENHA")) == 1
+
+
+def test_senha_de_teste_com_6_caracteres_passa():
+    carregar({**CREDENCIAIS_TESTE, "REVISOR_QA_PERSONA_SENHA": "ab#123"}).exigir_credenciais_teste()
+
+
 def test_campos_do_teste_vem_do_ambiente():
     config = carregar({**CREDENCIAIS_TESTE, "REVISOR_BANCO_PORTA": "3307", "REVISOR_TIMEOUT_TESTE_S": "120",
                        "REVISOR_MAX_TURNS_TESTE": "50"})

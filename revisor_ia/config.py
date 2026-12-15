@@ -15,6 +15,7 @@ MAX_TURNS_PADRAO = 40
 BANCO_PORTA_PADRAO = 3306
 TIMEOUT_TESTE_S_PADRAO = 3600
 MAX_TURNS_TESTE_PADRAO = 200
+TAMANHO_MINIMO_SENHA_TESTE = 6  # senha de teste vai inteira na busca de vazamento: curta demais casa com qualquer texto
 INTERVALO_CICLO_S = 180
 INTERVALO_INATIVO_S = 3600
 CODIGO_CONFIGURACAO_INVALIDA = 2
@@ -183,6 +184,12 @@ class Configuracao:
         faltando = [nome for nome, valor in obrigatorias if not valor]
         if faltando:
             raise ConfiguracaoInvalida("Falta no arquivo de ambiente para o teste de usuário: " + ", ".join(faltando))
+        senhas = ("REVISOR_BANCO_SENHA", "REVISOR_BANCO_LEITURA_SENHA", "REVISOR_QA_ADMIN_SENHA",
+                  "REVISOR_QA_PERSONA_SENHA")
+        curtas = [nome for nome, valor in obrigatorias if nome in senhas and len(valor) < TAMANHO_MINIMO_SENHA_TESTE]
+        if curtas:  # só o nome da variável, nunca o valor
+            raise ConfiguracaoInvalida(f"Senha de teste com menos de {TAMANHO_MINIMO_SENHA_TESTE} caracteres: "
+                                       + ", ".join(curtas))
 
     def credenciais(self) -> dict[str, str]:
         return {

@@ -5,6 +5,7 @@ ordenados por gravidade; casos que passaram entram só como contagem. O comentá
 por gravidade, os achados mais sérios e aponta o anexo.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -211,11 +212,14 @@ def _secao_lista(titulo: str, itens: list[str]) -> list[str]:
 
 
 def montar_relatorio(chave: str, preparo_banco: PreparoBanco | None, saida_revisao: dict | None,
-                     testes: list[ResultadoTeste], nao_anexados: list[str], ctx: Contexto | None = None) -> str:
+                     testes: list[ResultadoTeste], nao_anexados: list[str], ctx: Contexto | None = None, *,
+                     perguntas: Sequence[str] = ()) -> str:
+    """`perguntas`: as do plano de teste que ficaram sem gabarito (o chamado não diz o comportamento esperado)."""
     nao_limpos = [f"{item} (tester {teste.papel})" for teste in testes
                   for item in (teste.saida or {}).get("dados_nao_limpos") or []]
     partes = (_cabecalho(chave, preparo_banco, testes, ctx) + _secao_banco(preparo_banco)
               + _secao_achados_dos_testes(testes) + _secao_revisao(saida_revisao) + _secao_casos(testes)
+              + _secao_lista("Perguntas sem gabarito", list(perguntas))
               + _secao_lista("Dados não limpos", nao_limpos)
               + _secao_lista("Evidências não anexadas (tamanho, tipo, ilegível ou com credencial)", nao_anexados))
     return "\n\n".join(partes) + "\n"

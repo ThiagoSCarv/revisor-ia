@@ -205,6 +205,19 @@ def test_revisao_ausente_tester_que_falhou_incompleto_e_nao_limpos():
         assert trecho in texto, trecho
 
 
+def test_perguntas_sem_gabarito_viram_secao():
+    perguntas = ["O desconto pode passar de 100%?", "Quem pode cancelar a promoção?"]
+    texto = montar_relatorio("PROJ-1", None, saida(), [rodada(saida_tester=saida_teste(casos=[caso()]))], [],
+                             perguntas=perguntas)
+    secao = texto[texto.index("## Perguntas sem gabarito"):]
+    assert "- O desconto pode passar de 100%?" in secao and "- Quem pode cancelar a promoção?" in secao
+
+
+def test_sem_perguntas_nao_ha_secao():
+    assert "Perguntas sem gabarito" not in montar_relatorio("PROJ-1", None, saida(), [], [])
+    assert "Perguntas sem gabarito" not in montar_relatorio("PROJ-1", None, saida(), [], [], perguntas=[])
+
+
 # ---------- montar_comentario_qa ----------
 
 def _texto_comentario(adf):

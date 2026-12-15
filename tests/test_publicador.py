@@ -495,10 +495,27 @@ def test_separar_evidencias_divide_anexaveis_e_recusados(tmp_path):
     assert separar_evidencias([ok, limite, grande, exe]) == ([ok, limite], ["c.webm", "d.exe"])
 
 
-def test_anexo_recusado_de_evidencia_vira_falha_de_comentario(tmp_path):
-    jira = FakeJira()
-    jira.falha_anexo = 400
-    with pytest.raises(FalhaComentario):
+class _JiraQueRecusaArquivos(FakeJira):
+    def __init__(self, *recusados, status=413):
+        super().__init__()
+        self.recusados = set(recusados)
+        self.status = status
+
+    def anexar_arquivo(self, chave, nome, dados, tipo):
+        if nome in self.recusados:
+            raise ErroJira(self.status, "anexo recusado")
+        return super().anexar_arquivo(chave, nome, dados, tipo)
+
+
+def test_evidencia_recusada_pelo_jira_volta_na_lista_e_as_outras_seguem(tmp_path):
+    jira = _JiraQueRecusaArquivos("a.png")
+    assert anexar_evidencias(jira, "PROJ-1", [_arquivo(tmp_path, "a.png"), _arquivo(tmp_path, "b.png")]) == ["a.png"]
+    assert jira.anexos == [("PROJ-1", "b.png", "image/png", 10)]
+
+
+def test_jira_fora_do_ar_ao_anexar_evidencia_ainda_sobe(tmp_path):
+    jira = _JiraQueRecusaArquivos("a.png", status=503)
+    with pytest.raises(ErroJira):
         anexar_evidencias(jira, "PROJ-1", [_arquivo(tmp_path, "a.png")])
 
 
@@ -536,10 +553,38 @@ def test_teste_aprovado_anexa_relatorio_e_evidencias_e_comenta(tmp_path):
     resultado = publicar_teste_usuario(jira, config_qa(), contexto(), RELATORIO, comentario_qa(), [print_], False,
                                        completo=True, aviso_banco=None)
     assert resultado == Resultado.TESTE_OK
-    assert jira.anexos == [("PROJ-1", "relatorio-qa-PROJ-1.md", RELATORIO), ("PROJ-1", "falhou.png", "image/png", 10)]
+    assert jira.anexos == [("PROJ-1", "falhou.png", "image/png", 10), ("PROJ-1", "relatorio-qa-PROJ-1.md", RELATORIO)]
     assert jira.eventos == ["anexo", "anexo", "comentario"]
     assert "Teste de usuário: aprovado." in textos_dos_comentarios(jira)[0]
     assert jira.transicionados == []
+
+
+def test_evidencia_recusada_pelo_jira_nao_derruba_a_publicacao_e_vai_no_comentario(tmp_path):
+    jira = _JiraQueRecusaArquivos("a.png", "c.webm")
+    evidencias = [_arquivo(tmp_path, "a.png"), _arquivo(tmp_path, "b.png"), _arquivo(tmp_path, "c.webm")]
+    resultado = publicar_teste_usuario(jira, config_qa(), contexto(), RELATORIO, comentario_qa(), evidencias, False,
+                                       completo=True, aviso_banco=None)
+    assert resultado == Resultado.TESTE_OK
+    assert [anexo[1] for anexo in jira.anexos] == ["b.png", "relatorio-qa-PROJ-1.md"]
+    [texto] = textos_dos_comentarios(jira)
+    assert "Teste de usuário: aprovado." in texto
+    assert texto.index("aprovado") < texto.index("a.png, c.webm")
+    assert "b.png" not in texto
+
+
+def test_senha_no_nome_da_evidencia_so_avisa(tmp_path):
+    jira = FakeJira()
+    assert publicar_teste_usuario(jira, config_qa(), contexto(), RELATORIO, comentario_qa(),
+                                  [_arquivo(tmp_path, "persona-123.png")], False, completo=True,
+                                  aviso_banco=None) == Resultado.CREDENCIAL
+    assert jira.anexos == []
+
+
+def test_sem_evidencia_recusada_o_comentario_vai_como_veio():
+    jira = FakeJira()
+    publicar_teste_usuario(jira, config_qa(), contexto(), RELATORIO, comentario_qa(), [], False, completo=True,
+                           aviso_banco=None)
+    assert textos_dos_comentarios(jira) == [adf_para_texto(comentario_qa())]
 
 
 def test_teste_que_devolve_transiciona():
@@ -636,7 +681,7 @@ def test_zip_com_deflate_corrompido_nao_derruba_e_nao_vai(tmp_path):
     jira = FakeJira()
     assert publicar_teste_usuario(jira, config_qa(), contexto(), RELATORIO, comentario_qa(), [corrompido, ok],
                                   False, completo=True, aviso_banco=None) == Resultado.TESTE_OK
-    assert [anexo[1] for anexo in jira.anexos] == ["relatorio-qa-PROJ-1.md", "a.png"]
+    assert [anexo[1] for anexo in jira.anexos] == ["a.png", "relatorio-qa-PROJ-1.md"]
 
 
 def test_md_ilegivel_nao_vai_sem_ser_conferido(tmp_path):

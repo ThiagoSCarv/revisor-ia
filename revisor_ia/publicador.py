@@ -20,7 +20,8 @@ MSG_CREDENCIAL = ("Revisão descartada: a saída do agente continha o {nome}. Re
                   "token e gere outro.")
 MSG_CREDENCIAL_TESTE = ("Teste de usuário descartado: o relatório, o comentário ou uma evidência continha a credencial "
                         "\"{nome}\". Nada foi anexado. Responsável pelo revisor: troque essa credencial.")
-MSG_DEVOLUCAO_FALHOU = f"Não consegui devolver o chamado para {STATUS_DEVOLUCAO}: devolva à mão."
+MSG_EVIDENCIAS_RECUSADAS = "Evidências que não puderam ser anexadas (recusadas pelo Jira ou ilegíveis): {nomes}."
+MSG_DEVOLUCAO_FALHOU =f"Não consegui devolver o chamado para {STATUS_DEVOLUCAO}: devolva à mão."
 MSG_DEVOLUCAO_ADIADA = "Devolução decidida após o teste de usuário."
 MSG_VERIFICACAO_FALHOU = ("A verificação dos achados não rodou: os graves foram rebaixados para médio e o chamado não "
                           "foi devolvido.")
@@ -346,6 +347,8 @@ def separar_evidencias(caminhos: list[Path]) -> tuple[list[Path], list[str]]:
 
 
 def anexar_evidencias(jira, chave: str, caminhos: list[Path]) -> list[str]:
+    """Anexa uma a uma; a que não vai (tamanho, tipo, ilegível ou recusada pelo Jira) volta na lista, sem parar as
+    outras. Jira fora do ar (ErroJira indisponível) ainda sobe."""
     anexaveis, recusados = separar_evidencias(caminhos)
     for caminho in anexaveis:
         try:
@@ -353,8 +356,11 @@ def anexar_evidencias(jira, chave: str, caminhos: list[Path]) -> list[str]:
         except OSError:
             recusados.append(caminho.name)
             continue
-        with _recusa_vira_falha_comentario():
-            jira.anexar_arquivo(chave, caminho.name, dados, TIPOS_DE_EVIDENCIA[caminho.suffix.lower()])
+        try:
+            with _recusa_vira_falha_comentario():
+                jira.anexar_arquivo(chave, caminho.name, dados, TIPOS_DE_EVIDENCIA[caminho.suffix.lower()])
+        except FalhaComentario:
+            recusados.append(caminho.name)
     return recusados
 
 
@@ -470,7 +476,8 @@ def publicar_teste_usuario(jira, config: Configuracao, ctx: Contexto, relatorio:
     """
     lidas, _ = _conferir_evidencias(evidencias)
     vazada = credencial_vazada({"relatorio": relatorio, "comentario": comentario,
-                                "evidencias": [texto for _, texto in lidas]},
+                                "evidencias": [texto for _, texto in lidas],
+                                "nomes": [caminho.name for caminho, _ in lidas]},
                                config.credenciais(), config.credenciais_teste())
     if vazada:
         aviso = comentario_aviso(ctx.sombra, MSG_CREDENCIAL_TESTE.format(nome=vazada))
@@ -478,8 +485,12 @@ def publicar_teste_usuario(jira, config: Configuracao, ctx: Contexto, relatorio:
             aviso["content"].append(_paragrafo(_texto(aviso_banco, negrito=True)))
         comentar(jira, ctx.chave, aviso)
         return Resultado.CREDENCIAL
+    # Evidências antes do relatório: uma recusada não deixa o relatório anexado sem o comentário que o explica.
+    nao_anexadas = anexar_evidencias(jira, ctx.chave, [caminho for caminho, _ in lidas])
     anexar(jira, ctx.chave, nome_do_relatorio_qa(ctx.chave), relatorio)
-    anexar_evidencias(jira, ctx.chave, [caminho for caminho, _ in lidas])
+    if nao_anexadas:
+        comentario = {**comentario, "content": comentario["content"] + [_paragrafo(_texto(
+            MSG_EVIDENCIAS_RECUSADAS.format(nomes=", ".join(nao_anexadas))))]}
     comentar(jira, ctx.chave, comentario)
     if not devolve:
         return Resultado.TESTE_OK if completo else Resultado.TESTE_INCOMPLETO

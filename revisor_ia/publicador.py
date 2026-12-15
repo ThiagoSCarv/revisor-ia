@@ -459,7 +459,7 @@ def evidencias_publicaveis(caminhos: list[Path], credenciais: dict[str, str],
 
 
 def publicar_teste_usuario(jira, config: Configuracao, ctx: Contexto, relatorio: str, comentario: dict,
-                           evidencias: list[Path], devolve: bool, completo: bool = True) -> str:
+                           evidencias: list[Path], devolve: bool, *, completo: bool) -> str:
     """Publica o fechamento do teste de usuário; devolve só se `devolve`, com a devolução ligada e fora da sombra.
 
     `evidencias` já deve vir de `evidencias_publicaveis`; a conferência se repete aqui como defesa: evidência

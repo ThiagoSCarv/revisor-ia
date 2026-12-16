@@ -156,6 +156,23 @@ def test_playwright_do_tester_roda_visivel_e_guarda_as_evidencias():
     assert "headless: true" not in texto
 
 
+def projeto_do_playwright(nome):
+    texto = texto_do_tester("playwright.config.ts")
+    return texto.split(f"name: '{nome}'", 1)[1].split("name: '", 1)[0]
+
+
+def test_playwright_do_tester_faz_o_login_num_projeto_sem_trace_video_nem_print():
+    setup = projeto_do_playwright("setup")
+    assert r"testMatch: /entrar\.spec\.ts/" in setup
+    assert "use: { trace: 'off', video: 'off', screenshot: 'off' }" in setup
+
+
+def test_casos_do_tester_dependem_do_login_e_comecam_com_a_sessao_gravada():
+    casos = projeto_do_playwright("casos")
+    assert "dependencies: ['setup']" in casos and r"testIgnore: /entrar\.spec\.ts/" in casos
+    assert f"storageState: '{ARQUIVO_DA_SESSAO}'" in casos
+
+
 def test_mcp_do_playwright_abre_o_navegador_visivel_e_grava_na_rodada():
     servidor = json_do_tester("mcp-playwright.json")["mcpServers"]["playwright"]
     argumentos = servidor["args"]

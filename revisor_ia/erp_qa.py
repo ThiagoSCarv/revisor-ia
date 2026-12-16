@@ -209,7 +209,8 @@ def comando_erp(config: Configuracao, rodada: NomeDaRodada, pasta_do_erp: str) -
         "--publish", f"127.0.0.1:{config.porta_erp_qa}:{PORTA_INTERNA}",
         "--memory", MEMORIA_ERP, "--memory-swap", MEMORIA_ERP, "--security-opt", "no-new-privileges",
         "-v", f"{pasta_do_erp}:{DIR_FONTE}:ro",
-        "-v", f"{config.maven_settings}:{SETTINGS_NO_CONTAINER}:ro",
+        # --mount, e não -v: se o arquivo sumir, o docker run falha em vez de criar uma pasta no lugar
+        "--mount", f"type=bind,src={config.maven_settings},dst={SETTINGS_NO_CONTAINER},readonly",
         "-v", f"{VOLUME_MAVEN}:/root/.m2", "-v", f"{VOLUME_NODE}:/root/.npm",
         "-e", "DB_URL", "-e", "DB_USER", "-e", "DB_PASS",
         IMAGEM_ERP_QA,

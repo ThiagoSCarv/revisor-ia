@@ -191,7 +191,9 @@ def test_comando_publica_so_em_127_e_liga_o_erp_na_rede_da_rodada():
     assert linha[linha.index("--network") + 1] == "revisor-qa-proj-1-20261214100000"
     assert linha[linha.index("--network-alias") + 1] == "erp"
     assert linha[linha.index("--publish") + 1] == "127.0.0.1:8090:8080"
-    for trecho in ("-v /b/trabalho/qa/x/erp:/fonte:ro", "-v /opt/m2/settings.xml:/run/erp-qa/settings.xml:ro",
+    assert "/opt/m2/settings.xml:/run/erp-qa/settings.xml:ro" not in texto  # -v criaria uma pasta se sumir
+    for trecho in ("-v /b/trabalho/qa/x/erp:/fonte:ro",
+                   "--mount type=bind,src=/opt/m2/settings.xml,dst=/run/erp-qa/settings.xml,readonly",
                    "-v revisor-maven:/root/.m2", "-v revisor-node:/root/.npm", "--memory 6g",
                    "--security-opt no-new-privileges"):
         assert trecho in texto, trecho

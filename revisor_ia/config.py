@@ -196,6 +196,18 @@ class Configuracao:
         if curtas:  # só o nome da variável, nunca o valor
             raise ConfiguracaoInvalida(f"Senha de teste com menos de {TAMANHO_MINIMO_SENHA_TESTE} caracteres: "
                                        + ", ".join(curtas))
+        self.exigir_settings_do_maven()
+
+    def exigir_settings_do_maven(self) -> None:
+        """O `docker run` do ERP monta o arquivo por `--mount type=bind`: caminho absoluto do host, sem vírgula, de
+        um arquivo que existe."""
+        caminho = self.maven_settings
+        if not os.path.isabs(caminho):
+            raise ConfiguracaoInvalida(f"REVISOR_MAVEN_SETTINGS precisa ser um caminho absoluto: {caminho}")
+        if "," in caminho:
+            raise ConfiguracaoInvalida(f"REVISOR_MAVEN_SETTINGS não pode ter vírgula no caminho: {caminho}")
+        if not os.path.isfile(caminho):
+            raise ConfiguracaoInvalida(f"REVISOR_MAVEN_SETTINGS não aponta para um arquivo que existe: {caminho}")
 
     def credenciais(self) -> dict[str, str]:
         return {

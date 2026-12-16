@@ -145,6 +145,45 @@ def test_settings_xml_nunca_vai_para_a_fonte_do_erp():
     assert linhas and all("-s /run/erp-qa/settings.xml" in l for l in linhas)
 
 
+def test_imagem_de_saida_fixa_a_versao_e_roda_sem_root():
+    texto = (RAIZ / "saida-qa/Dockerfile").read_text(encoding="utf-8")
+    assert re.search(r"^FROM alpine:\d+\.\d+(\.\d+)?$", texto, re.MULTILINE)
+    assert "apk add --no-cache tinyproxy socat" in texto
+    usuarios = re.findall(r"^USER (\S+)$", texto, re.MULTILINE)
+    assert usuarios and usuarios[-1] not in ("root", "0")
+    assert "TOKEN" not in texto.upper() and "SENHA" not in texto.upper()
+
+
+def _diretivas(texto):
+    linhas = (linha.strip() for linha in texto.splitlines())
+    return [linha for linha in linhas if linha and not linha.startswith("#")]
+
+
+def test_proxy_de_saida_so_libera_connect_443_para_a_api_da_anthropic():
+    diretivas = _diretivas((RAIZ / "saida-qa/tinyproxy.conf").read_text(encoding="utf-8"))
+    assert "Port 8888" in diretivas and "FilterDefaultDeny Yes" in diretivas and "FilterType ere" in diretivas
+    assert [d for d in diretivas if d.startswith("ConnectPort")] == ["ConnectPort 443"]
+    assert not any(d.startswith(("FilterURLs", "Allow ", "XTinyproxy", "LogFile", "Syslog", "Upstream")) for d in diretivas)
+    assert [d for d in diretivas if d.startswith("LogLevel")] == ["LogLevel Warning"]  # sem cabeçalho nem URL no log
+    filtro = re.search(r'^Filter "([^"]+)"$', "\n".join(diretivas), re.MULTILINE)
+    assert filtro and filtro.group(1) == "/etc/saida-qa/filtro"
+    assert _diretivas((RAIZ / "saida-qa/filtro").read_text(encoding="utf-8")) == [r"^api\.anthropic\.com$"]
+
+
+def test_saida_encaminha_o_banco_e_morre_se_o_proxy_ou_o_socat_morrer():
+    texto = (RAIZ / "saida-qa/iniciar.sh").read_text(encoding="utf-8")
+    for trecho in ("set -eu", ': "${BANCO_HOST:?}"', ': "${BANCO_PORTA:?}"', "tinyproxy -d -c",
+                   'TCP-LISTEN:3306,fork,reuseaddr "TCP:${BANCO_HOST}:${BANCO_PORTA}"',
+                   'while kill -0 "$proxy" 2>/dev/null && kill -0 "$banco" 2>/dev/null; do', "exit 1"):
+        assert trecho in texto, trecho
+    assert "set -x" not in texto and "printenv" not in texto
+
+
+def test_rede_da_rodada_sem_saida_e_container_de_saida_sem_porta_publicada():
+    assert '"network", "create", "--internal"' in (RAIZ / "revisor_ia/erp_qa.py").read_text(encoding="utf-8")
+    assert "--publish" not in (RAIZ / "revisor_ia/saida_qa.py").read_text(encoding="utf-8")
+
+
 def test_porta_publicada_so_em_127_e_senha_so_pelo_nome_no_codigo():
     fontes = "\n".join(p.read_text(encoding="utf-8") for p in sorted((RAIZ / "revisor_ia").glob("*.py")))
     publicadas = re.findall(r'"--publish",\s*f?"([^"]*)"', fontes)

@@ -20,8 +20,9 @@ from http import HTTPStatus
 from typing import Any
 
 from .agente import ErroDocker, ambiente_minimo
-from .config import IMAGEM_ERP_QA, PREFIXO_ERP, PREFIXO_REDE, Configuracao
+from .config import IMAGEM_ERP_QA, PREFIXO_ERP, PREFIXO_REDE, Configuracao, locais
 from .constantes import LIMITE_MENSAGEM_ERRO
+from .preparador import ErroGit, Git, limpar_worktree
 from .vigia import Pendente
 
 SINAIS_DE_INFRA = ("Could not resolve dependencies", "Could not transfer artifact", "Connection refused",
@@ -41,6 +42,8 @@ VOLUME_NODE = "revisor-node"
 MEMORIA_ERP = "6g"
 TIMEOUT_DOCKER_S = 120
 LINHAS_DO_LOG = 200
+MSG_SEM_BASE = ("o ERP da branch só sobe com REVISOR_DIR_BASE (modo PyCharm): no modo container, a pasta de "
+                "trabalho é um volume que o docker run do host não monta")
 # Sem proxy: um HTTP_PROXY da máquina mandaria o pedido a 127.0.0.1 para o proxy.
 ABRIR_SEM_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
 
@@ -204,3 +207,53 @@ class Docker:
                                  timeout=TIMEOUT_DOCKER_S)
         except (subprocess.TimeoutExpired, OSError) as erro:
             raise ErroDocker(f"{' '.join(linha[:3])}: {erro}") from erro
+
+
+def _pasta_no_host(rodada: NomeDaRodada) -> str:
+    """Só no modo PyCharm a pasta de trabalho é um caminho do host, que o `docker run -v` consegue montar."""
+    lugar = locais()
+    if lugar.origem_trabalho != lugar.dir_trabalho:
+        raise Infra(MSG_SEM_BASE)
+    return rodada.pasta_do_erp(lugar.dir_trabalho)
+
+
+def _criar_worktree(git: Git, head: str, pasta: str) -> None:
+    """A árvore inteira da branch, com `CLAUDE.md` e arquivos de segredo: quem a lê é o build, não um agente."""
+    os.makedirs(os.path.dirname(pasta), exist_ok=True)
+    git("worktree", "add", "--detach", pasta, head)
+
+
+def _limpar(docker: Docker, git: Git, rodada: NomeDaRodada, pasta: str) -> None:
+    """Container, worktree e rede, nessa ordem (a rede só sai sem container ligado). Nunca levanta, para não
+    esconder o erro de quem chamou."""
+    docker.tentar(["docker", "rm", "-f", rodada.container()])
+    with contextlib.suppress(ErroGit):
+        limpar_worktree(git, pasta)
+    docker.tentar(["docker", "network", "rm", rodada.rede()])
+
+
+def _esperar_pronto(config: Configuracao, rodada: NomeDaRodada, docker: Docker, esperar) -> UrlsDoErp:
+    """As URLs, se o `/wicket` responder 200 no teto; senão, o fim do log do container decide a exceção."""
+    urls = urls_do_erp(config)
+    if esperar(f"{urls.externa}{CAMINHO_PRONTO}", TETO_BOOT_S, lambda: docker.vivo(rodada.container())):
+        return urls
+    log_do_erp = docker.fim_do_log(rodada.container())
+    raise classificar_falha(log_do_erp)(log_do_erp)
+
+
+@contextlib.contextmanager
+def erp_no_ar(config: Configuracao, git: Git, head: str, rodada: NomeDaRodada, executar=subprocess.run,
+              esperar=aguardar_pronto) -> Iterator[UrlsDoErp]:
+    """O ERP do commit `head` no ar durante o `with`, na rede `revisor-qa-<rodada>`. Sobe `Infra` ou `ErpNaoSubiu`
+    se não ficar pronto. Container, worktree e rede saem no fim, também com erro; a sobra de uma rodada
+    interrompida sai antes de subir."""
+    docker = Docker(executar)
+    pasta = _pasta_no_host(rodada)
+    _limpar(docker, git, rodada, pasta)
+    try:
+        docker.rodar(["docker", "network", "create", rodada.rede()])
+        _criar_worktree(git, head, pasta)
+        docker.rodar(comando_erp(config, rodada, pasta), ambiente_erp(config))
+        yield _esperar_pronto(config, rodada, docker, esperar)
+    finally:
+        _limpar(docker, git, rodada, pasta)

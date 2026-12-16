@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from urllib.error import HTTPError, URLError
 
 import pytest
-from conftest import DockerFalso, config_teste
+from conftest import DockerFalso, RepoTeste, config_teste
 
 from revisor_ia import erp_qa
 from revisor_ia.agente import ErroDocker
@@ -217,3 +217,124 @@ def test_docker_roda_com_o_ambiente_minimo_e_timeout(monkeypatch):
     erp_qa.Docker(docker).rodar(["docker", "network", "create", "r"])
     opcoes = docker.chamadas[0][1]
     assert opcoes["timeout"] == 120 and "REVISOR_JIRA_TOKEN" not in opcoes["env"]
+
+
+class EsperarFalso:
+    """No lugar do `aguardar_pronto`: grava o pedido, guarda o `vivo` e responde `pronto`."""
+
+    def __init__(self, pronto=True):
+        self.pronto = pronto
+        self.chamadas = []
+        self.vivo = None
+
+    def __call__(self, url, teto_s, vivo):
+        self.chamadas.append((url, teto_s))
+        self.vivo = vivo
+        return self.pronto
+
+
+def repo_com_branch(tmp_path, monkeypatch):
+    monkeypatch.setenv("REVISOR_DIR_BASE", str(tmp_path / "base"))
+    repo = RepoTeste(tmp_path)
+    repo.branch("feature/PROJ-1")
+    repo.escrever("src/B.java", "class B {}\n")
+    repo.commit("branch")
+    repo.buscar()
+    return repo, repo.head("feature/PROJ-1")
+
+
+def pasta_do_erp(tmp_path):
+    return tmp_path / "base" / "trabalho" / "qa" / RODADA.valor / "erp"
+
+
+def subir(repo, head, docker, esperar):
+    return erp_qa.erp_no_ar(CONFIG_ERP, repo.git, head, RODADA, executar=docker, esperar=esperar)
+
+
+def test_sobe_o_erp_da_branch_entrega_as_urls_e_derruba_tudo_no_fim(tmp_path, monkeypatch):
+    repo, head = repo_com_branch(tmp_path, monkeypatch)
+    docker, esperar = DockerFalso(), EsperarFalso()
+    with subir(repo, head, docker, esperar) as urls:
+        assert (pasta_do_erp(tmp_path) / "src" / "B.java").exists()
+        assert (pasta_do_erp(tmp_path) / "CLAUDE.md").exists()  # o build lê a árvore inteira
+        assert docker.resumo() == ["rm -f", "network rm", "network create", "run -d"]
+    assert urls == erp_qa.UrlsDoErp(interna="http://erp:8080", externa="http://127.0.0.1:8090")
+    assert esperar.chamadas == [("http://127.0.0.1:8090/wicket", 600)]
+    assert docker.resumo()[-2:] == ["rm -f", "network rm"]
+    assert docker.linhas()[-2:] == [["docker", "rm", "-f", "revisor-erp-proj-1-20261214100000"],
+                                    ["docker", "network", "rm", "revisor-qa-proj-1-20261214100000"]]
+    assert not pasta_do_erp(tmp_path).exists()
+    assert str(pasta_do_erp(tmp_path)) not in repo.git("worktree", "list")
+
+
+def test_docker_run_leva_a_senha_so_no_ambiente_e_a_fonte_so_para_leitura(tmp_path, monkeypatch):
+    repo, head = repo_com_branch(tmp_path, monkeypatch)
+    docker = DockerFalso()
+    with subir(repo, head, docker, EsperarFalso()):
+        pass
+    linha, opcoes = next((linha, opcoes) for linha, opcoes in docker.chamadas if linha[1] == "run")
+    assert opcoes["env"]["DB_PASS"] == "senha-banco-segredo-1"
+    assert "senha-banco-segredo-1" not in " ".join(linha)
+    assert linha[linha.index("-v") + 1] == f"{pasta_do_erp(tmp_path)}:/fonte:ro"
+
+
+def test_a_espera_pergunta_ao_docker_se_o_container_da_rodada_vive(tmp_path, monkeypatch):
+    repo, head = repo_com_branch(tmp_path, monkeypatch)
+    docker, esperar = DockerFalso({("inspect",): (0, "true\n", "")}), EsperarFalso()
+    with subir(repo, head, docker, esperar):
+        assert esperar.vivo() is True
+        assert docker.linhas()[-1] == ["docker", "inspect", "-f", "{{.State.Running}}",
+                                       "revisor-erp-proj-1-20261214100000"]
+
+
+def test_erp_que_nao_fica_pronto_sobe_erp_nao_subiu_com_o_log_e_limpa_tudo(tmp_path, monkeypatch):
+    repo, head = repo_com_branch(tmp_path, monkeypatch)
+    docker = DockerFalso({("logs",): (0, "[ERROR] COMPILATION ERROR\n", "")})
+    with pytest.raises(erp_qa.ErpNaoSubiu) as erro, subir(repo, head, docker, EsperarFalso(pronto=False)):
+        pytest.fail("o corpo do with não roda sem o ERP no ar")
+    assert "COMPILATION ERROR" in erro.value.log
+    assert docker.resumo()[-3:] == ["logs --tail", "rm -f", "network rm"]
+    assert not pasta_do_erp(tmp_path).exists()
+
+
+def test_sinal_de_infra_no_log_sobe_infra(tmp_path, monkeypatch):
+    repo, head = repo_com_branch(tmp_path, monkeypatch)
+    docker = DockerFalso({("logs",): (0, "[ERROR] Could not transfer artifact br.com:lib:pom:2.1\n", "")})
+    with pytest.raises(erp_qa.Infra), subir(repo, head, docker, EsperarFalso(pronto=False)):
+        pytest.fail("o corpo do with não roda sem o ERP no ar")
+    assert docker.resumo()[-2:] == ["rm -f", "network rm"]
+
+
+def test_erro_dentro_do_with_propaga_e_derruba_tudo(tmp_path, monkeypatch):
+    repo, head = repo_com_branch(tmp_path, monkeypatch)
+    docker = DockerFalso()
+    with pytest.raises(RuntimeError, match="tester quebrou"), subir(repo, head, docker, EsperarFalso()):
+        raise RuntimeError("tester quebrou")
+    assert docker.resumo()[-2:] == ["rm -f", "network rm"]
+    assert not pasta_do_erp(tmp_path).exists()
+
+
+def test_rede_que_nao_cria_sobe_infra_sem_rodar_o_container(tmp_path, monkeypatch):
+    repo, head = repo_com_branch(tmp_path, monkeypatch)
+    docker = DockerFalso({("network", "create"): (1, "", "Error response from daemon: network exists")})
+    with pytest.raises(erp_qa.Infra, match="network exists"), subir(repo, head, docker, EsperarFalso()):
+        pytest.fail("o corpo do with não roda sem o ERP no ar")
+    assert docker.resumo() == ["rm -f", "network rm", "network create", "rm -f", "network rm"]
+    assert not pasta_do_erp(tmp_path).exists()
+
+
+def test_sobra_de_rodada_interrompida_e_limpa_antes_de_subir(tmp_path, monkeypatch):
+    repo, head = repo_com_branch(tmp_path, monkeypatch)
+    repo.git("worktree", "add", "--detach", str(pasta_do_erp(tmp_path)), head)
+    with subir(repo, head, DockerFalso(), EsperarFalso()):
+        assert (pasta_do_erp(tmp_path) / "src" / "B.java").exists()
+    assert not pasta_do_erp(tmp_path).exists()
+
+
+def test_sem_revisor_dir_base_sobe_infra_sem_chamar_o_docker(tmp_path):
+    repo = RepoTeste(tmp_path)
+    docker = DockerFalso()
+    with pytest.raises(erp_qa.Infra, match="REVISOR_DIR_BASE"), subir(repo, repo.head("master"), docker,
+                                                                       EsperarFalso()):
+        pytest.fail("o corpo do with não roda sem o ERP no ar")
+    assert docker.chamadas == []

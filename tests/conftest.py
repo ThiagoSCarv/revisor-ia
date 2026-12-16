@@ -25,6 +25,11 @@ def config_qa(**campos):
     return config_teste(**base)
 
 
+PLANO_QA = {"classificacao": "pontual", "blocos": ["cadastro.md: NCM"],
+            "plano_md": "# Plano\n\n## C01 (admin)\nSalvar o produto com NCM.\n\n## Permissões\n",
+            "permissoes": [], "perguntas": ["O NCM é obrigatório?"]}
+
+
 def achado(gravidade="medio", arquivo="src/A.java", linha=10, problema="problema", cenario="cenário",
            sugestao="sugestão"):
     return {"gravidade": gravidade, "arquivo": arquivo, "linha": linha, "problema": problema,

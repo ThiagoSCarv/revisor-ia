@@ -20,6 +20,8 @@ log = logging.getLogger("revisor_ia")
 
 VERSAO_DESCONHECIDA = "desconhecida"
 SEM_RESET = "o banco não foi resetado para a versão da master antes de subir a branch"
+MSG_RESET_FALHOU = ("O reset do banco do ERP para a versão da master ({master}) falhou ({erro}), por isso o banco "
+                    "não foi resetado para a versão da master antes de subir a branch.")
 
 MSG_BANCO_NAO_DEVOLVIDO = (
     "ATENÇÃO: o banco do ERP NÃO voltou para a versão da master ({master}); a versão atual dele é {atual}. "
@@ -167,15 +169,22 @@ def _ler_versao_inicial(preparo: PreparoBanco, banco: BancoErp) -> None:
 
 
 def _resetar(preparo: PreparoBanco, banco: BancoErp) -> None:
+    """Erro no reset vira achado e a rodada segue sem ele; só Ctrl-C (BaseException) continua subindo.
+
+    O excluir_acima_de faz rollback ao falhar: depois de um reset que falhou, o banco está como estava.
+    """
     master = preparo.analise.versao_master
-    sem_linha_da_master = False
+    falha = None
     try:
         preparo.excluidas_antes = banco.excluir_acima_de(master)
     except SemLinhaDaMaster:
-        sem_linha_da_master = True
-    if sem_linha_da_master:
-        preparo.achados.append(f"O banco não tem linha da versão da master ({master}) em {TABELA_VERSAO}, por isso "
-                               "não foi resetado para a versão da master antes de subir a branch.")
+        falha = (f"O banco não tem linha da versão da master ({master}) em {TABELA_VERSAO}, por isso não foi "
+                 "resetado para a versão da master antes de subir a branch.")
+    except Exception as erro:
+        falha = MSG_RESET_FALHOU.format(master=master, erro=type(erro).__name__)
+    if falha:  # fora do except: o erro do reset não fica encadeado numa exceção do corpo do with
+        preparo.achados.append(falha)
+        log.warning("%s", falha)
         return
     preparo.resetou = preparo.blocos_rodam = True
     preparo.versao_inicial = master

@@ -3,7 +3,7 @@ import logging
 import pytest
 
 from revisor_ia import migracao
-from revisor_ia.banco_erp import LinhaVersao, SemLinhaDaMaster
+from revisor_ia.banco_erp import ExclusaoDivergente, LinhaVersao, SemLinhaDaMaster
 from revisor_ia.migracao import AnaliseMigracao
 from revisor_ia.preparar_banco import MSG_BANCO_NAO_DEVOLVIDO, banco_preparado, conferir_versao
 from revisor_ia.relatorio_qa import montar_relatorio
@@ -344,12 +344,34 @@ def test_sem_linha_da_master_nao_encadeia_a_excecao_no_corpo():
     assert erro.value.__context__ is None
 
 
-def test_erro_no_reset_inicial_propaga_sem_devolver():
+@pytest.mark.parametrize("erro", [ConnectionError("sem rede"), ExclusaoDivergente("atingiria 3, listadas 2")])
+def test_erro_no_reset_vira_achado_e_segue_sem_reset(erro):
+    banco = _BancoFalso(["206.1"], erros=[erro])
+    with banco_preparado(_analise(), banco, IDEMPOTENTE) as preparo:
+        assert preparo.resetou is False
+        assert preparo.versao_inicial == "206.1" and preparo.blocos_rodam is True
+        banco.acrescentar("206.2")
+    assert any("reset" in achado and type(erro).__name__ in achado and "206.1" in achado
+               for achado in preparo.achados)
+    assert all("não foi resetado para a versão da master" in achado for achado in preparo.achados)
+    assert [linha.versao for linha in preparo.excluidas_depois] == ["206.2"]
+    assert banco.versao_atual() == "206.1"
+
+
+def test_erro_no_reset_nao_encadeia_a_excecao_no_corpo():
     banco = _BancoFalso(["206.1"], erros=[ConnectionError("sem rede")])
-    with pytest.raises(ConnectionError, match="sem rede"):
+    with pytest.raises(RuntimeError) as erro:
         with banco_preparado(_analise(), banco, IDEMPOTENTE):
-            pytest.fail("o corpo não pode rodar sem o banco preparado")
-    assert banco.exclusoes == 1
+            raise RuntimeError("ERP não subiu")
+    assert erro.value.__context__ is None
+
+
+def test_ctrl_c_no_reset_propaga_sem_seguir():
+    banco = _BancoFalso(["206.1"], erros=[KeyboardInterrupt()])
+    with pytest.raises(KeyboardInterrupt):
+        with banco_preparado(_analise(), banco, IDEMPOTENTE):
+            pytest.fail("o corpo não pode rodar depois de Ctrl-C no reset")
+    assert banco.exclusoes == 1 and banco.leituras == 0
 
 
 def test_conferir_versao_aponta_a_ultima_nova():

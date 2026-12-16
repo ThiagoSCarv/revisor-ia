@@ -132,14 +132,14 @@ def ambiente_docker(config: Configuracao) -> dict[str, str]:
     return {**ambiente_minimo(), "CLAUDE_CODE_OAUTH_TOKEN": config.oauth_claude}
 
 
-def executar_docker(comando: list[str], prompt: str, ambiente: dict[str, str]):
+def executar_docker(comando: list[str], prompt: str, ambiente: dict[str, str], timeout_s: int = TIMEOUT_AGENTE_S):
     nome = nome_do_container(comando)
     try:
         resultado = subprocess.run(comando, input=prompt, capture_output=True, encoding="utf-8", errors="replace",
-                                   env=ambiente, timeout=TIMEOUT_AGENTE_S)
+                                   env=ambiente, timeout=timeout_s)
     except subprocess.TimeoutExpired:
         remover_container(nome, ambiente)
-        return None, "", mensagem_de_timeout(TIMEOUT_AGENTE_S)
+        return None, "", mensagem_de_timeout(timeout_s)
     return resultado.returncode, resultado.stdout, resultado.stderr
 
 
@@ -209,6 +209,17 @@ def interpretar(saida_padrao: str, validador: Draft202012Validator) -> tuple[dic
     if erros:
         raise FalhaAgente(truncar("JSON fora do schema: " + "; ".join(erros)), metricas)
     return estruturada, metricas
+
+
+def executar_uma_vez(executar, comando: list[str], prompt: str, ambiente: dict[str, str],
+                     validador: Draft202012Validator) -> tuple[dict, Metricas]:
+    """Uma tentativa só, para a sessão que muda o mundo: o tester cria dados no banco e leva até uma hora."""
+    codigo, saida_padrao, saida_erro = executar(comando, prompt, ambiente)
+    if codigo in CODIGOS_ERRO_DOCKER:
+        raise ErroDocker(truncar(saida_erro))
+    if not saida_padrao.strip():
+        raise FalhaAgente(f"código {codigo}: {truncar(saida_erro) or 'sem saída'}", Metricas())
+    return interpretar(saida_padrao, validador)
 
 
 def executar_agente(config: Configuracao, prompt: str, nome: str, schema_compacto: str,

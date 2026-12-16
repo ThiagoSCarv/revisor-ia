@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 from .agente import executar_docker, mensagem_de_timeout, nome_do_container, para_stream_json, remover_container
@@ -123,12 +124,22 @@ class ExecutarEmJanela:
         return True
 
 
-def executor_de(config, terminal_encontrado=terminal_disponivel):
-    """`executar_docker` sem janelas; com REVISOR_JANELAS=true e um terminal, cada sessão abre numa janela."""
+def _escolher(config, terminal_encontrado, sem_janela, timeout_s: int):
     if not config.janelas:
-        return executar_docker
+        return sem_janela
     terminal = terminal_encontrado()
     if terminal is None:
         log.warning("%s", MSG_SEM_TERMINAL)
-        return executar_docker
-    return ExecutarEmJanela(terminal, TIMEOUT_AGENTE_S)
+        return sem_janela
+    return ExecutarEmJanela(terminal, timeout_s)
+
+
+def executor_de(config, terminal_encontrado=terminal_disponivel):
+    """`executar_docker` sem janelas; com REVISOR_JANELAS=true e um terminal, cada sessão abre numa janela."""
+    return _escolher(config, terminal_encontrado, executar_docker, TIMEOUT_AGENTE_S)
+
+
+def executor_do_tester(config, terminal_encontrado=terminal_disponivel):
+    """Como `executor_de`, com o teto de `REVISOR_TIMEOUT_TESTE_S`: o tester leva mais que o revisor."""
+    sem_janela = partial(executar_docker, timeout_s=config.timeout_teste_s)
+    return _escolher(config, terminal_encontrado, sem_janela, config.timeout_teste_s)

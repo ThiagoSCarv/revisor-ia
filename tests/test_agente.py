@@ -1,10 +1,11 @@
 import os
 import subprocess
 
-from conftest import DockerFalso, config_teste
+import pytest
+from conftest import DockerFalso, ExecutarFalso, config_teste, resultado_cli, saida
 
 from revisor_ia import agente
-from revisor_ia.revisor import SCHEMA_COMPACTO
+from revisor_ia.revisor import SCHEMA_COMPACTO, VALIDADOR
 
 
 def comando(nome="revisor-agente-x"):
@@ -161,3 +162,40 @@ def test_ambiente_minimo_leva_o_que_o_docker_precisa_e_nenhum_token(monkeypatch)
     ambiente = agente.ambiente_minimo()
     assert ambiente["DOCKER_HOST"] == "tcp://127.0.0.1:2375"
     assert "CLAUDE_CODE_OAUTH_TOKEN" not in ambiente
+
+
+def test_executar_docker_usa_o_teto_pedido(monkeypatch):
+    tetos = []
+
+    def run_falso(linha, **opcoes):
+        tetos.append(opcoes["timeout"])
+        if len(tetos) == 1:
+            raise subprocess.TimeoutExpired(linha, 1)
+        return subprocess.CompletedProcess(linha, 0, "", "")
+
+    monkeypatch.setattr(agente.subprocess, "run", run_falso)
+    assert agente.executar_docker(comando("n-t1"), "p", {}, timeout_s=3600) == (None, "", "agente passou de 3600 s")
+    assert tetos[0] == 3600
+
+
+def test_executar_uma_vez_devolve_a_saida_e_as_metricas():
+    estruturada, metricas = agente.executar_uma_vez(ExecutarFalso(resultado_cli()), comando(), "p", {}, VALIDADOR)
+    assert estruturada == saida() and metricas.passos == 8
+
+
+def test_executar_uma_vez_nao_repete_a_sessao_que_falhou():
+    executar = ExecutarFalso(resultado_cli(subtype="error_during_execution", is_error=True, result="quebrou"),
+                             resultado_cli())
+    with pytest.raises(agente.FalhaAgente):
+        agente.executar_uma_vez(executar, comando(), "p", {}, VALIDADOR)
+    assert len(executar.chamadas) == 1
+
+
+def test_executar_uma_vez_sem_saida_mostra_o_erro_da_execucao():
+    with pytest.raises(agente.FalhaAgente, match="agente passou de 3600 s"):
+        agente.executar_uma_vez(ExecutarFalso((None, "", "agente passou de 3600 s")), comando(), "p", {}, VALIDADOR)
+
+
+def test_executar_uma_vez_com_imagem_ausente_e_erro_docker():
+    with pytest.raises(agente.ErroDocker):
+        agente.executar_uma_vez(ExecutarFalso((125, "", "Unable to find image")), comando(), "p", {}, VALIDADOR)

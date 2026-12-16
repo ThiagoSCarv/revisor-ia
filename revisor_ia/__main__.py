@@ -60,6 +60,7 @@ def main() -> int:
             config.exigir_credenciais()
             if config.teste_usuario:
                 config.exigir_credenciais_teste()
+                config.exigir_catalogos()
         lugar = locais()
         criar_pastas()
     except ConfiguracaoInvalida as erro:

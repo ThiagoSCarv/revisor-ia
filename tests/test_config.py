@@ -3,6 +3,7 @@ import os
 import pytest
 
 from revisor_ia.config import (
+    IMAGEM_TESTER,
     ConfiguracaoInvalida,
     Locais,
     aplicar_arquivo_env,
@@ -315,3 +316,48 @@ def test_arquivo_env_fora_de_utf8_e_configuracao_invalida(tmp_path):
     arquivo.write_bytes("REVISOR_PROJETO=MÁQUINA\n".encode("latin-1"))
     with pytest.raises(ConfiguracaoInvalida, match="salve o revisor.env em UTF-8"):
         carregar_arquivo_env(str(arquivo))
+
+
+def test_porta_do_novnc_vem_do_ambiente_com_padrao_6080():
+    assert carregar({}).porta_novnc == 6080
+    assert carregar({"REVISOR_PORTA_NOVNC": "6090"}).porta_novnc == 6090
+
+
+@pytest.mark.parametrize("valor", ["abc", "0", "-1", ""])
+def test_porta_do_novnc_invalida_usa_o_padrao(valor):
+    assert carregar({"REVISOR_PORTA_NOVNC": valor}).porta_novnc == 6080
+
+
+def test_imagem_do_tester_e_a_da_fase1():
+    assert IMAGEM_TESTER == "revisor-ia-tester:fase1"
+
+
+def test_catalogos_vem_do_ambiente(tmp_path):
+    assert carregar({"REVISOR_DIR_CATALOGOS": f" {tmp_path} "}).dir_catalogos == str(tmp_path)
+
+
+def test_catalogos_existentes_passam(tmp_path):
+    carregar({"REVISOR_DIR_CATALOGOS": str(tmp_path)}).exigir_catalogos()
+
+
+def test_catalogos_ausentes_recusam_a_partida():
+    with pytest.raises(ConfiguracaoInvalida, match="REVISOR_DIR_CATALOGOS"):
+        carregar({}).exigir_catalogos()
+
+
+@pytest.mark.parametrize("pasta", ["catalogos", "./catalogos", "C:catalogos"])
+def test_catalogos_em_caminho_relativo_recusam_a_partida(pasta):
+    with pytest.raises(ConfiguracaoInvalida, match="caminho absoluto"):
+        carregar({"REVISOR_DIR_CATALOGOS": pasta}).exigir_catalogos()
+
+
+def test_catalogos_em_pasta_que_nao_existe_recusam_a_partida(tmp_path):
+    with pytest.raises(ConfiguracaoInvalida, match="não existe"):
+        carregar({"REVISOR_DIR_CATALOGOS": str(tmp_path / "nao-existe")}).exigir_catalogos()
+
+
+def test_catalogos_que_sao_arquivo_recusam_a_partida(tmp_path):
+    arquivo = tmp_path / "catalogo-01-criacao.md"
+    arquivo.write_text("# catálogo", encoding="utf-8")
+    with pytest.raises(ConfiguracaoInvalida, match="não existe"):
+        carregar({"REVISOR_DIR_CATALOGOS": str(arquivo)}).exigir_catalogos()

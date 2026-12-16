@@ -88,6 +88,13 @@ class GravidadeTeste(StrEnum):
     BAIXA = "baixa"
 
 
+class PapelDoTester(StrEnum):
+    """Os dois testers do teste de usuário: o admin roda os casos e ajusta o perfil; o permissoes entra como a
+    persona do perfil."""
+    ADMIN = "admin"
+    PERMISSOES = "permissoes"
+
+
 class StatusCaso(StrEnum):
     PASSOU = "passou"
     FALHOU = "falhou"

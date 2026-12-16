@@ -38,6 +38,10 @@ IMAGEM_ERP_QA = "revisor-ia-erp-qa:fase1"
 IMAGEM_SAIDA_QA = "revisor-ia-saida-qa:fase1"
 PORTA_ERP_QA_PADRAO = 8090
 PORTA_MAXIMA = 65535
+IMAGEM_TESTER = "revisor-ia-tester:fase1"
+PORTA_NOVNC_PADRAO = 6080
+DIR_CATALOGOS_AGENTE = "/catalogos"
+DIR_RODADA_TESTER = "/rodada"
 VOLUME_TRABALHO = "revisor-trabalho"
 DIR_CLONE = "/repo"
 DIR_WORKTREE = "/trabalho/wt"
@@ -168,6 +172,8 @@ class Configuracao:
     max_turns_teste: int = MAX_TURNS_TESTE_PADRAO
     janelas: bool = False
     porta_erp_qa: int = PORTA_ERP_QA_PADRAO
+    porta_novnc: int = PORTA_NOVNC_PADRAO
+    dir_catalogos: str = ""
 
     def credenciais_teste(self) -> dict[str, str]:
         return {
@@ -212,6 +218,16 @@ class Configuracao:
             raise ConfiguracaoInvalida(f"REVISOR_MAVEN_SETTINGS não pode ter vírgula no caminho: {caminho}")
         if not os.path.isfile(caminho):
             raise ConfiguracaoInvalida(f"REVISOR_MAVEN_SETTINGS não aponta para um arquivo que existe: {caminho}")
+
+    def exigir_catalogos(self) -> None:
+        """Os catálogos ficam fora do repo (público): com o teste ligado, a pasta tem de existir na partida."""
+        if not self.dir_catalogos:
+            raise ConfiguracaoInvalida("Falta no arquivo de ambiente para o teste de usuário: REVISOR_DIR_CATALOGOS")
+        if not os.path.isabs(self.dir_catalogos):
+            raise ConfiguracaoInvalida(f"REVISOR_DIR_CATALOGOS precisa ser um caminho absoluto: {self.dir_catalogos}")
+        if not os.path.isdir(self.dir_catalogos):
+            raise ConfiguracaoInvalida(f"REVISOR_DIR_CATALOGOS aponta para uma pasta que não existe: "
+                                       f"{self.dir_catalogos}")
 
     def credenciais(self) -> dict[str, str]:
         return {
@@ -318,4 +334,6 @@ def carregar(ambiente=None) -> Configuracao:
         max_turns_teste=_inteiro_positivo(amb, "REVISOR_MAX_TURNS_TESTE", MAX_TURNS_TESTE_PADRAO),
         janelas=_so_true_liga(amb, "REVISOR_JANELAS"),
         porta_erp_qa=_porta(amb, "REVISOR_PORTA_ERP_QA", PORTA_ERP_QA_PADRAO),
+        porta_novnc=_porta(amb, "REVISOR_PORTA_NOVNC", PORTA_NOVNC_PADRAO),
+        dir_catalogos=_valor(amb, "REVISOR_DIR_CATALOGOS"),
     )

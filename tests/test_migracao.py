@@ -185,6 +185,12 @@ def test_diff_grande_e_cortado_em_fronteira_de_linha_com_aviso():
     assert "linha 008" not in prompt
 
 
+def test_analise_descreve_a_versao_da_master_e_as_migracoes_novas():
+    assert migracao.AnaliseMigracao("206.1", ["206.2", "206.3"], None, "").descrever() == [
+        "Versão da master: 206.1", "Migrações novas da branch: 206.2, 206.3"]
+    assert migracao.AnaliseMigracao("206.1", [], None, "").descrever()[1] == "Migrações novas da branch: nenhuma"
+
+
 def test_diff_dentro_do_limite_vai_inteiro_e_sem_aviso():
     prompt = migracao.montar_prompt(DIFF)
     assert DIFF.strip() in prompt

@@ -70,6 +70,9 @@ class PreparoBanco:
     blocos_rodam: bool = False
     devolucao_tentada: bool = False
 
+    def descrever_analise(self) -> list[str]:
+        return self.analise.descrever()
+
 
 def _versoes(linhas: list[LinhaVersao]) -> str:
     return ", ".join(linha.versao for linha in linhas) or "nenhuma"

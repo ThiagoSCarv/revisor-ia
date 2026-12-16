@@ -2,7 +2,8 @@ import re
 
 from .constantes import LIMITE_MENSAGEM_ERRO, TAMANHO_COMMIT_CURTO, Gravidade
 
-TAGS_DO_PROMPT = ("chamado", "diff", "mapa_da_branch", "achados_anteriores", "achados")
+TAGS_DO_PROMPT = ("chamado", "diff", "mapa_da_branch", "achados_anteriores", "achados", "preparo_do_banco",
+                  "revisao_de_codigo")
 PADRAO_TAG = re.compile(rf"<(?=/?(?:{'|'.join(TAGS_DO_PROMPT)})(?!\w))", re.IGNORECASE)
 
 

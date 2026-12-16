@@ -9,6 +9,7 @@ from conftest import DockerFalso, RepoTeste, config_teste
 
 from revisor_ia import erp_qa
 from revisor_ia.agente import ErroDocker
+from revisor_ia.constantes import PapelDoTester
 from revisor_ia.vigia import Pendente
 
 RODADA = erp_qa.NomeDaRodada.da_pendente(Pendente("PROJ-1", "2026-12-14T10:00:00.000-0300"))
@@ -17,6 +18,17 @@ SAIDA = "revisor-saida-proj-1-20261214100000"
 REDE = "revisor-qa-proj-1-20261214100000"
 CONFIG_ERP = config_teste(banco_host="192.0.2.10", banco_schema="erp", banco_usuario="orq",
                           banco_senha="senha-banco-segredo-1", maven_settings="/opt/m2/settings.xml")
+
+
+def test_nome_da_rodada_da_o_tester_o_repasse_do_novnc_e_a_pasta_do_teste():
+    assert RODADA.tester(PapelDoTester.ADMIN) == "revisor-tester-proj-1-20261214100000-admin"
+    assert RODADA.novnc() == "revisor-novnc-proj-1-20261214100000"
+    assert RODADA.pasta_do_teste("/b/trabalho") == os.path.join("/b/trabalho", "qa", "proj-1-20261214100000",
+                                                                "teste")
+
+
+def test_falha_do_erp_comeca_sem_aviso_do_banco():
+    assert erp_qa.Infra("log").aviso_banco is None
 
 
 @pytest.mark.parametrize("sinal", [

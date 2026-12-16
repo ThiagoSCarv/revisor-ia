@@ -17,6 +17,7 @@ from .config import (
     IMAGEM_AGENTE,
     PREFIXO_AGENTE,
     PREFIXO_ERP,
+    PREFIXO_NOVNC,
     PREFIXO_REDE,
     PREFIXO_SAIDA,
     PREFIXO_TESTER,
@@ -39,7 +40,7 @@ FERRAMENTAS = "Read,Grep,Glob"
 CODIGOS_ERRO_DOCKER = (125, 126, 127)
 VARIAVEIS_DO_DOCKER = ("PATH", "HOME", "DOCKER_HOST", "DOCKER_CONFIG",
                        "SYSTEMROOT", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "TEMP", "TMP")
-PREFIXOS_DE_CONTAINER = (PREFIXO_AGENTE, PREFIXO_TESTER, PREFIXO_ERP, PREFIXO_SAIDA)
+PREFIXOS_DE_CONTAINER = (PREFIXO_AGENTE, PREFIXO_TESTER, PREFIXO_ERP, PREFIXO_SAIDA, PREFIXO_NOVNC)
 
 
 def _ids(saida: str) -> list[str]:
@@ -166,8 +167,8 @@ def _tentar_remover(executar_comando, orfao, opcoes) -> None:
 
 def remover_orfaos(executar_comando=subprocess.run) -> None:
     """Apaga o que uma rodada interrompida deixou: containers do agente (também o de uma janela fechada à mão), do
-    tester, do ERP e de saída, e depois as redes da rodada. Roda no começo de cada ciclo, sob a trava: não há
-    rodada no ar."""
+    tester, do ERP, de saída e do repasse do noVNC, e depois as redes da rodada. Roda no começo de cada ciclo, sob
+    a trava: não há rodada no ar."""
     opcoes = {"capture_output": True, "encoding": "utf-8", "env": ambiente_minimo(), "timeout": TIMEOUT_REMOCAO_S}
     for orfao in ORFAOS:
         _tentar_remover(executar_comando, orfao, opcoes)

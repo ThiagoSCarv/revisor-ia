@@ -1,4 +1,5 @@
 import json
+import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -111,3 +112,33 @@ def test_exemplo_de_ambiente_traz_a_porta_do_erp_qa():
                    (RAIZ / "revisor.env.exemplo").read_text(encoding="utf-8").splitlines()
                    if "=" in linha and not linha.lstrip().startswith("#"))
     assert valores["REVISOR_PORTA_ERP_QA"] == "8090"
+
+
+def test_imagem_do_erp_fixa_maven_e_node_e_nao_leva_credencial():
+    texto = (RAIZ / "erp-qa/Dockerfile").read_text(encoding="utf-8")
+    assert "FROM maven:3.9.4-eclipse-temurin-17" in texto
+    assert re.search(r"^FROM node:18\.\d+\.\d+-bookworm-slim AS node$", texto, re.MULTILINE)
+    assert "settings.xml" not in texto and "TOKEN" not in texto.upper()
+    assert 'ENTRYPOINT ["/opt/erp-qa/subir.sh"]' in texto
+
+
+def test_subir_do_erp_monta_os_d_dentro_do_container_sem_imprimir_o_ambiente():
+    texto = (RAIZ / "erp-qa/subir.sh").read_text(encoding="utf-8")
+    for trecho in ("set -euo pipefail", "-Dfile.encoding=UTF-8", "RODAR_SCHEDULE=false",
+                   "AMBIENTE_DESENVOLVIMENTO=true", '-DDB_PASS="$DB_PASS"', "br.com.controlese.jetty.StartApp",
+                   "--exclude=.git"):
+        assert trecho in texto, trecho
+    assert "set -x" not in texto and "echo" not in texto and "printenv" not in texto
+
+
+def test_settings_xml_nunca_vai_para_a_fonte_do_erp():
+    linhas = [l for l in (RAIZ / "erp-qa/subir.sh").read_text(encoding="utf-8").splitlines() if "settings.xml" in l]
+    assert linhas and all("-s /run/erp-qa/settings.xml" in l for l in linhas)
+
+
+def test_porta_publicada_so_em_127_e_senha_so_pelo_nome_no_codigo():
+    fontes = "\n".join(p.read_text(encoding="utf-8") for p in sorted((RAIZ / "revisor_ia").glob("*.py")))
+    publicadas = re.findall(r'"--publish",\s*f?"([^"]*)"', fontes)
+    assert publicadas and all(p.startswith("127.0.0.1:") for p in publicadas)
+    assert not re.search(r'"-p",\s*f"', fontes)
+    assert not re.search(r'"-e",\s*f?"[^"]*(?:PASS|SENHA|TOKEN)[^"]*=', fontes)

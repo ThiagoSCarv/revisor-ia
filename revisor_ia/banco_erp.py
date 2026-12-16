@@ -71,8 +71,12 @@ class BancoErp:
         """Apaga as linhas acima da última de `versao`.
 
         Com `permitidas`, só apaga se todas essas linhas forem de versões permitidas; senão sobe VersaoAlheia sem
-        apagar nada. A lista, a conferência e o DELETE ficam na mesma conexão e transação, e uma linha gravada
-        entre a lista e o DELETE ainda cai no ExclusaoDivergente.
+        apagar nada. A lista, a conferência e o DELETE ficam na mesma conexão e transação.
+
+        Com `permitidas`, o DELETE fica no intervalo listado, então só linhas listadas e conferidas podem ser
+        apagadas: uma linha gravada depois da lista fica, e uma linha listada que sumiu faz a contagem divergir
+        (ExclusaoDivergente, nada é excluído). Sem `permitidas` (reset inicial, que apaga tudo acima da master),
+        uma linha gravada entre a lista e o DELETE faz a contagem divergir.
         """
         con = self._conectar()
         try:
@@ -85,7 +89,15 @@ class BancoErp:
                     raise VersaoAlheia(alheias)
             if linhas:
                 # O id vem de consulta separada: no MySQL o DELETE não pode ler a própria tabela num subselect.
-                cursor.execute(f"DELETE FROM {TABELA_VERSAO} WHERE ID_VERSAO_ERP > {self._marcador}", (id_master,))
+                if permitidas is None:
+                    cursor.execute(f"DELETE FROM {TABELA_VERSAO} WHERE ID_VERSAO_ERP > {self._marcador}", (id_master,))
+                else:
+                    # Só o intervalo conferido: uma linha gravada depois da lista não entra no DELETE.
+                    cursor.execute(
+                        f"DELETE FROM {TABELA_VERSAO} "
+                        f"WHERE ID_VERSAO_ERP > {self._marcador} AND ID_VERSAO_ERP <= {self._marcador}",
+                        (id_master, linhas[-1].id),
+                    )
                 if cursor.rowcount != len(linhas):
                     raise ExclusaoDivergente(
                         f"O DELETE acima da versão {versao} atingiria {cursor.rowcount} linhas, "

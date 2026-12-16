@@ -197,7 +197,35 @@ def test_excluir_com_versao_alheia_nao_apaga_nada_e_desfaz():
     assert _ids(con) == [10, 11, 12, 13, 14]
     assert conexao.sqls_delete == []
     assert conexao.rollbacks == 1 and conexao.commits == 0
-    assert conexao.fechamentos == 1  # a conferência e o DELETE usam a mesma conexão
+    assert conexao.fechamentos == 1  # uma conexão só, fechada mesmo com o erro
+
+
+def test_com_permitidas_linha_gravada_depois_da_lista_fica():
+    banco, con, conexao = _banco((10, "206.1"), (11, "206.2"))
+    conexao.antes_do_delete = lambda: _inserir(con, 12, "207.3")  # outro ERP gravou entre a lista e o DELETE
+
+    excluidas = banco.excluir_acima_de("206.1", permitidas={"206.2"})
+
+    assert [linha.id for linha in excluidas] == [11]
+    assert _ids(con) == [10, 12]
+    assert conexao.commits == 1
+
+
+def test_com_permitidas_linha_trocada_entre_a_lista_e_o_delete_desfaz():
+    banco, con, conexao = _banco((10, "206.1"), (11, "206.2"), (12, "206.3"))
+
+    def trocar():
+        con.execute("DELETE FROM CF_VERSAO_ERP WHERE ID_VERSAO_ERP = 12")
+        _inserir(con, 13, "207.3")
+
+    conexao.antes_do_delete = trocar
+
+    with pytest.raises(ExclusaoDivergente):
+        banco.excluir_acima_de("206.1", permitidas={"206.2", "206.3"})
+
+    assert conexao.rollbacks == 1 and conexao.commits == 0
+    assert "ID_VERSAO_ERP <=" in conexao.sqls_delete[0]  # o DELETE ficou no intervalo listado
+    assert _ids(con) == [10, 11, 12]  # o rollback também desfaz a troca feita na mesma conexão sqlite
 
 
 def test_conexao_e_fechada_depois_de_cada_operacao():

@@ -15,6 +15,9 @@ from .config import (
     DIR_WORKTREE_AGENTE,
     IMAGEM_AGENTE,
     PREFIXO_AGENTE,
+    PREFIXO_ERP,
+    PREFIXO_REDE,
+    PREFIXO_TESTER,
     SETTINGS_AGENTE,
     TENTATIVAS_AGENTE,
     TIMEOUT_AGENTE_S,
@@ -34,6 +37,13 @@ FERRAMENTAS = "Read,Grep,Glob"
 CODIGOS_ERRO_DOCKER = (125, 126, 127)
 VARIAVEIS_DO_DOCKER = ("PATH", "HOME", "DOCKER_HOST", "DOCKER_CONFIG",
                        "SYSTEMROOT", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "TEMP", "TMP")
+PREFIXOS_DE_CONTAINER = (PREFIXO_AGENTE, PREFIXO_TESTER, PREFIXO_ERP)
+# (listagem, remoção) de cada órfão; as redes por último, porque `docker network rm` falha com container ligado
+ORFAOS = (
+    *((("docker", "ps", "-aq", "--filter", f"name={prefixo}"), ("docker", "rm", "-f"))
+      for prefixo in PREFIXOS_DE_CONTAINER),
+    (("docker", "network", "ls", "-q", "--filter", f"name={PREFIXO_REDE}"), ("docker", "network", "rm")),
+)
 
 
 class LimiteUso(Exception):
@@ -78,12 +88,13 @@ def comando_docker(config: Configuracao, nome: str, schema_compacto: str) -> lis
     ]
 
 
-def _ambiente_minimo() -> dict[str, str]:
+def ambiente_minimo() -> dict[str, str]:
+    """Só o que o `docker` precisa para achar o daemon (e rodar no Windows); nenhum token nem senha."""
     return {nome: valor for nome, valor in os.environ.items() if nome in VARIAVEIS_DO_DOCKER}
 
 
 def ambiente_docker(config: Configuracao) -> dict[str, str]:
-    return {**_ambiente_minimo(), "CLAUDE_CODE_OAUTH_TOKEN": config.oauth_claude}
+    return {**ambiente_minimo(),"CLAUDE_CODE_OAUTH_TOKEN": config.oauth_claude}
 
 
 def executar_docker(comando: list[str], prompt: str, ambiente: dict[str, str]):
@@ -99,15 +110,23 @@ def executar_docker(comando: list[str], prompt: str, ambiente: dict[str, str]):
     return resultado.returncode, resultado.stdout, resultado.stderr
 
 
+def _remover_listados(executar_comando, listagem, remocao, opcoes) -> None:
+    saida = executar_comando([*listagem], **opcoes)
+    for identificador in (saida.stdout or "").split():
+        executar_comando([*remocao, identificador], **opcoes)
+
+
+def _remover_todos(executar_comando, opcoes) -> None:
+    for listagem, remocao in ORFAOS:
+        _remover_listados(executar_comando, listagem, remocao, opcoes)
+
+
 def remover_orfaos(executar_comando=subprocess.run) -> None:
-    ambiente = _ambiente_minimo()
-    opcoes = {"capture_output": True, "encoding": "utf-8", "env": ambiente, "timeout": TIMEOUT_REMOCAO_S}
-    try:
-        listagem = executar_comando(["docker", "ps", "-aq", "--filter", f"name={PREFIXO_AGENTE}"], **opcoes)
-        for identificador in (listagem.stdout or "").split():
-            executar_comando(["docker", "rm", "-f", identificador], **opcoes)
-    except (subprocess.SubprocessError, OSError):
-        pass
+    """Apaga o que uma rodada interrompida deixou: containers do agente (também o de uma janela fechada à mão), do
+    tester e do ERP, e depois as redes da rodada. Roda no começo de cada ciclo, sob a trava: não há rodada no ar."""
+    opcoes = {"capture_output": True, "encoding": "utf-8", "env": ambiente_minimo(), "timeout": TIMEOUT_REMOCAO_S}
+    with contextlib.suppress(subprocess.SubprocessError, OSError):
+        _remover_todos(executar_comando, opcoes)
 
 
 def metricas_de(resultado: dict) -> Metricas:

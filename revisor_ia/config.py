@@ -28,8 +28,16 @@ LIMITE_COMENTARIO_JSON = 30_000
 TENTATIVAS_AGENTE = 3
 TENTATIVAS_POR_CHAMADO = 3
 PREFIXO_AGENTE = "revisor-agente-"
+PREFIXO_ERP = "revisor-erp-"
+PREFIXO_TESTER = "revisor-tester-"
+PREFIXO_REDE = "revisor-qa-"
+PREFIXO_SAIDA = "revisor-saida-"
 TIMEOUT_AGENTE_S = 1800
 IMAGEM_AGENTE = "revisor-ia-agente:fase1"
+IMAGEM_ERP_QA = "revisor-ia-erp-qa:fase1"
+IMAGEM_SAIDA_QA = "revisor-ia-saida-qa:fase1"
+PORTA_ERP_QA_PADRAO = 8090
+PORTA_MAXIMA = 65535
 IMAGEM_TESTER = "revisor-ia-tester:fase1"
 PORTA_NOVNC_PADRAO = 6080
 DIR_CATALOGOS_AGENTE = "/catalogos"
@@ -163,6 +171,7 @@ class Configuracao:
     timeout_teste_s: int = TIMEOUT_TESTE_S_PADRAO
     max_turns_teste: int = MAX_TURNS_TESTE_PADRAO
     janelas: bool = False
+    porta_erp_qa: int = PORTA_ERP_QA_PADRAO
     porta_novnc: int = PORTA_NOVNC_PADRAO
     dir_catalogos: str = ""
 
@@ -197,6 +206,18 @@ class Configuracao:
         if curtas:  # só o nome da variável, nunca o valor
             raise ConfiguracaoInvalida(f"Senha de teste com menos de {TAMANHO_MINIMO_SENHA_TESTE} caracteres: "
                                        + ", ".join(curtas))
+        self.exigir_settings_do_maven()
+
+    def exigir_settings_do_maven(self) -> None:
+        """O `docker run` do ERP monta o arquivo por `--mount type=bind`: caminho absoluto do host, sem vírgula, de
+        um arquivo que existe."""
+        caminho = self.maven_settings
+        if not os.path.isabs(caminho):
+            raise ConfiguracaoInvalida(f"REVISOR_MAVEN_SETTINGS precisa ser um caminho absoluto: {caminho}")
+        if "," in caminho:
+            raise ConfiguracaoInvalida(f"REVISOR_MAVEN_SETTINGS não pode ter vírgula no caminho: {caminho}")
+        if not os.path.isfile(caminho):
+            raise ConfiguracaoInvalida(f"REVISOR_MAVEN_SETTINGS não aponta para um arquivo que existe: {caminho}")
 
     def exigir_catalogos(self) -> None:
         """Os catálogos ficam fora do repo (público): com o teste ligado, a pasta tem de existir na partida."""
@@ -250,6 +271,12 @@ def _inteiro_positivo(ambiente, nome: str, padrao: int) -> int:
     return valor if valor > 0 else padrao
 
 
+def _porta(ambiente, nome: str, padrao: int) -> int:
+    """Uma porta TCP de 1 a 65535; fora disso, ou ausente, o padrão."""
+    valor = _inteiro_positivo(ambiente, nome, padrao)
+    return valor if valor <= PORTA_MAXIMA else padrao
+
+
 def _chaves(ambiente, nome: str) -> tuple[str, ...]:
     chaves = tuple(parte.strip().upper() for parte in _valor(ambiente, nome).split(",") if parte.strip())
     invalidas = [chave for chave in chaves if not PADRAO_CHAVE.fullmatch(chave)]
@@ -292,7 +319,7 @@ def carregar(ambiente=None) -> Configuracao:
         arquivos_segredo=_arquivos_segredo(amb),
         teste_usuario=_so_true_liga(amb, "REVISOR_TESTE_USUARIO"),
         banco_host=_valor(amb, "REVISOR_BANCO_HOST"),
-        banco_porta=_inteiro_positivo(amb, "REVISOR_BANCO_PORTA", BANCO_PORTA_PADRAO),
+        banco_porta=_porta(amb, "REVISOR_BANCO_PORTA", BANCO_PORTA_PADRAO),
         banco_schema=_valor(amb, "REVISOR_BANCO_SCHEMA"),
         banco_usuario=_valor(amb, "REVISOR_BANCO_USUARIO"),
         banco_senha=_valor(amb, "REVISOR_BANCO_SENHA"),
@@ -306,6 +333,7 @@ def carregar(ambiente=None) -> Configuracao:
         timeout_teste_s=_inteiro_positivo(amb, "REVISOR_TIMEOUT_TESTE_S", TIMEOUT_TESTE_S_PADRAO),
         max_turns_teste=_inteiro_positivo(amb, "REVISOR_MAX_TURNS_TESTE", MAX_TURNS_TESTE_PADRAO),
         janelas=_so_true_liga(amb, "REVISOR_JANELAS"),
-        porta_novnc=_inteiro_positivo(amb, "REVISOR_PORTA_NOVNC", PORTA_NOVNC_PADRAO),
+        porta_erp_qa=_porta(amb, "REVISOR_PORTA_ERP_QA", PORTA_ERP_QA_PADRAO),
+        porta_novnc=_porta(amb, "REVISOR_PORTA_NOVNC", PORTA_NOVNC_PADRAO),
         dir_catalogos=_valor(amb, "REVISOR_DIR_CATALOGOS"),
     )

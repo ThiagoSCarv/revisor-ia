@@ -226,6 +226,38 @@ class ExecutarFalso:
         return resposta if isinstance(resposta, tuple) else (0, resposta, "")
 
 
+class DockerFalso:
+    """No lugar do `subprocess.run` do Docker: grava cada chamada e responde pelo começo da linha.
+
+    `respostas` liga o começo da linha sem o "docker" (ex.: ("ps", "-aq", "--filter", "name=revisor-erp-"),
+    ("network", "create"), ("logs",)) a um `(código, stdout, stderr)` ou a uma exceção, que é levantada. O que não
+    estiver lá responde `(0, "", "")`.
+    """
+
+    def __init__(self, respostas=None):
+        self.respostas = dict(respostas or {})
+        self.chamadas = []
+
+    def __call__(self, linha, **opcoes):
+        self.chamadas.append((linha, opcoes))
+        resposta = self._resposta(tuple(linha[1:]))
+        if isinstance(resposta, BaseException):
+            raise resposta
+        codigo, saida_padrao, saida_erro = resposta
+        return subprocess.CompletedProcess(linha, codigo, saida_padrao, saida_erro)
+
+    def _resposta(self, resto):
+        casadas = [resposta for prefixo, resposta in self.respostas.items() if resto[:len(prefixo)] == prefixo]
+        return casadas[0] if casadas else (0, "", "")
+
+    def linhas(self):
+        return [linha for linha, _ in self.chamadas]
+
+    def resumo(self):
+        """Os dois primeiros termos depois do "docker" de cada chamada, ex.: "network create", "rm -f"."""
+        return [" ".join(linha[1:3]) for linha in self.linhas()]
+
+
 class RevisarFalso:
     def __init__(self, efeito, caminho_worktree=None):
         self.efeito = efeito

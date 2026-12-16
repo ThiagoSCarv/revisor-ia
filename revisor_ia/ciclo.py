@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from importlib import import_module
 from types import ModuleType
 
-from . import decisao, preparador, publicador, vigia
+from . import decisao, erp_qa, preparador, publicador, vigia
 from .agente import ErroDocker, LimiteUso, remover_orfaos
 from .config import TENTATIVAS_POR_CHAMADO, locais
 from .constantes import Decisao, Etapa, Modo
@@ -123,6 +123,7 @@ class Ciclo:
             log.error("serviço bloqueado por %s: corrija a causa e apague o arquivo", self.arquivo_bloqueio)
             return
         self.remover_orfaos()
+        erp_qa.limpar_sobras(self.git)
         inicio = self.agora()
         try:
             preparador.buscar(self.git)

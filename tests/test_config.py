@@ -108,6 +108,14 @@ CREDENCIAIS_TESTE = {
 }
 
 
+@pytest.fixture
+def credenciais_teste(tmp_path):
+    """As credenciais do teste com um `settings.xml` que existe de verdade."""
+    settings = tmp_path / "settings.xml"
+    settings.write_text("<settings/>\n", encoding="utf-8")
+    return {**CREDENCIAIS_TESTE, "REVISOR_MAVEN_SETTINGS": str(settings)}
+
+
 @pytest.mark.parametrize(("valor", "esperado"), [("TRUE", True), ("true", True), ("sim", False), (None, False)])
 def test_teste_usuario_so_liga_com_true(valor, esperado):
     ambiente = {} if valor is None else {"REVISOR_TESTE_USUARIO": valor}
@@ -120,8 +128,8 @@ def test_janelas_so_liga_com_true(valor, esperado):
     assert carregar(ambiente).janelas is esperado
 
 
-def test_exigir_credenciais_teste_lista_as_que_faltam():
-    ambiente = {nome: valor for nome, valor in CREDENCIAIS_TESTE.items()
+def test_exigir_credenciais_teste_lista_as_que_faltam(credenciais_teste):
+    ambiente = {nome: valor for nome, valor in credenciais_teste.items()
                 if nome not in ("REVISOR_QA_PERSONA_SENHA", "REVISOR_BANCO_SENHA")}
     with pytest.raises(ConfiguracaoInvalida) as erro:
         carregar(ambiente).exigir_credenciais_teste()
@@ -130,23 +138,43 @@ def test_exigir_credenciais_teste_lista_as_que_faltam():
     assert "REVISOR_QA_ADMIN_SENHA" not in mensagem
 
 
-def test_exigir_credenciais_teste_completas_nao_levanta():
-    carregar(CREDENCIAIS_TESTE).exigir_credenciais_teste()
+def test_exigir_credenciais_teste_completas_nao_levanta(credenciais_teste):
+    carregar(credenciais_teste).exigir_credenciais_teste()
 
 
 @pytest.mark.parametrize("nome", ["REVISOR_QA_ADMIN_SENHA", "REVISOR_QA_PERSONA_SENHA", "REVISOR_BANCO_LEITURA_SENHA",
                                   "REVISOR_BANCO_SENHA"])
-def test_senha_de_teste_curta_e_recusada_sem_mostrar_o_valor(nome):
+def test_senha_de_teste_curta_e_recusada_sem_mostrar_o_valor(credenciais_teste, nome):
     with pytest.raises(ConfiguracaoInvalida) as erro:
-        carregar({**CREDENCIAIS_TESTE, nome: "ab#12"}).exigir_credenciais_teste()
+        carregar({**credenciais_teste, nome: "ab#12"}).exigir_credenciais_teste()
     mensagem = str(erro.value)
     assert nome in mensagem and "6" in mensagem
     assert "ab#12" not in mensagem
     assert sum(outra in mensagem for outra in CREDENCIAIS_TESTE if outra.endswith("_SENHA")) == 1
 
 
-def test_senha_de_teste_com_6_caracteres_passa():
-    carregar({**CREDENCIAIS_TESTE, "REVISOR_QA_PERSONA_SENHA": "ab#123"}).exigir_credenciais_teste()
+def test_senha_de_teste_com_6_caracteres_passa(credenciais_teste):
+    carregar({**credenciais_teste, "REVISOR_QA_PERSONA_SENHA": "ab#123"}).exigir_credenciais_teste()
+
+
+def test_settings_do_maven_relativo_e_recusado(credenciais_teste, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)  # o relativo existe a partir daqui, e mesmo assim é recusado
+    with pytest.raises(ConfiguracaoInvalida, match="REVISOR_MAVEN_SETTINGS.*absoluto"):
+        carregar({**credenciais_teste, "REVISOR_MAVEN_SETTINGS": "settings.xml"}).exigir_credenciais_teste()
+
+
+def test_settings_do_maven_com_virgula_no_caminho_e_recusado(credenciais_teste, tmp_path):
+    settings = tmp_path / "a,b.xml"  # a vírgula quebraria o --mount type=bind,src=...
+    settings.write_text("<settings/>\n", encoding="utf-8")
+    with pytest.raises(ConfiguracaoInvalida, match="REVISOR_MAVEN_SETTINGS.*vírgula"):
+        carregar({**credenciais_teste, "REVISOR_MAVEN_SETTINGS": str(settings)}).exigir_credenciais_teste()
+
+
+@pytest.mark.parametrize("nome", ["nao-existe.xml", ""])
+def test_settings_do_maven_que_nao_e_arquivo_e_recusado(credenciais_teste, tmp_path, nome):
+    caminho = str(tmp_path / nome)  # "" é a própria pasta
+    with pytest.raises(ConfiguracaoInvalida, match="REVISOR_MAVEN_SETTINGS.*arquivo"):
+        carregar({**credenciais_teste, "REVISOR_MAVEN_SETTINGS": caminho}).exigir_credenciais_teste()
 
 
 def test_campos_do_teste_vem_do_ambiente():
@@ -161,6 +189,25 @@ def test_campos_do_teste_vem_do_ambiente():
 def test_numeros_do_teste_invalidos_usam_o_padrao():
     config = carregar({"REVISOR_BANCO_PORTA": "abc", "REVISOR_TIMEOUT_TESTE_S": "-1", "REVISOR_MAX_TURNS_TESTE": "0"})
     assert (config.banco_porta, config.timeout_teste_s, config.max_turns_teste) == (3306, 3600, 200)
+
+
+def test_porta_do_erp_qa_vem_do_ambiente():
+    assert carregar({"REVISOR_PORTA_ERP_QA": "8191"}).porta_erp_qa == 8191
+
+
+@pytest.mark.parametrize("valor", [None, "", "abc", "0", "-1", "65536", "99999"])
+def test_porta_do_erp_qa_ausente_ou_invalida_vale_8090(valor):
+    ambiente = {} if valor is None else {"REVISOR_PORTA_ERP_QA": valor}
+    assert carregar(ambiente).porta_erp_qa == 8090
+
+
+@pytest.mark.parametrize(("valor", "esperado"), [("1", 1), ("65535", 65535), ("65536", 3306), ("70000", 3306)])
+def test_porta_do_banco_fora_de_1_a_65535_vale_o_padrao(valor, esperado):
+    assert carregar({"REVISOR_BANCO_PORTA": valor}).banco_porta == esperado
+
+
+def test_porta_do_erp_qa_no_limite_vale():
+    assert carregar({"REVISOR_PORTA_ERP_QA": "65535"}).porta_erp_qa == 65535
 
 
 def test_credenciais_teste_tem_as_senhas_do_banco_e_das_contas():

@@ -135,6 +135,14 @@ decisão de devolver fica para o fim.
   ciclo**. Com `REVISOR_TESTE_USUARIO=false`, o revisor funciona como antes.
 - **Parte B** (janelas, ERP em container, planejador e testers, ligação no ciclo): a fazer.
 
+**`settings.xml` do Artifactory (`REVISOR_MAVEN_SETTINGS`): use um token só de leitura, criado para esta
+máquina.** O `pom.xml` da branch revisada roda no build do ERP com esse arquivo montado, e um plugin malicioso
+pode lê-lo. O arquivo fica fora do repositório e nunca é copiado para a worktree. O valor é o caminho absoluto
+do arquivo no host, sem vírgula; o serviço não sobe com o teste ligado se o arquivo não existir.
+
+A rede da rodada não tem saída: o tester só alcança o ERP, `api.anthropic.com` e o MySQL, esses dois pelo
+container de saída (`saida-qa/`, construído como `docker build -t revisor-ia-saida-qa:fase1 saida-qa`).
+
 Estado, perguntas em aberto e decisões tomadas: [`docs/teste-usuario/README.md`](docs/teste-usuario/README.md).
 Planos: `docs/superpowers/plans/2026-12-15-teste-usuario-parte-a.md` e `...-parte-b.md`.
 

@@ -1,7 +1,7 @@
 import os
 import subprocess
 
-from conftest import config_teste
+from conftest import DockerFalso, config_teste
 
 from revisor_ia import agente
 from revisor_ia.revisor import SCHEMA_COMPACTO
@@ -93,13 +93,45 @@ class ComandoFalso:
         return subprocess.CompletedProcess(linha, 0, self.ids if linha[1] == "ps" else "", "")
 
 
-def test_remover_orfaos_lista_e_remove_cada_container(monkeypatch):
+def test_remover_orfaos_apaga_agente_tester_erp_e_depois_as_redes(monkeypatch):
     monkeypatch.setenv("SEGREDO_QUALQUER", "x")
-    executar = ComandoFalso()
-    agente.remover_orfaos(executar)
-    assert executar.chamadas[0][0] == ["docker", "ps", "-aq", "--filter", "name=revisor-agente-"]
-    assert [c[0] for c in executar.chamadas[1:]] == [["docker", "rm", "-f", "abc"], ["docker", "rm", "-f", "def"]]
-    assert all(c[1]["timeout"] == 60 and "SEGREDO_QUALQUER" not in c[1]["env"] for c in executar.chamadas)
+    docker = DockerFalso({("ps", "-aq", "--filter", "name=^revisor-agente-"): (0, "abc\ndef\n", ""),
+                          ("ps", "-aq", "--filter", "name=^revisor-erp-"): (0, "e1\n", ""),
+                          ("ps", "-aq", "--filter", "name=^revisor-saida-"): (0, "s1\n", ""),
+                          ("network", "ls"): (0, "r1 revisor-qa-proj-1-2026\n", "")})
+    agente.remover_orfaos(docker)
+    assert docker.linhas() == [
+        ["docker", "ps", "-aq", "--filter", "name=^revisor-agente-"],
+        ["docker", "rm", "-f", "abc"], ["docker", "rm", "-f", "def"],
+        ["docker", "ps", "-aq", "--filter", "name=^revisor-tester-"],
+        ["docker", "ps", "-aq", "--filter", "name=^revisor-erp-"],
+        ["docker", "rm", "-f", "e1"],
+        ["docker", "ps", "-aq", "--filter", "name=^revisor-saida-"],
+        ["docker", "rm", "-f", "s1"],
+        ["docker", "network", "ls", "--format", "{{.ID}} {{.Name}}"],
+        ["docker", "network", "rm", "r1"],
+    ]
+    assert all(opcoes["timeout"] == 60 and "SEGREDO_QUALQUER" not in opcoes["env"] for _, opcoes in docker.chamadas)
+
+
+def test_remover_orfaos_so_apaga_o_que_comeca_com_o_prefixo():
+    # O filtro ancorado (^) deixa o Docker de fora de um `meu-revisor-erp-x`; a rede é filtrada aqui.
+    docker = DockerFalso({("network", "ls"): (0, "n1 outra-revisor-qa-y\nn2 revisor-qa-z\nn3 bridge\n", "")})
+    agente.remover_orfaos(docker)
+    filtros = [linha[-1] for linha in docker.linhas() if linha[1] == "ps"]
+    assert filtros == ["name=^revisor-agente-", "name=^revisor-tester-", "name=^revisor-erp-", "name=^revisor-saida-"]
+    assert [linha for linha in docker.linhas() if linha[1:3] == ["network", "rm"]] == [
+        ["docker", "network", "rm", "n2"]]
+
+
+def test_erro_numa_etapa_da_limpeza_nao_impede_as_outras():
+    docker = DockerFalso({("ps", "-aq", "--filter", "name=^revisor-agente-"): subprocess.TimeoutExpired("docker", 60),
+                          ("ps", "-aq", "--filter", "name=^revisor-tester-"): FileNotFoundError("docker"),
+                          ("ps", "-aq", "--filter", "name=^revisor-erp-"): (0, "e1\n", ""),
+                          ("network", "ls"): (0, "r1 revisor-qa-x\n", "")})
+    agente.remover_orfaos(docker)
+    assert ["docker", "rm", "-f", "e1"] in docker.linhas()
+    assert docker.linhas()[-1] == ["docker", "network", "rm", "r1"]
 
 
 def test_remover_orfaos_engole_erro_e_timeout():
@@ -121,3 +153,11 @@ def test_ambiente_do_docker_leva_o_minimo_do_windows_e_nenhum_segredo(monkeypatc
     ambiente = agente.ambiente_docker(config_teste())
     assert ambiente["SYSTEMROOT"] == r"C:\Windows" and ambiente["USERPROFILE"] == r"C:\Users\revisor"
     assert "REVISOR_BANCO_SENHA" not in ambiente
+
+
+def test_ambiente_minimo_leva_o_que_o_docker_precisa_e_nenhum_token(monkeypatch):
+    monkeypatch.setenv("DOCKER_HOST", "tcp://127.0.0.1:2375")
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "oauth-segredo-123")
+    ambiente = agente.ambiente_minimo()
+    assert ambiente["DOCKER_HOST"] == "tcp://127.0.0.1:2375"
+    assert "CLAUDE_CODE_OAUTH_TOKEN" not in ambiente

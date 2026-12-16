@@ -190,10 +190,7 @@ valem estas). Esses dois ficam fora deste repo (público), na máquina do Cauã;
 - Campos do `PreparoBanco` que a Parte A entregou (os nomes mudaram desde a primeira versão deste plano):
   `versao_inicial`, `blocos_rodam`, `devolucao_tentada`, `falha_ao_devolver`, `excluidas_antes`,
   `excluidas_depois`, `achados`. Não existe mais `devolver_no_fim`.
-- Endurecer (resíduo da revisão final da Parte A): se a leitura da versão inicial falhar e a versão final
-  estiver em `novas`, hoje o fim ainda apaga tudo acima da master (`preparar_banco._alvo_da_devolucao`). Nesse
-  caso, não apagar e avisar (`falha_ao_devolver`). Teste: leitura inicial falha + fim em `novas` → nada apagado.
-  `Infra` → `Resultado.INFRA`, nada publicado, conta em `tentativas`. `ErpNaoSubiu` → relatório com esse achado
+- `Infra` → `Resultado.INFRA`, nada publicado, conta em `tentativas`. `ErpNaoSubiu` → relatório com esse achado
   bloqueante + revisão. Devolve só se a tarefa ainda tem transição para Em Desenvolvimento.
 - Fim: `<pasta>/tests` → `<dados>/suite/<CHAVE>/`; pasta da rodada → `<dados>/qa/<rodada>/`.
 - **Recuperação (achado #5 da revisão final da Parte A):** hoje `vigia.pendentes` pula `(chave, data_transicao)` já

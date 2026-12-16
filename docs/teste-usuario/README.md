@@ -71,9 +71,10 @@ Nada roda de verdade até a B6. O primeiro teste real é com `REVISOR_SOMBRA=tru
 
 Cada linha traz o que custa se a decisão estiver errada.
 
-1. **A devolução do banco no fim é decidida pela versão vista no fim:** apaga se ela está entre as novas da
-   branch, ou acima da master quando o banco começou na master ou abaixo dela. Se errada, apaga linhas que o
-   próprio boot criou.
+1. **A devolução do banco no fim só apaga linhas de versões da branch** (`analise.novas`). Se aparecer acima do
+   alvo uma linha de outra versão (outro ERP ligado no mesmo banco), nada é apagado e o comentário avisa para
+   corrigir à mão. Se a versão do início não pôde ser lida, nada é apagado. Se errada, o banco fica com linhas da
+   branch e precisa de limpeza manual.
 2. **Banco começou na versão de outra branch** (acima da master e não entre as novas): no fim, apaga só acima
    da versão inicial. Assim a versão da outra branch não se perde.
 3. **Outra branch com o mesmo número de versão da branch testada:** a linha dela é apagada, igual ao reset.
@@ -83,8 +84,6 @@ Cada linha traz o que custa se a decisão estiver errada.
 
 ## Pendências conhecidas
 
-- **Endurecer na B5:** se a leitura da versão inicial falhar e a versão final estiver entre as novas, o fim
-  ainda apaga acima da master. Está descrito no plano B, com o teste a escrever.
 - **Recuperação depois de Stop/crash:** hoje `ja_revisado` marcaria a tarefa como feita. A B5 passa a contar a
   rodada só quando existe a linha em `testes_usuario`.
 - **Melhorias menores adiadas:**

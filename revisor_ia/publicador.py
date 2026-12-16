@@ -9,6 +9,7 @@ import zipfile
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from . import adf
 from .config import LIMITE_COMENTARIO_JSON, Configuracao
@@ -16,6 +17,9 @@ from .constantes import Gravidade, Modo, Resultado, SituacaoVerificacao
 from .jira import ErroJira
 from .modelos import Metricas
 from .util import achados_de, commit_curto
+
+if TYPE_CHECKING:
+    from .verificador import ResultadoVerificacao
 
 MSG_CREDENCIAL = ("Revisão descartada: a saída do agente continha o {nome}. Responsável pelo revisor: revogue esse "
                   "token e gere outro.")
@@ -58,6 +62,14 @@ class Contexto:
     verificacao: str = SituacaoVerificacao.NAO_RODOU
     descartados: int = 0
     rebaixados: int = 0
+
+    def aplicar_verificacao(self, metricas_da_revisao: Metricas, verificacao: "ResultadoVerificacao") -> None:
+        """Junta o custo da revisão e o da verificação, e o que a verificação mudou nos achados."""
+        self.metricas.somar(metricas_da_revisao)
+        self.metricas.somar(verificacao.metricas)
+        self.verificacao = verificacao.situacao
+        self.descartados = verificacao.descartados
+        self.rebaixados = verificacao.rebaixados
 
 
 def _cabecalho(ctx: Contexto) -> str:

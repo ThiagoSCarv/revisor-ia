@@ -9,11 +9,12 @@ import pytest
 from conftest import FakeJira, achado, config_teste, saida, textos_dos_comentarios
 from revisor_ia import decisao, publicador
 from revisor_ia.config import STATUS_DEVOLUCAO
-from revisor_ia.constantes import Etapa, Resultado
+from revisor_ia.constantes import Etapa, Resultado, SituacaoVerificacao
 from revisor_ia.jira import ErroJira, adf_para_texto
 from revisor_ia.modelos import Metricas
 from revisor_ia.preparar_banco import MSG_BANCO_NAO_DEVOLVIDO
 from revisor_ia.rodada import Veredito, Vereditos
+from revisor_ia.verificador import ResultadoVerificacao
 from revisor_ia.publicador import (LIMITE_ANEXO_BYTES, ComentarioPublico, Contexto, FalhaComentario, anexar_evidencias,
                                    comentario_aviso, credencial_vazada, montar_comentario, separar_evidencias,
                                    evidencias_publicaveis, nome_da_evidencia, publicar_revisao,
@@ -929,3 +930,12 @@ def test_completo_e_obrigatorio_e_so_por_nome(tmp_path):
         publicar_teste_usuario(jira, config_qa(), contexto(), RELATORIO, comentario_qa(), [], False, completo=True,
                                aviso_banco=None)
     assert jira.anexos == [] and jira.comentarios == []
+
+
+def test_aplicar_verificacao_soma_os_custos_e_guarda_o_que_mudou():
+    ctx = contexto(metricas=Metricas())
+    verificacao = ResultadoVerificacao(saida(), Metricas(custo_usd=0.25, passos=3), SituacaoVerificacao.OK,
+                                       descartados=2, rebaixados=1)
+    ctx.aplicar_verificacao(Metricas(custo_usd=0.5, passos=8), verificacao)
+    assert (ctx.metricas.custo_usd, ctx.metricas.passos) == (0.75, 11)
+    assert (ctx.verificacao, ctx.descartados, ctx.rebaixados) == (SituacaoVerificacao.OK, 2, 1)

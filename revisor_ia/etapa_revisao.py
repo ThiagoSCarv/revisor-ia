@@ -53,9 +53,8 @@ class EtapaRevisao:
         contexto = publicador.Contexto(chave=pendente.chave, sombra=self.config.sombra, modo=preparo.modo,
                                        base_incremento=preparo.base_incremento, commit=preparo.head,
                                        branch=preparo.branch, ignoradas=preparo.ignoradas,
-                                       arquivos_fora=len(preparo.fora))
+                                       arquivos_fora=len(preparo.fora), sem_mudanca=preparo.vazio)
         if preparo.vazio:
-            contexto.sem_mudanca = True
             return self._publicar(rodada, contexto, anterior.saida)
         nome = f"{PREFIXO_AGENTE}{pendente.chave.lower()}-{int(time.time())}"
         try:
@@ -74,11 +73,7 @@ class EtapaRevisao:
             log.warning("revisão de %s falhou: %s", pendente.chave, erro)
             return self._avisar(rodada, Resultado.FALHA, MSG_FALHA.format(tentativas=TENTATIVAS_AGENTE),
                                 erro.metricas)
-        contexto.metricas.somar(resultado.metricas)
-        contexto.metricas.somar(verificacao.metricas)
-        contexto.verificacao = verificacao.situacao
-        contexto.descartados = verificacao.descartados
-        contexto.rebaixados = verificacao.rebaixados
+        contexto.aplicar_verificacao(resultado.metricas, verificacao)
         return self._publicar(rodada, contexto, verificacao.saida)
 
     def _publicar(self, rodada: Rodada, contexto, saida) -> Veredito:

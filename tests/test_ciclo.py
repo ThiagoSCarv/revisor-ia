@@ -603,3 +603,23 @@ def test_comentario_da_decisao_recusado_nao_impede_a_devolucao(cenario):
     ciclo(cenario, revisar, etapas=(Etapa.REVISAO, Etapa.TESTE_USUARIO), testar_usuario=EtapaTesteFalsa(),
           devolver=True).executar()
     assert jira.transicionados == [("PROJ-1", "31")] and decisao_da_rodada(banco) == "devolvido"
+
+
+def test_retomada_sem_branch_com_grave_gravado_ainda_devolve(cenario, monkeypatch):
+    from revisor_ia import preparador
+    _, jira, banco, _ = cenario
+    revisar = RevisarFalso(resultado_ok(saida([achado("grave")])))
+    testar = EtapaTesteFalsa(erro=RuntimeError("ERP não subiu"))
+    executor = ciclo(cenario, revisar, etapas=(Etapa.REVISAO, Etapa.TESTE_USUARIO), testar_usuario=testar,
+                     devolver=True)
+    with pytest.raises(RuntimeError):
+        executor.executar()
+
+    def sem_branch(*_args, **_opcoes):
+        raise preparador.BranchNaoEncontrada()
+
+    monkeypatch.setattr(preparador, "preparar", sem_branch)
+    executor.executar()
+    assert jira.transicionados == [("PROJ-1", "31")] and decisao_da_rodada(banco) == "devolvido"
+    aviso = textos_dos_comentarios(jira)[-1]
+    assert "branch não encontrada" in aviso and "será devolvido" in aviso

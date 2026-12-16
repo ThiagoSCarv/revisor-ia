@@ -156,31 +156,40 @@ class Ciclo:
         tentativas = self.banco.contar_tentativa(pendente.chave, pendente.data_transicao, type(erro).__name__)
         if tentativas < TENTATIVAS_POR_CHAMADO:
             return
+        try:
+            self._desistir(pendente, type(erro).__name__)
+        except publicador.ComentarioPublico as publico:
+            self._bloquear(pendente, publico)
+            raise
+
+    def _desistir(self, pendente: vigia.Pendente, nome_do_erro: str) -> None:
+        """Última tentativa: decide com as etapas que terminaram, grava e só então avisa (um aviso que não sai não
+        reabre a rodada)."""
         gravados = self._gravados(pendente)
-        etapas = tuple(v.etapa for v in gravados)
-        mensagem, destaque, resultado = MSG_ERRO_REPETIDO, None, Resultado.ERRO_REPETIDO
-        if gravados:
-            # A rodada desiste, mas o que as etapas que terminaram decidiram vale: uma revisão com grave devolve.
-            mensagem = MSG_RODADA_NAO_TERMINOU.format(erro=type(erro).__name__)
-            if any(v.reprova for v in gravados):
-                try:
-                    resultado = decisao.fechar(self.jira, self.config, pendente.chave, gravados)
-                except publicador.ComentarioPublico as publico:
-                    self._encerrar(pendente, etapas, publico.resultado or Resultado.ERRO_REPETIDO)
-                    self._bloquear(pendente, publico)
-                    raise
-                if len(gravados) == 1 and resultado != Resultado.DEVOLUCAO_FALHOU:
-                    destaque = decisao.aviso_de_devolucao(self.config, True)
-        # Ordem: decidir, gravar e só então comentar; um aviso público bloqueia com a rodada já fechada.
-        self._encerrar(pendente, etapas, resultado)
+        mensagem = MSG_RODADA_NAO_TERMINOU.format(erro=nome_do_erro) if gravados else MSG_ERRO_REPETIDO
+        resultado, destaque = self._decidir_com_gravados(pendente, gravados, Resultado.ERRO_REPETIDO)
+        self._encerrar(pendente, gravados.etapas(), resultado)
         try:
             publicador.comentar(self.jira, pendente.chave,
                                 publicador.comentario_aviso(self.config.sombra, mensagem, destaque))
         except publicador.FalhaComentario:
             log.warning("aviso de erro repetido de %s não saiu", pendente.chave)
+
+    def _decidir_com_gravados(self, pendente: vigia.Pendente, gravados: Vereditos,
+                              sem_reprovacao: str) -> tuple[str, str | None]:
+        """(resultado, destaque do aviso) de uma rodada que termina sem rodar as etapas que faltam. Sem reprovação
+        gravada, nada é decidido e o resultado é `sem_reprovacao`. Com uma etapa gravada só, `fechar` não comenta:
+        o destaque do aviso diz o que acontece com o chamado."""
+        if not gravados.reprovados():
+            return sem_reprovacao, None
+        try:
+            resultado = decisao.fechar(self.jira, self.config, pendente.chave, gravados)
         except publicador.ComentarioPublico as publico:
-            self._bloquear(pendente, publico)
+            self._encerrar(pendente, gravados.etapas(), publico.resultado or sem_reprovacao)
             raise
+        if len(gravados) > 1 or resultado == Resultado.DEVOLUCAO_FALHOU:
+            return resultado, None
+        return resultado, decisao.aviso_de_devolucao(self.config, True)
 
     def _gravados(self, pendente: vigia.Pendente) -> Vereditos:
         """Vereditos das etapas que já terminaram nesta rodada."""
@@ -222,9 +231,13 @@ class Ciclo:
         self._encerrar(pendente, etapas, resultado)
 
     def _avisar(self, pendente, resultado, mensagem) -> None:
-        """A rodada termina antes de qualquer etapa (sem branch, diff vazio...)."""
-        publicador.comentar(self.jira, pendente.chave, publicador.comentario_aviso(self.config.sombra, mensagem))
-        self._encerrar(pendente, (), resultado)
+        """A rodada termina antes de rodar etapa nova (sem branch, diff vazio...). Numa retomada, o que as etapas já
+        gravaram ainda decide: um grave gravado devolve o chamado."""
+        gravados = self._gravados(pendente)
+        resultado, destaque = self._decidir_com_gravados(pendente, gravados, resultado)
+        publicador.comentar(self.jira, pendente.chave,
+                            publicador.comentario_aviso(self.config.sombra, mensagem, destaque))
+        self._encerrar(pendente, gravados.etapas(), resultado)
 
     def _encerrar(self, pendente, etapas, resultado) -> None:
         self.banco.registrar_rodada(pendente.chave, pendente.data_transicao, etapas, resultado)

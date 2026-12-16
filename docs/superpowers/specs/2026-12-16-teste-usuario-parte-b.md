@@ -83,7 +83,7 @@ Conteúdo fixo do kit do tester:
 
 | Unidade | O que faz | Depende de |
 |---|---|---|
-| `revisor_ia/erp_qa.py` | `erp_no_ar(rodada)` é um context manager que entrega `UrlsDoErp` (interna `http://erp:8080`, externa `http://127.0.0.1:<porta>`). Cria a rede e a worktree do ERP (`git worktree add --detach`), sobe o container, espera o `/wicket` responder 200 com teto de 600 s e remove container, worktree e rede no `finally`. `classificar_falha(log)` decide entre `Infra` e `ErpNaoSubiu`. | `preparador.Git`, `config` |
+| `revisor_ia/erp_qa.py` | `erp_no_ar(config, git, head, rodada: NomeDaRodada, ...)` é um context manager que entrega `UrlsDoErp` (interna `http://erp:8080`, externa `http://127.0.0.1:<porta>`). `NomeDaRodada.da_pendente(pendente)` dá o nome seguro do container, da rede e da pasta (ex.: `proj-1-20261214100000`). Cria a rede e a worktree do ERP (`git worktree add --detach`), sobe o container com `-d` e sem `--rm` (o log sobrevive à falha), espera o `/wicket` responder 200 com teto de 600 s — e para na hora se o container morrer (`docker inspect`) — e remove container, worktree e rede no `finally`. `classificar_falha(docker logs --tail 200)` decide entre `Infra` e `ErpNaoSubiu`. `docker` com código diferente de zero vira `Infra`; `docker` ausente ou travado vira `ErroDocker`. Sem `REVISOR_DIR_BASE`, sobe `Infra` sem chamar o Docker. Os prefixos (`revisor-erp-`, `revisor-qa-`, `revisor-tester-`) e a imagem ficam em `config.py`. | `preparador.Git`, `config` |
 | `revisor_ia/bancada.py` | `Bancada.testar(rodada) -> ExecucoesDoTeste`. Faz análise da migração, marcador, `banco_preparado`, `erp_no_ar`, `conferir_versao`, planejador, admin e permissões. Abre o noVNC antes de cada tester. | `migracao`, `preparar_banco`, `erp_qa`, `agente`, `prompts_qa` |
 | `ExecucoesDoTeste` (em `relatorio_qa.py`) | Coleção de primeira classe de `ExecucaoDoTester`, com `reprova()`, `completo()` e `evidencias(pasta)`. Recebe as funções soltas `reprova`, `resultado_completo` e `evidencias_validas`. | `relatorio_qa` |
 | `revisor_ia/etapa_teste_usuario.py` | `EtapaTesteUsuario(bancada, publicacao)`, com 2 variáveis de instância, implementa `ExecutorDeEtapa`: `__call__(rodada) -> Veredito` e `gravado(pendente) -> Veredito \| None`. | `rodada` |
@@ -94,12 +94,14 @@ Conteúdo fixo do kit do tester:
 ### Preparo da máquina
 
 - `revisor_ia/garantir.py`: `garantir_ambiente(executar=subprocess.run) -> list[str]` diz o que falta (Docker,
-  as imagens `revisor-ia-agente`, `revisor-ia-tester` e `revisor-ia-erp-qa`, a pasta de catálogos). Se faltar
+  as imagens `revisor-ia-agente`, `revisor-ia-tester` e `revisor-ia-erp-qa`, a pasta de catálogos e, com o teste
+  ligado, `REVISOR_DIR_BASE`). Se faltar
   algo, a partida para com `CODIGO_CONFIGURACAO_INVALIDA`.
 - `scripts/preparar-maquina.ps1`: confere Docker Desktop e Git, monta as 3 imagens e cria os volumes
   `revisor-maven` e `revisor-node`. Nunca pede nem grava credencial.
 - `erp-qa/Dockerfile` + `erp-qa/subir.sh`: `maven:3.9.4-eclipse-temurin-17` com Node 18. Faz `mvn compile` e
-  `dependency:build-classpath` com o `settings.xml` do volume, o build do Angular e o
+  `dependency:build-classpath` com o `settings.xml` de `REVISOR_MAVEN_SETTINGS` (montado só para leitura em
+  `/run/erp-qa/settings.xml`; o volume `revisor-maven` guarda só o cache), o build do Angular e o
   `br.com.controlese.jetty.StartApp`.
 - README, seção "Rodar pelo PyCharm": 1. `preparar-maquina.ps1` (ou os comandos no Linux); 2. preencher o
   `revisor.env`; 3. Executar.
@@ -137,7 +139,7 @@ também quando a revisão deu `FALHA` ou `TETO_PASSOS`: uma etapa não depende d
 | Saída do tester fora do schema | `ExecucaoDoTester.falha`, igual ao caso acima. |
 | Janela fechada à mão | O visor morre sem `result`. `executar_em_janela` devolve "janela fechada sem resultado" e o caso é tratado como `FalhaAgente`. O container é removido pelo nome. |
 | `LimiteUso` ou `ErroDocker` | Sobem como erro global (`ERROS_GLOBAIS`). O banco é devolvido, nada é gravado e a tarefa fica pendente. |
-| Stop ou crash do PyCharm | Na partida seguinte, `remover_orfaos` apaga `revisor-agente-`, `revisor-tester-`, `revisor-erp-` e as redes `revisor-qa-`. Se houver o marcador, a devolução do `.137` roda antes do primeiro ciclo. |
+| Stop ou crash do PyCharm | No começo de cada ciclo (sob a trava), `remover_orfaos` apaga `revisor-agente-`, `revisor-tester-`, `revisor-erp-` e as redes `revisor-qa-`. Se houver o marcador, a devolução do `.137` roda antes do primeiro ciclo. |
 | Última tentativa sem terminar | Já tratado: `Ciclo._desistir` decide com os vereditos gravados. A etapa de teste não grava nada ao desistir. |
 
 ## 6. Fronteira de confiança
@@ -157,18 +159,28 @@ também quando a revisão deu `FALHA` ou `TETO_PASSOS`: uma etapa não depende d
 
 - Recebe a senha de escrita do `.137` (`-DDB_*`, com as senhas por `-e`), `AMBIENTE_DESENVOLVIMENTO=true` e
   `RODAR_SCHEDULE=false`.
-- O `settings.xml` do Artifactory fica no volume `revisor-maven` (`/root/.m2`) e nunca entra na worktree nem
-  no repo.
+- O `settings.xml` do Artifactory vem de `REVISOR_MAVEN_SETTINGS`, montado só para leitura em
+  `/run/erp-qa/settings.xml`, e nunca entra na worktree nem no repo. O volume `revisor-maven` guarda só o cache.
+- A worktree da branch entra só para leitura em `/fonte`; o `subir.sh` copia para `/erp` sem o `.git` e compila
+  lá. A branch não escreve no disco do host, e arquivos de root não quebram a limpeza da worktree.
+- `--memory 6g`, `--memory-swap 6g`, `no-new-privileges`. Sem `--cap-drop ALL`: Maven e npm rodam como root na
+  imagem base.
+- A porta é publicada só em `127.0.0.1` (`--publish 127.0.0.1:<porta>:8080`).
+- O log do ERP (`ErpNaoSubiu.log`) é texto da branch: passa por `util.neutralizar` e pela conferência de
+  credenciais antes de virar achado (B4/B5).
 
 ### Riscos aceitos
 
 1. **Sem isolamento de rede**, como no revisor. Uma injeção de prompt no chamado pode vazar o login da persona e
    o usuário de leitura do MySQL. As duas são credenciais de dev e teste.
-2. **A branch roda no container do ERP com a senha de escrita do `.137`,** que o `AtualizarErp` precisa. É o
-   mesmo que acontece quando um dev sobe a branch.
+2. **A branch roda no container do ERP, como root, com a senha de escrita do `.137`,** que o `AtualizarErp`
+   precisa. É o mesmo que acontece quando um dev sobe a branch. O `-e NOME` só tira a senha da linha de comando
+   do host: ela continua visível em `docker inspect` e dentro do container.
 3. **O `pom.xml` da branch roda no build com o `settings.xml` montado.** Um plugin malicioso pode ler o arquivo.
    Mitigação obrigatória: o README exige um token **só de leitura** do Artifactory para essa máquina.
 4. **O VNC não tem senha.** Ele só ouve em `127.0.0.1`, e a máquina é dedicada.
+5. **Primeira subida com o cache do Maven vazio pode passar dos 600 s** e dar `ErpNaoSubiu` sem culpa da branch.
+   A conferência manual da B3 mede esse tempo; se não couber, a B6 aquece o cache antes do primeiro teste real.
 
 ## 7. Testes
 
@@ -202,3 +214,9 @@ B1, B2 e B3 não dependem uma da outra e podem ir para sub-agentes em paralelo.
 1. Copiar os catálogos para a pasta de `REVISOR_DIR_CATALOGOS`.
 2. Criar o usuário MySQL só de leitura para os testers.
 3. Pôr na máquina o `settings.xml` do Artifactory com token só de leitura.
+4. Confirmar o que a B3 supõe do ERP: nomes `DB_URL`/`DB_USER`/`DB_PASS`/`DB_DRIVER`/`DB_DIALECT`; URL JDBC
+   (`sslMode=REQUIRED`, `characterEncoding`, `serverTimezone`?); driver `com.mysql.cj.jdbc.Driver` e dialeto
+   `MySQL8Dialect`; se `AMBIENTE_DESENVOLVIMENTO`/`RODAR_SCHEDULE` são variável de ambiente ou `-D`; a classe
+   `br.com.controlese.jetty.StartApp`, a porta 8080 e o `/wicket` como sinal de pronto; o build
+   (`-Dskip.angular.build`, `npm run build:prod`, plugin de git no `pom.xml`, `.npmrc` com token); 6 GB de
+   memória; fuso (`-Duser.timezone`).

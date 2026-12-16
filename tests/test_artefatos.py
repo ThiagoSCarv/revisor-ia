@@ -269,7 +269,25 @@ def test_imagem_do_tester_fixa_o_claude_e_roda_sem_root():
     assert '"@anthropic-ai/claude-code@${CLAUDE_CODE_VERSAO}"' in texto
     assert "useradd --uid 10001" in texto and "USER 10001" in texto
     assert "npm ci --ignore-scripts" in texto
-    assert 'ENTRYPOINT ["/opt/tester/entrypoint.sh"]' in texto
+
+
+def test_imagem_do_tester_tem_o_tini_como_pid_1():
+    texto = texto_do_tester("Dockerfile")
+    [instalacao] = [linha for linha in texto.splitlines() if "apt-get install" in linha]
+    assert "tini" in instalacao.split()
+    assert 'ENTRYPOINT ["/usr/bin/tini", "--", "/opt/tester/entrypoint.sh"]' in texto
+
+
+def test_imagem_do_tester_tira_o_trafego_do_claude_que_nao_e_a_api():
+    texto = texto_do_tester("Dockerfile")
+    assert "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1" in texto and "DISABLE_AUTOUPDATER=1" in texto
+
+
+def test_tela_do_tester_sai_com_erro_se_o_xvfb_nao_subir():
+    linhas = texto_do_tester("subir-tela.sh").splitlines()
+    [falha] = [linha for linha in linhas if linha.startswith("[ -e /tmp/.X11-unix/X99 ] ||")]
+    assert ">&2" in falha and "exit 1" in falha and "/tmp/xvfb.log" in falha
+    assert linhas.index(falha) < next(i for i, linha in enumerate(linhas) if linha.startswith("x11vnc "))
 
 
 def test_vnc_do_tester_e_so_de_olhar_e_so_no_localhost_do_container():

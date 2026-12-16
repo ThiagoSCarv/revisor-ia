@@ -9,6 +9,7 @@ while [ ! -e /tmp/.X11-unix/X99 ] && [ "$tentativas" -lt 50 ]; do
   tentativas=$((tentativas + 1))
   sleep 0.1
 done
+[ -e /tmp/.X11-unix/X99 ] || { echo "subir-tela.sh: a tela virtual :99 não subiu em 5 s; veja /tmp/xvfb.log" >&2; exit 1; }
 x11vnc -display :99 -localhost -viewonly -nopw -forever -shared -rfbport 5900 >/tmp/x11vnc.log 2>&1 &
 websockify --web /usr/share/novnc 6080 localhost:5900 >/tmp/websockify.log 2>&1 &
 exec "$@"

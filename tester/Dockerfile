@@ -3,7 +3,7 @@ FROM mcr.microsoft.com/playwright:v1.66.0-noble
 ARG CLAUDE_CODE_VERSAO
 RUN test -n "$CLAUDE_CODE_VERSAO" \
  && apt-get update \
- && apt-get install -y --no-install-recommends xvfb x11vnc novnc websockify \
+ && apt-get install -y --no-install-recommends tini xvfb x11vnc novnc websockify \
  && rm -rf /var/lib/apt/lists/* \
  && npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSAO}" \
  && npm cache clean --force \
@@ -19,4 +19,5 @@ ENV LANG=C.UTF-8 HOME=/home/tester DISPLAY=:99 NODE_PATH=/opt/tester/node_module
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
 EXPOSE 6080
 USER 10001
-ENTRYPOINT ["/opt/tester/entrypoint.sh"]
+# tini como PID 1: recolhe os zumbis do Chromium e repassa o SIGTERM do docker stop.
+ENTRYPOINT ["/usr/bin/tini", "--", "/opt/tester/entrypoint.sh"]

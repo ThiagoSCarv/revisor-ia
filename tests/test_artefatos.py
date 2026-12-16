@@ -104,3 +104,10 @@ def test_compose_ignora_a_base_do_host():
     inicio = linhas.index("    environment:")
     assert 'REVISOR_DIR_BASE: ""' in [l.strip() for l in linhas[inicio + 1:inicio + 5]]
     assert linhas.index("    environment:") > linhas.index("    env_file:")
+
+
+def test_exemplo_de_ambiente_traz_os_catalogos_vazios_e_a_porta_do_novnc():
+    valores = dict(linha.strip().split("=", 1) for linha in
+                   (RAIZ / "revisor.env.exemplo").read_text(encoding="utf-8").splitlines()
+                   if "=" in linha and not linha.lstrip().startswith("#"))
+    assert valores["REVISOR_DIR_CATALOGOS"] == "" and valores["REVISOR_PORTA_NOVNC"] == "6080"

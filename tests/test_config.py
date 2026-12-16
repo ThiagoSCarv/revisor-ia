@@ -277,3 +277,34 @@ def test_porta_do_novnc_invalida_usa_o_padrao(valor):
 
 def test_imagem_do_tester_e_a_da_fase1():
     assert IMAGEM_TESTER == "revisor-ia-tester:fase1"
+
+
+def test_catalogos_vem_do_ambiente(tmp_path):
+    assert carregar({"REVISOR_DIR_CATALOGOS": f" {tmp_path} "}).dir_catalogos == str(tmp_path)
+
+
+def test_catalogos_existentes_passam(tmp_path):
+    carregar({"REVISOR_DIR_CATALOGOS": str(tmp_path)}).exigir_catalogos()
+
+
+def test_catalogos_ausentes_recusam_a_partida():
+    with pytest.raises(ConfiguracaoInvalida, match="REVISOR_DIR_CATALOGOS"):
+        carregar({}).exigir_catalogos()
+
+
+@pytest.mark.parametrize("pasta", ["catalogos", "./catalogos", "C:catalogos"])
+def test_catalogos_em_caminho_relativo_recusam_a_partida(pasta):
+    with pytest.raises(ConfiguracaoInvalida, match="caminho absoluto"):
+        carregar({"REVISOR_DIR_CATALOGOS": pasta}).exigir_catalogos()
+
+
+def test_catalogos_em_pasta_que_nao_existe_recusam_a_partida(tmp_path):
+    with pytest.raises(ConfiguracaoInvalida, match="não existe"):
+        carregar({"REVISOR_DIR_CATALOGOS": str(tmp_path / "nao-existe")}).exigir_catalogos()
+
+
+def test_catalogos_que_sao_arquivo_recusam_a_partida(tmp_path):
+    arquivo = tmp_path / "catalogo-01-criacao.md"
+    arquivo.write_text("# catálogo", encoding="utf-8")
+    with pytest.raises(ConfiguracaoInvalida, match="não existe"):
+        carregar({"REVISOR_DIR_CATALOGOS": str(arquivo)}).exigir_catalogos()

@@ -152,3 +152,29 @@ def test_main_com_arquivo_fora_de_utf8_devolve_2(tmp_path, monkeypatch):
     _arquivo_de_ambiente(tmp_path, monkeypatch, "")
     (tmp_path / "revisor.env").write_bytes("REVISOR_PROJETO=MÁQUINA\n".encode("latin-1"))
     assert principal.main() == CODIGO_CONFIGURACAO_INVALIDA
+
+
+AMBIENTE_COM_TESTE = {
+    "CLAUDE_CODE_OAUTH_TOKEN": "a", "REVISOR_JIRA_URL": "https://jira.teste", "REVISOR_JIRA_EMAIL": "e",
+    "REVISOR_JIRA_TOKEN": "b", "REVISOR_BITBUCKET_TOKEN": "c", "REVISOR_REPO_URL": "https://repo.teste/x.git",
+    "REVISOR_PROJETO": "PROJ", "REVISOR_ATIVO": "true", "REVISOR_TESTE_USUARIO": "true",
+    "REVISOR_BANCO_HOST": "192.0.2.10", "REVISOR_BANCO_SCHEMA": "erp", "REVISOR_BANCO_USUARIO": "orq",
+    "REVISOR_BANCO_SENHA": "senha-banco-1", "REVISOR_BANCO_LEITURA_USUARIO": "leitor",
+    "REVISOR_BANCO_LEITURA_SENHA": "senha-leitura-2", "REVISOR_QA_ADMIN_LOGIN": "qa.admin",
+    "REVISOR_QA_ADMIN_SENHA": "senha-admin-3", "REVISOR_QA_PERSONA_LOGIN": "qa.persona",
+    "REVISOR_QA_PERSONA_SENHA": "senha-persona-4", "REVISOR_MAVEN_SETTINGS": "/opt/revisor/settings.xml",
+}
+
+
+def test_main_com_teste_ligado_e_sem_catalogos_devolve_2(monkeypatch):
+    for nome, valor in AMBIENTE_COM_TESTE.items():
+        monkeypatch.setenv(nome, valor)
+    for nome in ("ANTHROPIC_API_KEY", "REVISOR_DIR_CATALOGOS"):
+        monkeypatch.delenv(nome, raising=False)
+
+    def nao_devia_passar_da_configuracao(*_):
+        raise AssertionError("main passou da checagem de configuração")
+
+    monkeypatch.setattr(principal.signal, "signal", lambda *_: None)
+    monkeypatch.setattr(principal.preparador, "ambiente_git", nao_devia_passar_da_configuracao)
+    assert principal.main() == CODIGO_CONFIGURACAO_INVALIDA

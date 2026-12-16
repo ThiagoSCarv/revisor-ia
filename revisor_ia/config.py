@@ -163,6 +163,7 @@ class Configuracao:
     timeout_teste_s: int = TIMEOUT_TESTE_S_PADRAO
     max_turns_teste: int = MAX_TURNS_TESTE_PADRAO
     porta_novnc: int = PORTA_NOVNC_PADRAO
+    dir_catalogos: str = ""
 
     def credenciais_teste(self) -> dict[str, str]:
         return {
@@ -195,6 +196,16 @@ class Configuracao:
         if curtas:  # só o nome da variável, nunca o valor
             raise ConfiguracaoInvalida(f"Senha de teste com menos de {TAMANHO_MINIMO_SENHA_TESTE} caracteres: "
                                        + ", ".join(curtas))
+
+    def exigir_catalogos(self) -> None:
+        """Os catálogos ficam fora do repo (público): com o teste ligado, a pasta tem de existir na partida."""
+        if not self.dir_catalogos:
+            raise ConfiguracaoInvalida("Falta no arquivo de ambiente para o teste de usuário: REVISOR_DIR_CATALOGOS")
+        if not os.path.isabs(self.dir_catalogos):
+            raise ConfiguracaoInvalida(f"REVISOR_DIR_CATALOGOS precisa ser um caminho absoluto: {self.dir_catalogos}")
+        if not os.path.isdir(self.dir_catalogos):
+            raise ConfiguracaoInvalida(f"REVISOR_DIR_CATALOGOS aponta para uma pasta que não existe: "
+                                       f"{self.dir_catalogos}")
 
     def credenciais(self) -> dict[str, str]:
         return {
@@ -294,4 +305,5 @@ def carregar(ambiente=None) -> Configuracao:
         timeout_teste_s=_inteiro_positivo(amb, "REVISOR_TIMEOUT_TESTE_S", TIMEOUT_TESTE_S_PADRAO),
         max_turns_teste=_inteiro_positivo(amb, "REVISOR_MAX_TURNS_TESTE", MAX_TURNS_TESTE_PADRAO),
         porta_novnc=_inteiro_positivo(amb, "REVISOR_PORTA_NOVNC", PORTA_NOVNC_PADRAO),
+        dir_catalogos=_valor(amb, "REVISOR_DIR_CATALOGOS"),
     )

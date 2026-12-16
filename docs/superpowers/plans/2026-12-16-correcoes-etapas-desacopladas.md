@@ -1120,6 +1120,136 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 ---
 
+> Tasks 10 (ruff limpo nas regras I/UP/SIM/PT) e 11 (mypy limpo) foram acrescentadas durante a execução, depois do
+> commit `893371b`, e estão em `a0a509a`, `d2a9768` e `6142c32`. As tasks abaixo saíram da revisão final da branch.
+> Portões de todas: `.venv/bin/python -m pytest -q`, `.venv/bin/ruff check .` e `.venv/bin/mypy` limpos.
+
+### Task 12: bug do `ComentarioPublico` na decisão com gravados, testes que faltam e docs
+
+**12a. Bug (`ciclo.py`, `_decidir_com_gravados`).** Um `ComentarioPublico` sem `resultado` (o comentário da decisão
+saiu público, com 2+ etapas gravadas) fecha a rodada como `sem_reprovacao` (`SEM_BRANCH`, `ERRO_REPETIDO`), embora
+uma etapa tenha reprovado e a devolução não tenha acontecido. Em `processar`, o mesmo caso deixa a rodada aberta.
+Correção: fechar a rodada só quando `publico.resultado` existir, como `processar` faz.
+
+- [ ] Em `tests/test_ciclo.py`, `EtapaTesteFalsa` ganha o parâmetro `gravado=None` (guardado em
+  `self.veredito_gravado`) e `gravado()` passa a devolvê-lo. Teste novo:
+
+```python
+def test_decisao_com_gravados_que_sai_publica_deixa_a_rodada_aberta_e_bloqueia(cenario, monkeypatch):
+    from revisor_ia import preparador
+    _, jira, banco, caminho = cenario
+    revisar = RevisarFalso(resultado_ok(saida([achado("grave")])))
+    testar = EtapaTesteFalsa(erro=RuntimeError("ERP não subiu"))
+    executor = ciclo(cenario, revisar, etapas=(Etapa.REVISAO, Etapa.TESTE_USUARIO), testar_usuario=testar,
+                     devolver=True)
+    with pytest.raises(RuntimeError):
+        executor.executar()
+    testar.veredito_gravado = Veredito(Etapa.TESTE_USUARIO, Resultado.TESTE_REPROVADO, reprova=True)
+
+    def sem_branch(*_args, **_opcoes):
+        raise preparador.BranchNaoEncontrada()
+
+    monkeypatch.setattr(preparador, "preparar", sem_branch)
+    jira.publico = True
+    with pytest.raises(ComentarioPublico):
+        executor.executar()
+    assert not banco.rodada_fechada("PROJ-1", D1) and jira.transicionados == []
+    assert os.path.exists(caminho + ".bloqueado")
+```
+
+- [ ] Rodar e ver falhar (`rodada_fechada` verdadeiro, decisão `sem_branch`).
+- [ ] Em `_decidir_com_gravados`, o `except publicador.ComentarioPublico` vira:
+
+```python
+        except publicador.ComentarioPublico as publico:
+            if publico.resultado:  # devolução que falhou com aviso público: a decisão existe
+                self._encerrar(pendente, gravados.etapas(), publico.resultado)
+            raise
+```
+
+  e a docstring diz: "Comentário público sem resultado deixa a rodada aberta (o serviço fica bloqueado)."
+- [ ] Portões; commit `correção: decisão com gravados cujo comentário sai público não fecha a rodada`.
+
+**12b. Testes dos caminhos sem cobertura.**
+
+- [ ] `tests/test_etapa_revisao.py` (novo, um arquivo por módulo, como pede `tests/CLAUDE.md`). Monte a `Rodada`
+  como o ciclo monta: `RepoTeste(tmp_path)` com a branch `feature/PROJ-1` (igual à fixture `cenario` de
+  `test_ciclo.py`), `preparador.preparar(repo.git, "PROJ-1", None, segredos=())`, `Chamado` de `FakeJira().chamado`,
+  `Rodada(Pendente("PROJ-1", D1), chamado, preparo, None, (Etapa.REVISAO,))`. Testes:
+  1. `RevisarFalso(FalhaAgente("saída inválida", Metricas(passos=3)))`: devolve `Veredito` com
+     `resultado == Resultado.FALHA`, `reprova` falso e `completo` falso; comenta `MSG_FALHA`; grava em `revisoes`
+     com `resultado = "falha"` e sem saída; não transiciona.
+  2. Retomada: com uma revisão já gravada para o par (`banco.registrar_revisao(...)` com `"grave"`), a etapa devolve
+     o veredito gravado sem chamar `revisar` (`revisar.prompts == []`) e sem comentar.
+- [ ] Em `tests/test_ciclo.py`:
+  1. `ComentarioPublico` no aviso da desistência: três ciclos com `preparador.preparar` levantando
+     `preparador.ErroGit` (padrão de `test_erro_do_git_num_chamado_nao_trava_o_seguinte`); antes do terceiro,
+     `jira.publico = True`. Esperado: o terceiro levanta `ComentarioPublico`, a rodada fica fechada como
+     `erro_repetido` (a gravação vem antes do aviso) e o arquivo `.bloqueado` existe.
+  2. Desistência com grave gravado e devolução que falha: como `test_teste_que_nunca_termina_com_grave_na_revisao_
+     devolve_na_ultima_tentativa`, com `jira.erro_transicao = True`. Esperado: decisão `devolucao_falhou`,
+     `jira.transicionados == []` e o último comentário (aviso da rodada) sem "será devolvido".
+- [ ] Portões; commit `teste de usuário: testes da etapa de revisão e da desistência que faltavam` (área
+  `refatoração` se preferir; a frase descreve o que passa a ser coberto).
+
+**12c. Docs desatualizadas.**
+
+- [ ] `rodada.py`, docstring de `ExecutorDeEtapa.__call__`: acrescentar "Numa rodada retomada, a etapa que já gravou
+  devolve o veredito gravado sem publicar de novo."
+- [ ] `README.md:24`: o publicador publica; quem devolve o chamado é `decisao.fechar`.
+- [ ] `docs/teste-usuario/README.md:119-128`: `Rodada`/`Veredito` estão em `rodada.py`; a etapa é um
+  `ExecutorDeEtapa` (com `gravado` obrigatório) montado em `__main__.py`.
+- [ ] `docs/superpowers/plans/2026-12-15-teste-usuario-parte-b.md` (:191, :195, :201, :221): `rodada.Rodada` /
+  `rodada.Veredito`; a desistência está em `Ciclo._desistir`; os executores são o `dict` passado ao `Ciclo` em
+  `__main__.py`; a assinatura é `decisao.aviso_de_devolucao(config, decide_agora)`. Leia o trecho inteiro em volta de
+  cada linha e corrija o código de exemplo junto.
+- [ ] `CLAUDE.md:61` e `revisor_ia/CLAUDE.md` (invariante "O que vai ao Jira..."): a conferência de credenciais é
+  `credenciais.py`, usada por `publicador.py` (revisão) e `publicador_teste.py` (teste de usuário). Na tabela "Onde
+  fica cada coisa", acrescentar `rodada.py` (rodada, vereditos, contrato da etapa), `credenciais.py`,
+  `publicador_teste.py` e `etapa_revisao.py`.
+- [ ] Commit `docs: documentação acompanha rodada.py, credenciais.py e a montagem das etapas`.
+
+### Task 13: enums com um domínio cada e etapa tipada
+
+**Por quê:** `Resultado` tem 19 valores de quatro domínios, e nada impede gravar o resultado de uma revisão como
+decisão da rodada. Os enums dos schemas JSON se repetem sem teste que os mantenha iguais. A etapa é `str` onde
+deveria ser `Etapa`.
+
+**Regra de compatibilidade:** os **valores** em string não mudam (estão no banco), só os nomes das classes.
+
+- [ ] **13a. Teste de sincronia dos schemas (TDD).** `tests/test_constantes.py` (novo): o `enum` de `gravidade` em
+  `schema_saida.json` é `{g.value for g in Gravidade}`; em `schema_tester.json`, o de `status` é `StatusCaso` e o de
+  `gravidade` é `GravidadeTeste`. Leia os JSON para achar os caminhos. Deve passar já (é guarda contra divergência);
+  confira que falha ao tirar um valor do enum, e devolva o valor.
+- [ ] **13b. Dividir `Resultado` em `constantes.py`**, por seções comentadas:
+  - `ResultadoRevisao`: `OK`, `GRAVE`, `CREDENCIAL`, `TETO_PASSOS`, `FALHA` (o que `revisoes.resultado` guarda no
+    serviço).
+  - `ResultadoCalibragem`: `CALIBRAGEM`, `PARCIAL`, `CREDENCIAL`, `TETO_PASSOS`, `FALHA` (o que `calibrar.py`
+    grava; confira lá a lista exata).
+  - `ResultadoTeste`: `TESTE_OK`, `TESTE_REPROVADO`, `TESTE_INCOMPLETO`, `CREDENCIAL`.
+  - `Decisao`: `OK`, `INCOMPLETO`, `DEVOLVIDO`, `REPROVADO_SEM_DEVOLUCAO` (valor `"grave_sem_devolucao"`),
+    `DEVOLUCAO_FALHOU`, `SEM_BRANCH`, `DIFF_VAZIO`, `BRANCH_AMBIGUA`, `ERRO_REPETIDO` (o que `rodadas.decisao`
+    guarda).
+  - Apague `Resultado`. Troque cada uso pelo enum do domínio (`grep -rn "Resultado" revisor_ia tests`).
+  - Tipos: `Veredito.resultado: ResultadoRevisao | ResultadoTeste`; `decisao.fechar(...) -> Decisao`;
+    `Banco.registrar_rodada(..., decisao: Decisao)`; `ComentarioPublico.resultado: Decisao | None`;
+    `publicar_revisao -> ResultadoRevisao`; `publicar_teste_usuario -> ResultadoTeste`;
+    `RESULTADOS_BASE` (banco.py) com `ResultadoRevisao.OK/GRAVE` e os três valores antigos de decisão
+    (`Decisao.DEVOLVIDO`, `Decisao.REPROVADO_SEM_DEVOLUCAO`, `Decisao.DEVOLUCAO_FALHOU`) mantendo o comentário de que
+    vêm das linhas antigas. Se algum valor não couber num domínio só, pare e reporte.
+- [ ] **13c. Etapa tipada:** `Veredito.etapa: Etapa`, `Rodada.etapas: tuple[Etapa, ...]`,
+  `Vereditos.etapas() -> tuple[Etapa, ...]`, `decisao.NOMES_DAS_ETAPAS: dict[Etapa, str]`,
+  `Ciclo(executores: Mapping[Etapa, ExecutorDeEtapa])`, `etapas_padrao(...) -> tuple[Etapa, ...]`,
+  `Banco.registrar_rodada(etapas: tuple[Etapa, ...])`.
+- [ ] **13d. Sobras:** apague o alias `banco.MODO_CALIBRAGEM` e use `Modo.CALIBRAGEM`. Em `revisor_ia/CLAUDE.md`,
+  a linha dos enums da tabela passa a citar os novos nomes.
+- [ ] Portões (o mypy tem que pegar o que antes passava como `str`); dois commits:
+  `refatoração: resultado da revisão, do teste, da calibragem e decisão da rodada viram enums separados` (13b, 13d)
+  e `refatoração: etapa tipada como Etapa nos vereditos, na rodada e no ciclo` (13c); o 13a em
+  `ferramentas: teste mantém os enums dos schemas iguais aos de constantes.py`.
+
+---
+
 ## Fora deste plano (de propósito)
 
 - Atributos por classe (`Ciclo`, `EtapaRevisao`) e `chave`/`data_transicao` soltos na API do `Banco`: em Python, com

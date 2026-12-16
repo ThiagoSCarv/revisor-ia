@@ -590,3 +590,12 @@ def test_etapa_sem_executor_falha_a_rodada_sem_publicar(cenario):
     with pytest.raises(ValueError, match="teste_usuario"):
         ciclo(cenario, revisar, etapas=(Etapa.REVISAO, Etapa.TESTE_USUARIO)).executar()
     assert revisar.prompts == [] and jira.comentarios == [] and not banco.rodada_fechada("PROJ-1", D1)
+
+
+def test_comentario_da_decisao_recusado_nao_impede_a_devolucao(cenario):
+    _, jira, banco, _ = cenario
+    jira.falhas_comentario = {1}  # 0 é o comentário da revisão; 1, o da decisão
+    revisar = RevisarFalso(resultado_ok(saida([achado("grave")])))
+    ciclo(cenario, revisar, etapas=(Etapa.REVISAO, Etapa.TESTE_USUARIO), testar_usuario=EtapaTesteFalsa(),
+          devolver=True).executar()
+    assert jira.transicionados == [("PROJ-1", "31")] and decisao_da_rodada(banco) == "devolvido"

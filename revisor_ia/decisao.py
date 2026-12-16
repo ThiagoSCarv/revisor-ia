@@ -4,6 +4,7 @@
 assim cada uma roda sozinha, e o classificador escolhe quais entram na rodada.
 """
 
+import logging
 from dataclasses import dataclass, field
 
 from .config import STATUS_DEVOLUCAO, Configuracao
@@ -21,6 +22,8 @@ MSG_DECISAO_NO_FIM = "Devolução decidida ao fim da rodada, depois das outras e
 MSG_DEVOLUCAO_FALHOU = f"Não consegui devolver o chamado para {STATUS_DEVOLUCAO}: devolva à mão."
 MSG_DECISAO = "Decisão da rodada: reprovado por {etapas}."
 NOMES_DAS_ETAPAS = {Etapa.REVISAO: "revisão de código", Etapa.TESTE_USUARIO: "teste de usuário"}
+
+log = logging.getLogger("revisor_ia")
 
 
 class TransicaoInexistente(Exception):
@@ -95,9 +98,14 @@ def _devolver_ou_avisar(jira, chave: str, sombra: bool) -> str:
 
 
 def _comentar_decisao(jira, config: Configuracao, chave: str, sombra: bool, reprovam: list[Veredito]) -> None:
+    """Melhor esforço: o comentário de cada etapa já mostra o que ela achou. Perder este não pode impedir a
+    devolução nem travar a desistência da rodada; comentário público e Jira fora do ar continuam subindo."""
     etapas = " e ".join(NOMES_DAS_ETAPAS.get(v.etapa, v.etapa) for v in reprovam)
-    comentar(jira, chave, comentario_aviso(sombra, MSG_DECISAO.format(etapas=etapas),
-                                           aviso_de_devolucao(config, sombra, True)))
+    try:
+        comentar(jira, chave, comentario_aviso(sombra, MSG_DECISAO.format(etapas=etapas),
+                                               aviso_de_devolucao(config, sombra, True)))
+    except FalhaComentario:
+        log.warning("comentário da decisão de %s não saiu", chave)
 
 
 def fechar(jira, config: Configuracao, chave: str, sombra: bool, vereditos: list[Veredito]) -> str:

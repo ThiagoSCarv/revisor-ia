@@ -88,3 +88,11 @@ def test_aviso_de_devolucao_publico_sobe_com_o_resultado_devolucao_falhou():
 ])
 def test_aviso_de_devolucao(devolver, sombra, decide_agora, esperado):
     assert decisao.aviso_de_devolucao(config_teste(devolver=devolver), sombra, decide_agora) == esperado
+
+
+def test_comentario_da_decisao_que_falha_nao_impede_a_devolucao():
+    jira = FakeJira()
+    jira.falhas_comentario = {0}
+    assert fechar(jira, config_teste(devolver=True), "PROJ-1", False,
+                  [revisao(reprova=True), do_teste()]) == Resultado.DEVOLVIDO
+    assert jira.transicionados == [("PROJ-1", "31")] and jira.comentarios == []

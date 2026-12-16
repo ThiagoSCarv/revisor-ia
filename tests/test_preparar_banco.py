@@ -6,7 +6,7 @@ from test_migracao import HEAD, GitFalso, atualizar_erp, bloco
 from revisor_ia import migracao
 from revisor_ia.banco_erp import ExclusaoDivergente, LinhaVersao, SemLinhaDaMaster, VersaoAlheia
 from revisor_ia.migracao import AnaliseMigracao
-from revisor_ia.preparar_banco import MSG_BANCO_NAO_DEVOLVIDO, banco_preparado, conferir_versao
+from revisor_ia.preparar_banco import MSG_BANCO_NAO_DEVOLVIDO, PreparoBanco, banco_preparado, conferir_versao
 from revisor_ia.relatorio_qa import montar_relatorio
 
 IDEMPOTENTE = {"idempotente": True, "mysql_e_oracle": True, "motivos": []}
@@ -57,6 +57,10 @@ class _BancoFalso:
 
 def _analise(novas=("206.2", "206.3"), problema=None, master="206.1"):
     return AnaliseMigracao(master, list(novas), problema, "diff")
+
+
+def test_preparo_descreve_a_analise_das_migracoes():
+    assert PreparoBanco(_analise()).descrever_analise() == _analise().descrever()
 
 
 def _falha_no_fim():

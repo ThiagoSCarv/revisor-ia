@@ -56,14 +56,14 @@ Para cada achado, devolva o indice e um veredito:
 Em motivo, diga o arquivo e a linha que sustentam o veredito. Escreva em português."""
 
 
-def _chamado(chamado: Chamado) -> str:
+def bloco_do_chamado(chamado: Chamado) -> str:
     return (f'<chamado chave="{chamado.chave}">\nResumo: {neutralizar(chamado.resumo)}\n\n'
             f"Descrição:\n{neutralizar(chamado.descricao)}\n</chamado>")
 
 
 def _contexto_da_branch(chamado: Chamado, preparo: Preparo, limite: int) -> list[str]:
     partes = [CORTE.format(limite=limite, quantos=len(preparo.fora))] if preparo.fora else []
-    return partes + [_chamado(chamado), bloco("mapa_da_branch", preparo.mapa)]
+    return partes + [bloco_do_chamado(chamado), bloco("mapa_da_branch", preparo.mapa)]
 
 
 def montar_prompt(chamado: Chamado, preparo: Preparo, anterior: RevisaoAnterior | None, limite: int) -> str:

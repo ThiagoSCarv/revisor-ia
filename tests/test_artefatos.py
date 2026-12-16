@@ -15,7 +15,8 @@ RAIZ = Path(__file__).resolve().parents[1]
 CREDENCIAIS = {"CLAUDE_CODE_OAUTH_TOKEN", "REVISOR_JIRA_TOKEN", "REVISOR_BITBUCKET_TOKEN"}
 TESTER = RAIZ / "tester"
 VERSAO_EXATA = re.compile(r"\d+\.\d+\.\d+")
-SENHA_COM_VALOR = re.compile(r"\b[A-Z_]*(SENHA|PASSWORD|TOKEN)[A-Z_]*\s*=\s*['\"]?[^\s'\"$]")
+SENHA_COM_VALOR = re.compile(r"\b[A-Z_]*(SENHA|PASSWORD|TOKEN)[A-Z_]*\s*=\s*['\"]?[^\s'\"$]"
+                             r"|(?i:\b(senha|password|token)['\"]?\s*:\s*['\"][^'\"\s])")
 NODE = shutil.which("node")
 precisa_do_node = pytest.mark.skipif(NODE is None, reason="node não está instalado nesta máquina")
 
@@ -309,8 +310,40 @@ def test_scripts_do_tester_saem_com_fim_de_linha_lf():
     assert [nome for nome in ("subir-tela.sh", "entrypoint.sh") if b"\r" in (TESTER / nome).read_bytes()] == []
 
 
+@pytest.mark.parametrize("texto", ["QA_SENHA=abc123", "password: 'abc123'", 'senha: "abc123"',
+                                   '{"password": "abc123"}', "Token : 'x'"])
+def test_regex_de_senha_pega_atribuicao_e_objeto_com_valor(texto):
+    assert SENHA_COM_VALOR.search(texto)
+
+
+@pytest.mark.parametrize("texto", ["password: process.env.QA_SENHA", "senha: process.env.QA_BANCO_SENHA",
+                                   '"js-tokens": "4.0.0"', "QA_SENHA=$REVISOR_QA_ADMIN_SENHA"])
+def test_regex_de_senha_nao_acusa_leitura_de_variavel(texto):
+    assert not SENHA_COM_VALOR.search(texto)
+
+
+def test_versoes_do_playwright_core_no_lock_casam_com_a_base_da_imagem():
+    base = re.search(r"playwright:v(\d+\.\d+\.\d+)-", texto_do_tester("Dockerfile")).group(1)
+    lock = json_do_tester("package-lock.json")["packages"]
+    versoes = {caminho: dados["version"] for caminho, dados in lock.items() if caminho.endswith("/playwright-core")}
+    assert len(versoes) == 2
+    assert [caminho for caminho, versao in versoes.items() if not versao.startswith(base)] == []
+
+
+def revisao_do_chromium(arquivo):
+    navegadores = json.loads(arquivo.read_text(encoding="utf-8"))["browsers"]
+    return next(navegador["revision"] for navegador in navegadores if navegador["name"] == "chromium")
+
+
+@pytest.mark.skipif(not (TESTER / "node_modules").is_dir(),
+                    reason="sem tester/node_modules: rode npm ci --ignore-scripts em tester/ para conferir")
+def test_as_duas_copias_do_playwright_usam_o_mesmo_chromium():
+    copias = sorted((TESTER / "node_modules").glob("**/playwright-core/browsers.json"))
+    assert len(copias) == 2
+    assert len({revisao_do_chromium(copia) for copia in copias}) == 1
+
+
 def test_kit_do_tester_nao_tem_senha_com_valor():
-    assert SENHA_COM_VALOR.search("QA_SENHA=abc123")
     arquivos = [arquivo for arquivo in TESTER.iterdir() if arquivo.is_file()]
     assert [arquivo.name for arquivo in arquivos if SENHA_COM_VALOR.search(arquivo.read_text(encoding="utf-8"))] == []
     assert "password: process.env.QA_BANCO_SENHA" in texto_do_tester("consultar.mjs")

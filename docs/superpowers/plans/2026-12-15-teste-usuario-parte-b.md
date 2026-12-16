@@ -46,7 +46,8 @@ valem estas). Esses dois ficam fora deste repo (público), na máquina do Cauã;
    antes do `_devolver`. (Task B5)
    a versão do .137 é devolvida no `finally` quando possível. (Task B5)
 6. Revisão `GRAVE_ADIADO` e o teste nunca termina → na última tentativa a tarefa é devolvida pela revisão
-   (`devolver_sem_teste`). Não pode ficar presa em teste nem ser devolvida antes da última tentativa. (Task B5)
+   (`devolver_sem_teste`). Não pode ficar presa em teste nem ser devolvida antes da última tentativa. Com o
+   teste ligado, a última tentativa nunca faz um segundo `INSERT` em `revisoes` (`UNIQUE`). (Task B5)
 
 ---
 
@@ -217,38 +218,74 @@ valem estas). Esses dois ficam fora deste repo (público), na máquina do Cauã;
       `self._falha_local(pendente, Infra(...))`. Esse é o "conta em `tentativas`" do item anterior.
   - **Não é desistência:**
     - uma tentativa que não é a última: a tarefa fica pendente e a revisão gravada é reaproveitada;
-    - `LimiteUso`: sobe por `ERROS_GLOBAIS` e nunca chega a `_falha_local`.
+    - `LimiteUso`, `ErroDocker` e `ComentarioPublico`: sobem por `ERROS_GLOBAIS` (`ciclo.py:32`) e nunca chegam
+      a `_falha_local`. O mesmo vale para `ErroJira` indisponível (`ciclo.py:118`).
+    - crash ou Stop do PyCharm: também não passam por `_falha_local`.
+    - Nesses casos não se conta tentativa, de propósito: falha global ou interrupção esperam a próxima rodada,
+      e a tarefa continua pendente até uma rodada terminar ou desistir.
+  - **Por que `_falha_local` muda também sem grave:** hoje, na última tentativa, ela grava `ERRO_REPETIDO` em
+    `revisoes` (`ciclo.py:148`). Com o teste ligado, a revisão (`OK`, `GRAVE_ADIADO`...) já foi gravada antes do
+    teste, e `revisoes` tem `UNIQUE (chave, data_transicao)` (`banco.py:37`). O `INSERT` estoura
+    `IntegrityError` e derruba o ciclo inteiro. Além disso, pela regra nova de pendência, só uma linha em
+    `testes_usuario` tira a tarefa da fila.
   - **Produces:**
-    - `Banco.revisao_adiada(chave, data_transicao) -> bool`: `True` se existe linha em `revisoes` com
-      `GRAVE_ADIADO` e não existe linha em `testes_usuario` para o mesmo par.
-    - `publicador.MSG_TESTE_NAO_TERMINOU`: "O teste de usuário não terminou ({erro}, {n} tentativas). A tarefa
-      volta para Em Desenvolvimento pelo achado grave da revisão de código, que está no comentário anterior."
-    - `publicador.devolver_sem_teste(jira, config, chave, erro: str) -> str`:
-      - posta `comentario_aviso(config.sombra, MSG_TESTE_NAO_TERMINOU...)`;
-      - com `config.devolver` e sem `config.sombra`, devolve
-        `_devolver_ou_avisar(jira, Contexto(chave=chave, sombra=config.sombra), Resultado.DEVOLVIDO)`;
-      - senão, devolve `Resultado.GRAVE_SEM_DEVOLUCAO` sem transicionar.
-  - **Em `_falha_local`, na última tentativa:**
-    - se `banco.revisao_adiada(...)`, chama `devolver_sem_teste` no lugar de `MSG_ERRO_REPETIDO`. É um
-      comentário só, não dois;
-    - grava a linha em `testes_usuario` com o resultado do fallback, para a tarefa não voltar a ficar pendente;
-    - o tratamento de `FalhaComentario`/`ComentarioPublico` é o mesmo de hoje.
-  - Sem `revisao_adiada`, `_falha_local` segue igual a hoje.
+    - `Banco.resultado_da_revisao(chave, data_transicao) -> str | None`: o `resultado` da linha em `revisoes`
+      do par, ou `None` se não houver.
+    - `publicador.MSG_TESTE_NAO_TERMINOU`: "O teste de usuário não terminou ({erro} em {n} tentativas; veja o
+      log do serviço). A decisão fica com a revisão de código do comentário anterior."
+      - `{erro}` é `type(erro).__name__`, como em `contar_tentativa`, nunca `str(erro)`: o texto do erro pode
+        ter host ou usuário;
+      - `{n}` é `TENTATIVAS_POR_CHAMADO`.
+      - Ao texto se soma uma frase, conforme o resultado da devolução:
+        - `DEVOLVIDO`: "A tarefa voltou para Em Desenvolvimento.";
+        - `GRAVE_SEM_DEVOLUCAO`: "A devolução está desligada: a tarefa fica onde está.";
+        - `DEVOLUCAO_FALHOU`: nada, porque `_devolver_ou_avisar` já postou `MSG_DEVOLUCAO_FALHOU`.
+    - `publicador.devolver_sem_teste(jira, config, chave) -> str`: só a devolução, sem comentário.
+      - Com `config.devolver` e sem `config.sombra`, devolve
+        `_devolver_ou_avisar(jira, Contexto(chave=chave, sombra=config.sombra), Resultado.DEVOLVIDO)`.
+      - Senão, devolve `Resultado.GRAVE_SEM_DEVOLUCAO` sem transicionar. Isso só acontece se a config mudou
+        entre as tentativas: `GRAVE_ADIADO` só é gravado com a devolução ligada e fora da sombra
+        (`publicador.py:416`).
+  - **Em `_falha_local`, na última tentativa, com `config.teste_usuario`:**
+    1. `anterior = banco.resultado_da_revisao(...)`.
+    2. Se `anterior == GRAVE_ADIADO`, `resultado = devolver_sem_teste(...)`. Senão, `resultado = ERRO_REPETIDO`.
+    3. Grava `resultado` em `testes_usuario`. Também grava `ERRO_REPETIDO` em `revisoes`, mas só se
+       `anterior is None`, quando o erro veio antes de a revisão ser gravada.
+    4. Comenta por último: `MSG_TESTE_NAO_TERMINOU` com a frase do resultado quando houve fallback, senão o
+       `MSG_ERRO_REPETIDO` de hoje. É um comentário só.
+    - **Por que nessa ordem (devolver, gravar, comentar):** se o comentário sair público (`ComentarioPublico`),
+      o serviço é bloqueado já com a linha gravada. Ao desbloquear, a tarefa não está mais pendente e não há
+      segundo comentário nem segunda devolução.
+    - `ComentarioPublico` que vem de `_devolver_ou_avisar` (com `erro.resultado = DEVOLUCAO_FALHOU`): grava
+      `erro.resultado` em `testes_usuario` e relança, como `_publicar` faz (`ciclo.py:217-220`).
+    - O tratamento de `FalhaComentario` é o mesmo de hoje: loga e segue.
+  - Com `config.teste_usuario` desligado, `_falha_local` segue igual a hoje.
 
 - [ ] **Step 1:** Testes que falham (fakes): ordem das chamadas; admin falha → permissões não chamado; `Infra` →
   `INFRA` sem relatório e banco devolvido; `teste_usuario=False` → testes de `test_ciclo.py` intactos;
   `LimiteUso` num tester → propaga e banco devolvido.
 - [ ] **Step 1b (fallback, em `tests/test_ciclo.py` e `tests/test_banco.py`):**
-  - revisão grave com adiamento e o tester sobe `Infra` em todas as tentativas: na última, `MSG_TESTE_NAO_TERMINOU`
-    é postado, a tarefa é devolvida, existe linha em `testes_usuario` e no ciclo seguinte a tarefa não está pendente;
-  - o mesmo com `RuntimeError` no lugar de `Infra`: mesmo resultado;
-  - a mesma situação, mas não é a última tentativa: nada é devolvido e nenhum comentário é postado;
-  - `REVISOR_SOMBRA=true` ou `REVISOR_DEVOLVER=false`: o comentário sai e a tarefa não é devolvida;
-  - `LimiteUso` na última tentativa: nada é devolvido e a tarefa continua pendente;
-  - a devolução falha (`TransicaoInexistente`): `MSG_DEVOLUCAO_FALHOU`, como em `publicar_revisao`;
-  - revisão sem grave (`OK`) e o teste desiste: segue o `MSG_ERRO_REPETIDO` de hoje, sem devolver;
-  - `revisao_adiada`: fica `True` com `GRAVE_ADIADO` sem teste, `False` depois de gravar em `testes_usuario`
-    e `False` para `OK`.
+  - Revisão `GRAVE_ADIADO` e o tester sobe `Infra` em todas as tentativas. Na última:
+    - a tarefa é devolvida e há linha `DEVOLVIDO` em `testes_usuario`;
+    - sai um comentário só: `MSG_TESTE_NAO_TERMINOU` com "voltou", citando `Infra` e não o texto do erro;
+    - a ordem das chamadas no fake é devolver, gravar, comentar;
+    - no ciclo seguinte, a tarefa não está pendente.
+  - O mesmo caso com `RuntimeError` no lugar de `Infra`: mesmo resultado.
+  - O mesmo caso fora da última tentativa: nada é devolvido nem comentado, e a revisão não é refeita.
+  - Sombra ou `devolver=false` desde o início: a revisão grava `GRAVE_SEM_DEVOLUCAO`, não há fallback, sai o
+    `MSG_ERRO_REPETIDO` e há linha em `testes_usuario`.
+  - `GRAVE_ADIADO` gravado e a config muda para sombra antes da última tentativa: sai o comentário com a frase
+    de devolução desligada e nada é devolvido.
+  - `LimiteUso` ou `ErroDocker` na última tentativa: nada é devolvido e a tarefa continua pendente.
+  - A devolução falha (`TransicaoInexistente`): sai `MSG_DEVOLUCAO_FALHOU` e depois `MSG_TESTE_NAO_TERMINOU`
+    sem frase extra, e `DEVOLUCAO_FALHOU` fica em `testes_usuario`.
+  - O aviso do fallback sai público (`ComentarioPublico`): a linha já está gravada, o serviço é bloqueado e, ao
+    desbloquear, nada se repete.
+  - Revisão `OK` e o teste desiste na última: sai `MSG_ERRO_REPETIDO`, não há `IntegrityError` e há linha
+    `ERRO_REPETIDO` em `testes_usuario`. `revisoes` continua com o `OK`.
+  - Erro antes de a revisão ser gravada, na última tentativa: `ERRO_REPETIDO` em `revisoes` e em
+    `testes_usuario`, e a tarefa não fica pendente.
+  - `resultado_da_revisao`: devolve o `resultado` gravado, ou `None` sem linha.
 - [ ] **Step 2–4:** FAIL → implementar → `$TESTES tests` PASS.
 - [ ] **Step 5:** commit `teste de usuário: rodada completa ligada ao ciclo`.
 

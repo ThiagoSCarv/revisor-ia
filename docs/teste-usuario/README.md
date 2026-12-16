@@ -116,8 +116,8 @@ Use a imagem `python:3.12` completa: a `slim` não tem git, e 79 testes de base 
 
 | Peça | Onde | O que é |
 |---|---|---|
-| `Rodada` | `decisao.py` | o que toda etapa recebe: pendente, chamado, preparo da branch, revisão anterior, etapas escolhidas e vereditos das que já rodaram |
-| `Veredito` | `decisao.py` | o que toda etapa devolve: `etapa`, `resultado` (o gravado por ela), `reprova`, `completo`, `saida` |
+| `Rodada` | `rodada.py` | o que toda etapa recebe: pendente, chamado, preparo da branch, revisão anterior, etapas escolhidas e vereditos das que já rodaram |
+| `Veredito` | `rodada.py` | o que toda etapa devolve: `etapa`, `resultado` (o gravado por ela), `reprova`, `completo`, `saida` |
 | `fechar` | `decisao.py` | junta os vereditos e devolve a tarefa se alguma etapa reprovou; único lugar que transiciona |
 | `aviso_de_devolucao` | `decisao.py` | o texto de devolução que o comentário de uma etapa reprovada mostra |
 | `EtapaRevisao` | `etapa_revisao.py` | a revisão como etapa; `gravado(pendente)` reaproveita a revisão de uma rodada retomada |
@@ -125,5 +125,6 @@ Use a imagem `python:3.12` completa: a `slim` não tem git, e 79 testes de base 
 | `agente.py` | | execução do `claude -p` comum a todas as etapas |
 | `rodadas` | SQLite | uma linha por rodada fechada, com as etapas e a decisão; é ela que tira a tarefa da fila |
 
-Uma etapa nova (o teste de usuário na B5) é um chamável `(Rodada) -> Veredito` passado ao `Ciclo`. Ela publica
-o próprio comentário, grava o próprio resultado e nunca chama `decisao.devolver`.
+Uma etapa nova (o teste de usuário na B5) é um `ExecutorDeEtapa` (`rodada.py`): `(Rodada) -> Veredito` mais o
+`gravado(pendente)` obrigatório. Monta-se em `__main__.py` e entra no dicionário de executores passado ao `Ciclo`.
+Ela publica o próprio comentário, grava o próprio resultado e nunca chama `decisao.devolver`.

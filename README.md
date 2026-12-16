@@ -21,7 +21,8 @@ um roteiro de QA e, num anexo `.md`, os achados técnicos com arquivo, linha, ce
    e exige a saída num schema JSON.
 4. **Verificador**: um segundo `claude -p` tenta refutar cada achado grave ou médio lendo o código. O que é
    refutado sai; o grave só "plausível" vira médio.
-5. **Publicador**: anexa os achados, comenta no chamado e, se houver grave, devolve o chamado.
+5. **Publicador**: anexa os achados e comenta no chamado. Quem devolve o chamado, se alguma etapa reprovou, é
+   `decisao.fechar`.
 
 Tudo fica registrado num SQLite (custo equivalente, tokens, passos, achados), usado pela revisão incremental e
 pelos relatórios.

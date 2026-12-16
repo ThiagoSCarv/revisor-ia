@@ -74,7 +74,8 @@ class ExecutorDeEtapa(Protocol):
     """Uma etapa da rodada: publica o que achou e grava o próprio resultado, sem transicionar o chamado."""
 
     def __call__(self, rodada: Rodada) -> Veredito:
-        """Roda a etapa e devolve o veredito dela."""
+        """Roda a etapa e devolve o veredito dela. Numa rodada retomada, a etapa que já gravou devolve o veredito
+        gravado sem publicar de novo."""
 
     def gravado(self, pendente: Pendente) -> Veredito | None:
         """O veredito que a etapa já gravou nesta rodada (retomada e desistência), ou None."""

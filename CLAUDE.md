@@ -58,7 +58,8 @@ A branch revisada e o texto do chamado são dados hostis. Toda mudança preserva
 - o agente só lê a worktree, sem credenciais do Jira ou do repositório (`agente/Dockerfile`,
   `agente/settings-agente.json`);
 - configuração ausente ou inválida cai no mais seguro: desligado, sombra, sem devolução;
-- nenhuma saída de agente é publicada sem passar pela conferência de credenciais do `publicador.py`.
+- nenhuma saída de agente é publicada sem passar pela conferência de credenciais (`credenciais.py`, usada por `publicador.py` na revisão e `publicador_teste.py` no
+  teste de usuário).
 
 `orquestrador/Dockerfile` é a imagem do serviço (tem o socket do Docker); `agente/Dockerfile`, a do `claude -p`.
 

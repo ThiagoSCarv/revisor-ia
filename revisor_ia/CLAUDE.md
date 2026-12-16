@@ -23,8 +23,8 @@ Rodada = um chamado + a data em que ele entrou em teste. `__main__.py` monta os 
 - Todo `claude -p` passa por `agente.py`, com saída validada por um `schema_*.json` deste pacote. Mudou o schema,
   mude junto o prompt que o descreve e o código que lê a saída.
 - Texto vindo do chamado ou da branch entra no prompt só depois de `util.neutralizar`.
-- O que vai ao Jira passa por `publicador.py`, que confere credenciais antes de publicar e sobe
-  `ComentarioPublico` se o comentário sair público.
+- O que vai ao Jira passa por `publicador.py` (revisão) ou `publicador_teste.py` (teste de usuário), que conferem
+  credenciais com `credenciais.py` antes de publicar e sobem `ComentarioPublico` se o comentário sair público.
 - `banco_erp.py`: a única escrita é DELETE em `CF_VERSAO_ERP`.
 - `preparador.limpar_config_da_branch` / `copiar_config_do_master` tratam o `CLAUDE.md` e o `.claude/` do
   repositório **revisado**, não os deste projeto.
@@ -38,4 +38,8 @@ Rodada = um chamado + a data em que ele entrou em teste. `__main__.py` monta os 
 | dataclasses compartilhadas (`Chamado`, `Metricas`, `RevisaoAnterior`) | `modelos.py` |
 | SQLite: revisões, rodadas, achados, janela do vigia | `banco.py` |
 | blocos ADF dos comentários | `adf.py` |
+| rodada, vereditos e contrato da etapa (`ExecutorDeEtapa`) | `rodada.py` |
+| conferência de credenciais antes de publicar | `credenciais.py` |
+| publicar o teste de usuário no chamado | `publicador_teste.py` |
+| a revisão como etapa da rodada | `etapa_revisao.py` |
 | CLIs fora do serviço | `calibrar.py`, `relatorio.py` |

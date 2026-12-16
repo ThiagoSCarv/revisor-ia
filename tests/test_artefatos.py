@@ -198,6 +198,10 @@ def test_rede_da_rodada_sem_saida_e_container_de_saida_sem_porta_publicada():
     assert "--publish" not in (RAIZ / "revisor_ia/saida_qa.py").read_text(encoding="utf-8")
 
 
+def test_novnc_do_host_e_so_de_olhar():
+    assert "view_only=1" in (RAIZ / "revisor_ia/novnc_qa.py").read_text(encoding="utf-8")
+
+
 def test_porta_publicada_so_em_127_e_senha_so_pelo_nome_no_codigo():
     fontes = "\n".join(p.read_text(encoding="utf-8") for p in sorted((RAIZ / "revisor_ia").glob("*.py")))
     publicadas = re.findall(r'"--publish",\s*f?"([^"]*)"', fontes)
@@ -388,6 +392,17 @@ def test_vnc_do_tester_e_so_de_olhar_e_so_no_localhost_do_container():
 def test_entrypoint_cria_a_sessao_vazia_que_o_mcp_carrega():
     texto = texto_do_tester("entrypoint.sh")
     assert f"printf '{{\"cookies\":[],\"origins\":[]}}' >{ARQUIVO_DA_SESSAO}" in texto
+
+
+def test_entrypoint_deixa_o_host_apagar_o_que_o_tester_grava_na_rodada():
+    linhas = texto_do_tester("entrypoint.sh").splitlines()
+    assert "umask 0000" in linhas
+    assert linhas.index("umask 0000") < next(i for i, linha in enumerate(linhas) if linha.startswith("exec "))
+
+
+def test_tester_sem_porta_publicada_e_fora_da_bridge():
+    fonte = (RAIZ / "revisor_ia/tester_qa.py").read_text(encoding="utf-8")
+    assert "--publish" not in fonte and '"bridge"' not in fonte
 
 
 def test_scripts_do_tester_saem_com_fim_de_linha_lf():

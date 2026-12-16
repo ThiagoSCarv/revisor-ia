@@ -1,7 +1,7 @@
 import http.client
 import os
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from urllib.error import HTTPError, URLError
 
 import pytest
@@ -9,6 +9,7 @@ from conftest import DockerFalso, RepoTeste, config_teste
 
 from revisor_ia import erp_qa
 from revisor_ia.agente import ErroDocker
+from revisor_ia.constantes import PapelDoTester
 from revisor_ia.vigia import Pendente
 
 RODADA = erp_qa.NomeDaRodada.da_pendente(Pendente("PROJ-1", "2026-12-14T10:00:00.000-0300"))
@@ -17,6 +18,17 @@ SAIDA = "revisor-saida-proj-1-20261214100000"
 REDE = "revisor-qa-proj-1-20261214100000"
 CONFIG_ERP = config_teste(banco_host="192.0.2.10", banco_schema="erp", banco_usuario="orq",
                           banco_senha="senha-banco-segredo-1", maven_settings="/opt/m2/settings.xml")
+
+
+def test_nome_da_rodada_da_o_tester_o_repasse_do_novnc_e_a_pasta_do_teste():
+    assert RODADA.tester(PapelDoTester.ADMIN) == "revisor-tester-proj-1-20261214100000-admin"
+    assert RODADA.novnc() == "revisor-novnc-proj-1-20261214100000"
+    assert RODADA.pasta_do_teste("/b/trabalho") == os.path.join("/b/trabalho", "qa", "proj-1-20261214100000",
+                                                                "teste")
+
+
+def test_falha_do_erp_comeca_sem_aviso_do_banco():
+    assert erp_qa.Infra("log").aviso_banco is None
 
 
 @pytest.mark.parametrize("sinal", [
@@ -418,6 +430,16 @@ def test_saida_que_nao_sobe_e_infra_sem_rodar_o_erp(tmp_path, monkeypatch):
         pytest.fail("o corpo do with não roda sem a saída no ar")
     assert [linha for linha in docker.linhas() if linha[-1] == "revisor-ia-erp-qa:fase1"] == []
     assert docker.resumo()[-2:] == ["rm -f", "network rm"]
+
+
+def test_com_janelas_o_erp_sobe_com_o_repasse_do_novnc_na_rede_da_rodada(tmp_path, monkeypatch):
+    repo, head = repo_com_branch(tmp_path, monkeypatch)
+    docker = DockerFalso()
+    novnc = RODADA.novnc()
+    with erp_qa.erp_no_ar(replace(CONFIG_ERP, janelas=True), repo.git, head, RODADA, executar=docker,
+                          esperar=EsperarFalso()):
+        assert ["docker", "network", "connect", REDE, novnc] in docker.linhas()
+    assert docker.linhas().count(["docker", "rm", "-f", novnc]) == 2
 
 
 def test_sobra_de_rodada_interrompida_e_limpa_antes_de_subir(tmp_path, monkeypatch):

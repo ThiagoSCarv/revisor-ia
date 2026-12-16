@@ -11,7 +11,8 @@ Rodada = um chamado + a data em que ele entrou em teste. `__main__.py` monta os 
 3. `preparador.py`: clone, branch `feature|bugfix|hotfix/<CHAVE>`, diff (inteiro ou incremental) e worktree.
 4. Etapas, cada uma um `ExecutorDeEtapa` (`rodada.py`):
    - `revisao` → `etapa_revisao.py`: `revisor.py` acha, `verificador.py` tenta refutar, `publicador.py` publica.
-   - `teste_usuario` → parte B, ainda não ligada (`docs/teste-usuario/README.md`).
+   - `teste_usuario` → parte B: `bancada.py` roda o teste sem publicar (B4); a etapa que publica é a B5, ainda não
+     ligada (`docs/teste-usuario/README.md`).
 5. `decisao.py`: junta os `Veredito`s e decide se o chamado volta.
 
 ## Invariantes
@@ -42,4 +43,9 @@ Rodada = um chamado + a data em que ele entrou em teste. `__main__.py` monta os 
 | conferência de credenciais antes de publicar | `credenciais.py` |
 | publicar o teste de usuário no chamado | `publicador_teste.py` |
 | a revisão como etapa da rodada | `etapa_revisao.py` |
+| ERP da branch, saída restrita e repasse do noVNC da rodada | `erp_qa.py`, `saida_qa.py`, `novnc_qa.py` |
+| `docker run` e ambiente do tester | `tester_qa.py` |
+| log do ERP que pode virar achado | `log_do_erp.py` |
+| sessões do teste de usuário (idempotência, planejador, testers) | `sessoes_qa.py` |
+| o teste de usuário de uma rodada, sem publicar | `bancada.py` |
 | CLIs fora do serviço | `calibrar.py`, `relatorio.py` |

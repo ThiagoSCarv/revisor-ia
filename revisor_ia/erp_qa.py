@@ -21,8 +21,18 @@ from http import HTTPStatus
 from typing import Any
 
 from .agente import ErroDocker, ambiente_minimo
-from .config import IMAGEM_ERP_QA, PREFIXO_ERP, PREFIXO_REDE, PREFIXO_SAIDA, Configuracao, locais
+from .config import (
+    IMAGEM_ERP_QA,
+    PREFIXO_ERP,
+    PREFIXO_NOVNC,
+    PREFIXO_REDE,
+    PREFIXO_SAIDA,
+    PREFIXO_TESTER,
+    Configuracao,
+    locais,
+)
 from .constantes import LIMITE_MENSAGEM_ERRO
+from .novnc_qa import novnc_no_ar
 from .preparador import ErroGit, Git, limpar_worktree
 from .saida_qa import saida_no_ar
 from .vigia import Pendente
@@ -36,6 +46,7 @@ SINAIS_DE_INFRA = tuple(sinal.lower() for sinal in (
 ))
 PADRAO_RODADA = re.compile(r"[a-z0-9][a-z0-9-]*")
 PASTA_QA = "qa"  # <dir_trabalho>/qa/<rodada>/: as worktrees do teste de usuário de uma rodada
+PASTA_DO_TESTE = "teste"
 DIGITOS_DA_DATA = 14  # AAAAMMDDhhmmss
 APELIDO_NA_REDE = "erp"
 PORTA_INTERNA = 8080
@@ -69,6 +80,7 @@ class FalhaDoErp(Exception):
     def __init__(self, log: str):
         super().__init__(log.strip()[-LIMITE_MENSAGEM_ERRO:])
         self.log = log
+        self.aviso_banco: str | None = None  # a bancada preenche com o falha_ao_devolver do banco, se houver
 
 
 class Infra(FalhaDoErp):
@@ -140,6 +152,16 @@ class NomeDaRodada:
 
     def saida(self) -> str:
         return f"{PREFIXO_SAIDA}{self.valor}"
+
+    def tester(self, papel: str) -> str:
+        return f"{PREFIXO_TESTER}{self.valor}-{papel}"
+
+    def novnc(self) -> str:
+        return f"{PREFIXO_NOVNC}{self.valor}"
+
+    def pasta_do_teste(self, dir_trabalho: str) -> str:
+        """A pasta que o tester monta em /rodada: plano, specs, evidências e relatórios."""
+        return os.path.join(dir_trabalho, PASTA_QA, self.valor, PASTA_DO_TESTE)
 
     def pasta_do_erp(self, dir_trabalho: str) -> str:
         return os.path.join(dir_trabalho, PASTA_QA, self.valor, "erp")
@@ -353,9 +375,11 @@ def _subir_erp(config: Configuracao, git: Git, head: str, rodada: NomeDaRodada, 
 def erp_no_ar(config: Configuracao, git: Git, head: str, rodada: NomeDaRodada, executar=subprocess.run,
               esperar=aguardar_pronto) -> Iterator[UrlsDoErp]:
     """A rodada no ar durante o `with`: a rede `revisor-qa-<rodada>` (`--internal`), a saída restrita
-    (`saida_qa`) e o ERP do commit `head`, que roda na `bridge` e entra na rede com o apelido `erp`. Sobe `Infra`
-    ou `ErpNaoSubiu` se não ficar pronto. Tudo sai no fim, também com erro."""
+    (`saida_qa`), o repasse do noVNC (`novnc_qa`, só com janelas) e o ERP do commit `head`, que roda na `bridge` e
+    entra na rede com o apelido `erp`. Sobe `Infra` ou `ErpNaoSubiu` se não ficar pronto. Tudo sai no fim, também
+    com erro."""
     docker = Docker(executar)
     pasta = _pasta_no_host(rodada)
-    with _rede_da_rodada(docker, git, rodada, pasta), saida_no_ar(config, rodada, docker):
+    with (_rede_da_rodada(docker, git, rodada, pasta), saida_no_ar(config, rodada, docker),
+          novnc_no_ar(config, rodada, docker)):
         yield _subir_erp(config, git, head, rodada, docker, pasta, esperar)

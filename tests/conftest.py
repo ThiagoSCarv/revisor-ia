@@ -1,3 +1,4 @@
+import contextlib
 from dataclasses import replace
 
 from revisor_ia.config import Configuracao
@@ -12,6 +13,22 @@ CONFIG_PADRAO = Configuracao(
 
 def config_teste(**campos):
     return replace(CONFIG_PADRAO, **campos)
+
+
+def config_qa(**campos):
+    """`config_teste` com o teste de usuário ligado e as contas de teste preenchidas."""
+    base = dict(teste_usuario=True, dir_catalogos="/srv/catalogos", banco_host="192.0.2.10", banco_schema="erp",
+                banco_usuario="orq", banco_senha="escrita-segredo-1", banco_leitura_usuario="leitor",
+                banco_leitura_senha="leitura-segredo-1", qa_admin_login="admin.qa",
+                qa_admin_senha="admin-segredo-1", qa_persona_login="persona.qa",
+                qa_persona_senha="persona-segredo-1")
+    base.update(campos)
+    return config_teste(**base)
+
+
+PLANO_QA = {"classificacao": "pontual", "blocos": ["cadastro.md: NCM"],
+            "plano_md": "# Plano\n\n## C01 (admin)\nSalvar o produto com NCM.\n\n## Permissões\n",
+            "permissoes": [], "perguntas": ["O NCM é obrigatório?"]}
 
 
 def achado(gravidade="medio", arquivo="src/A.java", linha=10, problema="problema", cenario="cenário",
@@ -34,6 +51,7 @@ def saida(achados=(), roteiro=None, regressao=None, atende=True, resumo="Resumo 
     }
 
 
+from revisor_ia.erp_qa import UrlsDoErp
 from revisor_ia.jira import ErroJira, adf_para_texto
 from revisor_ia.modelos import Chamado, Metricas
 from revisor_ia.publicador import Contexto
@@ -256,6 +274,29 @@ class DockerFalso:
     def resumo(self):
         """Os dois primeiros termos depois do "docker" de cada chamada, ex.: "network create", "rm -f"."""
         return [" ".join(linha[1:3]) for linha in self.linhas()]
+
+
+class SubirErpFalso:
+    """No lugar de `erp_qa.erp_no_ar`: grava as chamadas, diz se o ERP está no ar e, se pedido, roda `ao_subir`
+    (ex.: o ERP gravando uma versão no banco) e depois levanta `erro`."""
+
+    def __init__(self, erro=None, ao_subir=None):
+        self.erro = erro
+        self.ao_subir = ao_subir or (lambda: None)
+        self.chamadas = []
+        self.no_ar = False
+
+    @contextlib.contextmanager
+    def __call__(self, config, git, head, rodada):
+        self.chamadas.append((head, rodada))
+        self.ao_subir()
+        if self.erro:
+            raise self.erro
+        self.no_ar = True
+        try:
+            yield UrlsDoErp(interna="http://erp:8080", externa="http://127.0.0.1:8090")
+        finally:
+            self.no_ar = False
 
 
 class RevisarFalso:

@@ -4,9 +4,7 @@ from .config import LIMITE_DIFF_CARACTERES
 from .constantes import GRAVIDADES_VERIFICADAS, Modo
 from .modelos import Chamado, RevisaoAnterior
 from .preparador import Preparo
-from .util import bloco as _bloco
-from .util import commit_curto
-from .util import neutralizar as _neutralizar
+from .util import bloco, commit_curto, neutralizar
 
 INSTRUCOES = """Você é o revisor de código deste repositório. Revise a mudança do chamado abaixo e devolva só o JSON pedido pelo schema.
 
@@ -39,17 +37,13 @@ Achados graves e médios da revisão anterior:
 A linha dos achados anteriores pode ter mudado de lugar: procure o trecho pelo problema descrito.
 No resumo, diga quais desses achados foram corrigidos e quais continuam; o que não foi corrigido volta em achados. roteiro_qa e regressao cobrem o chamado inteiro, não só o incremento."""
 
-CORTE = (
-    "O diff passou de {limite} caracteres e foi cortado em fronteira de arquivo: {quantos} arquivo(s) ficaram "
-    "fora dele e estão marcados no mapa da branch. Leia-os com Read. "
-    "Sem o diff desses arquivos, só aponte o que tiver certeza de ser código novo da branch."
-)
+CORTE = ("O diff passou de {limite} caracteres e foi cortado em fronteira de arquivo: {quantos} arquivo(s) ficaram "
+         "fora dele e estão marcados no mapa da branch. Leia-os com Read. "
+         "Sem o diff desses arquivos, só aponte o que tiver certeza de ser código novo da branch.")
 
-INCREMENTO_VERIFICACAO = (
-    "O diff abaixo é só o incremento desde a revisão anterior; a mudança a julgar é a branch "
-    "inteira (os arquivos do mapa). Um achado em código da branch fora deste diff não está "
-    "refutado por isso."
-)
+INCREMENTO_VERIFICACAO = ("O diff abaixo é só o incremento desde a revisão anterior; a mudança a julgar é a branch "
+                          "inteira (os arquivos do mapa). Um achado em código da branch fora deste diff não está "
+                          "refutado por isso.")
 
 INSTRUCOES_VERIFICACAO = """Você é o verificador da revisão de código deste repositório. Outra revisão apontou os achados numerados abaixo. Para cada um, leia o código com Read e Grep e tente provar que ele NÃO é real: o caminho do cenário não acontece, o valor nunca chega nulo, o método já trata o caso, a regra citada não vale para aquele arquivo, ou o problema já existia no master, fora do que a branch mudou.
 
@@ -63,41 +57,33 @@ Em motivo, diga o arquivo e a linha que sustentam o veredito. Escreva em portugu
 
 
 def _chamado(chamado: Chamado) -> str:
-    return (
-        f'<chamado chave="{chamado.chave}">\nResumo: {_neutralizar(chamado.resumo)}\n\n'
-        f"Descrição:\n{_neutralizar(chamado.descricao)}\n</chamado>"
-    )
-
+    return (f'<chamado chave="{chamado.chave}">\nResumo: {neutralizar(chamado.resumo)}\n\n'
+            f"Descrição:\n{neutralizar(chamado.descricao)}\n</chamado>")
 
 
 def _contexto_da_branch(chamado: Chamado, preparo: Preparo, limite: int) -> list[str]:
     partes = [CORTE.format(limite=limite, quantos=len(preparo.fora))] if preparo.fora else []
-    return partes + [_chamado(chamado), _bloco("mapa_da_branch", preparo.mapa)]
+    return partes + [_chamado(chamado), bloco("mapa_da_branch", preparo.mapa)]
 
 
 def montar_prompt(chamado: Chamado, preparo: Preparo, anterior: RevisaoAnterior | None, limite: int) -> str:
     partes = [INSTRUCOES]
     if preparo.modo == Modo.INCREMENTAL and anterior is not None:
         achados = [a for a in anterior.saida.get("achados", []) if a.get("gravidade") in GRAVIDADES_VERIFICADAS]
-        partes.append(
-            INCREMENTAL.format(
-                commit=commit_curto(preparo.base_incremento),
-                achados=_neutralizar(json.dumps(achados, ensure_ascii=False, indent=1)),
-            )
-        )
+        partes.append(INCREMENTAL.format(commit=commit_curto(preparo.base_incremento),
+                                         achados=neutralizar(json.dumps(achados, ensure_ascii=False, indent=1))))
     partes += _contexto_da_branch(chamado, preparo, limite)
-    partes.append(_bloco("diff", preparo.diff))
+    partes.append(bloco("diff", preparo.diff))
     return "\n\n".join(partes)
 
 
-def montar_prompt_verificacao(
-    chamado: Chamado, preparo: Preparo, achados: list[tuple[int, dict]], limite: int = LIMITE_DIFF_CARACTERES
-) -> str:
+def montar_prompt_verificacao(chamado: Chamado, preparo: Preparo, achados: list[tuple[int, dict]],
+                              limite: int = LIMITE_DIFF_CARACTERES) -> str:
     numerados = [{"indice": indice, **achado} for indice, achado in achados]
     partes = [INSTRUCOES_VERIFICACAO]
     if preparo.modo == Modo.INCREMENTAL:
         partes.append(INCREMENTO_VERIFICACAO)
     partes += _contexto_da_branch(chamado, preparo, limite)
-    partes.append(_bloco("achados", json.dumps(numerados, ensure_ascii=False, indent=1)))
-    partes.append(_bloco("diff", preparo.diff))
+    partes.append(bloco("achados", json.dumps(numerados, ensure_ascii=False, indent=1)))
+    partes.append(bloco("diff", preparo.diff))
     return "\n\n".join(partes)

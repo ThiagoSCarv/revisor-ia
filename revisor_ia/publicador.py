@@ -109,7 +109,7 @@ def montar_anexo(ctx: Contexto, saida: dict) -> str | None:
 
 def _passo_qa(item: dict) -> dict:
     return adf.paragrafo(adf.texto(item["tela"], negrito=True),
-                      adf.texto(f" — {'; '.join(item['passos'])}. Esperado: {item['esperado']}"))
+                         adf.texto(f" — {'; '.join(item['passos'])}. Esperado: {item['esperado']}"))
 
 
 def _blocos_do_anexo(ctx, saida, graves, aviso_devolucao) -> list[dict]:
@@ -117,9 +117,9 @@ def _blocos_do_anexo(ctx, saida, graves, aviso_devolucao) -> list[dict]:
     if saida["achados"]:
         contagem = {gravidade: len(achados_de(saida, gravidade)) for gravidade, _ in GRAVIDADES_DO_ANEXO}
         blocos.append(adf.paragrafo(adf.texto(f"Achados técnicos ({contagem[Gravidade.GRAVE]} grave(s), "
-                                        f"{contagem[Gravidade.MEDIO]} médio(s), {contagem[Gravidade.BAIXO]} baixo(s)) "
-                                        "no anexo "),
-                                 adf.texto(nome_do_anexo(ctx), negrito=True), adf.texto(".")))
+                                              f"{contagem[Gravidade.MEDIO]} médio(s), "
+                                              f"{contagem[Gravidade.BAIXO]} baixo(s)) no anexo "),
+                                    adf.texto(nome_do_anexo(ctx), negrito=True), adf.texto(".")))
     if graves:
         blocos.append(adf.paragrafo(adf.texto(aviso_devolucao, negrito=True)))
     return blocos
@@ -135,14 +135,15 @@ def _blocos_do_cabecalho(ctx, saida, graves, avisos) -> list[dict]:
         adf.titulo(_cabecalho(ctx)),
         adf.paragrafo(adf.texto(resultado, negrito=True)),
         adf.paragrafo(adf.texto(branch)),
-        adf.paragrafo(adf.texto(f"Tokens: {m.tokens_entrada} de entrada, {m.tokens_saida} de saída, {m.cache_leitura} "
-                          f"lidos do cache · custo equivalente US$ {m.custo_usd:.2f} · {m.passos} passos")),
+        adf.paragrafo(adf.texto(f"Tokens: {m.tokens_entrada} de entrada, {m.tokens_saida} de saída, "
+                                f"{m.cache_leitura} lidos do cache · custo equivalente US$ {m.custo_usd:.2f} · "
+                                f"{m.passos} passos")),
     ]
     if ctx.sem_mudanca:
         blocos.append(adf.paragrafo(adf.texto("Nada mudou desde a revisão anterior: o resultado dela se repete.")))
     if ctx.arquivos_fora:
-        blocos.append(adf.paragrafo(adf.texto(f"O diff passou do limite e foi cortado: {ctx.arquivos_fora} arquivo(s) "
-                                        "ficaram fora do diff enviado e foram lidos sob demanda.")))
+        blocos.append(adf.paragrafo(adf.texto(f"O diff passou do limite e foi cortado: {ctx.arquivos_fora} "
+                                              "arquivo(s) ficaram fora do diff enviado e foram lidos sob demanda.")))
     if ctx.verificacao == SituacaoVerificacao.FALHOU:
         blocos.append(adf.paragrafo(adf.texto(MSG_VERIFICACAO_FALHOU)))
     elif ctx.verificacao == SituacaoVerificacao.OK and (ctx.descartados or ctx.rebaixados):
@@ -150,7 +151,7 @@ def _blocos_do_cabecalho(ctx, saida, graves, avisos) -> list[dict]:
                                               f"{ctx.rebaixados} grave(s) rebaixado(s) para médio.")))
     blocos += [adf.paragrafo(adf.texto(aviso)) for aviso in avisos]
     blocos.append(adf.paragrafo(adf.texto("Atende ao chamado:", negrito=True),
-                             adf.texto(" sim" if saida["atende_chamado"] else " não")))
+                                adf.texto(" sim" if saida["atende_chamado"] else " não")))
     return blocos
 
 
@@ -172,7 +173,7 @@ def _blocos_de_qa(roteiro, roteiro_omitido, regressao) -> list[dict]:
         blocos += [adf.titulo("Roteiro de QA", 4), adf.lista([_passo_qa(item) for item in roteiro], ordenada=True)]
     if roteiro_omitido:
         blocos.append(adf.paragrafo(adf.texto(f"{roteiro_omitido} passo(s) do roteiro omitido(s) pelo limite do "
-                                        "comentário.")))
+                                              "comentário.")))
     return blocos + _secao_em_lista("Regressão", regressao)
 
 

@@ -6,6 +6,7 @@ Mesmo contrato de `agente.executar_docker`: (comando, prompt, ambiente) -> (cód
 
 import contextlib
 import json
+import logging
 import os
 import shutil
 import subprocess
@@ -14,9 +15,13 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from .agente import mensagem_de_timeout, nome_do_container, para_stream_json, remover_container
+from .agente import executar_docker, mensagem_de_timeout, nome_do_container, para_stream_json, remover_container
+from .config import TIMEOUT_AGENTE_S
 
-CREATE_NEW_CONSOLE = 0x00000010  # subprocess.CREATE_NEW_CONSOLE só existe no Python do Windows
+log = logging.getLogger("revisor_ia")
+MSG_SEM_TERMINAL = ("REVISOR_JANELAS=true, mas não há tela ou terminal conhecido (konsole, kitty, alacritty, "
+                    "xterm): as sessões rodam sem janela")
+CREATE_NEW_CONSOLE =0x00000010  # subprocess.CREATE_NEW_CONSOLE só existe no Python do Windows
 TIMEOUT_TASKKILL_S = 60
 RAIZ_DO_PACOTE = str(Path(__file__).resolve().parent.parent)  # cwd do visor: `-m revisor_ia.visor` acha o pacote
 # Só terminais que esperam a sessão acabar. O gnome-terminal (e o x-terminal-emulator do Debian, que costuma
@@ -112,3 +117,14 @@ class ExecutarEmJanela:
         self.terminal.encerrar(processo)
         remover_container(nome, ambiente)
         return None, "", mensagem_de_timeout(self.timeout_s)
+
+
+def executor_de(config, terminal_encontrado=terminal_disponivel):
+    """`executar_docker` sem janelas; com REVISOR_JANELAS=true e um terminal, cada sessão abre numa janela."""
+    if not config.janelas:
+        return executar_docker
+    terminal = terminal_encontrado()
+    if terminal is None:
+        log.warning("%s", MSG_SEM_TERMINAL)
+        return executar_docker
+    return ExecutarEmJanela(terminal, TIMEOUT_AGENTE_S)

@@ -137,6 +137,19 @@ def test_timeout_encerra_a_janela_e_remove_o_container(monkeypatch):
     assert len(terminal.encerrados) == 1 and removidos == ["revisor-agente-x-t1"]
 
 
+def test_sem_janelas_o_executor_e_o_docker_direto():
+    assert janela.executor_de(config_teste(janelas=False)) is agente.executar_docker
+
+
+def test_com_janelas_e_terminal_o_executor_abre_janela():
+    assert isinstance(janela.executor_de(config_teste(janelas=True), TerminalFalso), janela.ExecutarEmJanela)
+
+
+def test_com_janelas_e_sem_terminal_avisa_e_roda_sem_janela(caplog):
+    assert janela.executor_de(config_teste(janelas=True), lambda: None) is agente.executar_docker
+    assert "sem janela" in caplog.text
+
+
 def test_executar_agente_com_janela_e_imagem_ausente_sobe_erro_docker():
     terminal = TerminalFalso(fim={"codigo": 125, "resultado": None, "erro": "Unable to find image"})
     with pytest.raises(agente.ErroDocker):

@@ -122,10 +122,17 @@ def _argumentos(argv: list[str]) -> tuple[str, Path, Path, list[str]]:
     return titulo, Path(prompt), Path(saida), argv[POSICAO_DO_SEPARADOR + 1:]
 
 
+def _ler_e_apagar(arquivo: Path) -> str:
+    """O prompt tem texto hostil do chamado e o diff: não fica em disco depois de lido."""
+    texto = arquivo.read_text(encoding="utf-8")
+    arquivo.unlink(missing_ok=True)
+    return texto
+
+
 def main(argv: list[str] | None = None, esperar=time.sleep) -> int:
     titulo, arquivo_prompt, arquivo_saida, comando = _argumentos(sys.argv[1:] if argv is None else argv)
     mudar_titulo(titulo)
-    fim = executar(comando, arquivo_prompt.read_text(encoding="utf-8"))
+    fim = executar(comando, _ler_e_apagar(arquivo_prompt))
     arquivo_saida.write_text(json.dumps(fim, ensure_ascii=False), encoding="utf-8")
     esperar(ESPERA_NO_FIM_S)  # deixa a última linha na tela antes de a janela fechar
     return int(fim["codigo"])

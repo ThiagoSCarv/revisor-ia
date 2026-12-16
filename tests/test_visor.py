@@ -74,6 +74,11 @@ def test_main_grava_o_result_e_devolve_o_codigo_do_comando(tmp_path, capsys):
     assert "revise isto" in mostrado and "■ fim: success, 2 passos" in mostrado
 
 
+def test_main_apaga_o_arquivo_do_prompt_depois_de_ler(tmp_path):
+    rodar_visor(tmp_path, sys.executable, "-c", SCRIPT)
+    assert not (tmp_path / "prompt.txt").exists()
+
+
 def test_main_sem_o_comando_grava_127_sem_resultado(tmp_path):
     codigo, fim = rodar_visor(tmp_path, "comando-que-nao-existe-no-path")
     assert codigo == 127 and fim["codigo"] == 127

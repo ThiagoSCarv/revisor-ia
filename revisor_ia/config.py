@@ -158,6 +158,7 @@ class Configuracao:
     maven_settings: str = ""
     timeout_teste_s: int = TIMEOUT_TESTE_S_PADRAO
     max_turns_teste: int = MAX_TURNS_TESTE_PADRAO
+    janelas: bool = False
 
     def credenciais_teste(self) -> dict[str, str]:
         return {
@@ -288,4 +289,5 @@ def carregar(ambiente=None) -> Configuracao:
         maven_settings=_valor(amb, "REVISOR_MAVEN_SETTINGS"),
         timeout_teste_s=_inteiro_positivo(amb, "REVISOR_TIMEOUT_TESTE_S", TIMEOUT_TESTE_S_PADRAO),
         max_turns_teste=_inteiro_positivo(amb, "REVISOR_MAX_TURNS_TESTE", MAX_TURNS_TESTE_PADRAO),
+        janelas=_so_true_liga(amb, "REVISOR_JANELAS"),
     )

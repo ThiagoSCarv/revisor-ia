@@ -213,11 +213,40 @@ def test_consultar_aceita_so_leitura_depois_de_espacos_e_comentarios():
 
 
 @precisa_do_node
+def test_consultar_recusa_trava_de_linha_em_qualquer_lugar_da_consulta():
+    consultas = ["SELECT * FROM t FOR UPDATE", "select 1 for share", "SELECT 1 Lock In Share Mode",
+                 "WITH a AS (SELECT * FROM t FOR UPDATE) SELECT * FROM a", "SELECT 1 FOR/* x */UPDATE",
+                 "SELECT 1 FOR\n  UPDATE NOWAIT", "SELECT FORMA, UPDATED FROM t"]
+    script = (f"import {{ permitida }} from '{(TESTER / 'consultar.mjs').as_uri()}';"
+              "console.log(JSON.stringify(JSON.parse(process.argv[1]).map(permitida)));")
+    resultado = rodar_node("--input-type=module", "-e", script, "--", json.dumps(consultas))
+    assert json.loads(resultado.stdout) == [False] * 6 + [True]
+
+
+@precisa_do_node
+def test_consultar_para_de_ler_o_resultado_na_linha_201():
+    script = (f"import {{ primeirasLinhas }} from '{(TESTER / 'consultar.mjs').as_uri()}';"
+              "let lidas = 0;"
+              "async function* semFim() { while (true) { lidas += 1; yield { i: lidas }; } }"
+              "const linhas = await primeirasLinhas(semFim());"
+              "console.log(JSON.stringify([linhas.length, lidas]));")
+    assert json.loads(rodar_node("--input-type=module", "-e", script).stdout) == [201, 201]
+
+
+@precisa_do_node
 def test_consultar_devolve_no_maximo_200_linhas():
     script = (f"import {{ formatar }} from '{(TESTER / 'consultar.mjs').as_uri()}';"
-              "console.log(formatar(Array.from({ length: 205 }, (_, i) => ({ i }))));")
+              "console.log(formatar(Array.from({ length: 201 }, (_, i) => ({ i }))));")
     linhas = rodar_node("--input-type=module", "-e", script).stdout.strip().rsplit("\n", 1)
-    assert len(json.loads(linhas[0])) == 200 and linhas[1] == "(5 linhas a mais foram cortadas)"
+    assert len(json.loads(linhas[0])) == 200
+    assert linhas[1] == "(a consulta tem mais de 200 linhas: só as 200 primeiras foram mostradas)"
+
+
+@precisa_do_node
+def test_consultar_recusa_trava_de_linha_sem_abrir_conexao():
+    resultado = rodar_node(str(TESTER / "consultar.mjs"), "SELECT * FROM CF_PERMISSAO_ATRIBUICAO FOR UPDATE")
+    assert resultado.returncode == 2 and resultado.stdout == ""
+    assert "sem FOR UPDATE, FOR SHARE ou LOCK IN SHARE MODE" in resultado.stderr
 
 
 @precisa_do_node

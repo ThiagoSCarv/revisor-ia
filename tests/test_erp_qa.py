@@ -398,6 +398,18 @@ def test_sobra_de_rodada_interrompida_e_limpa_antes_de_subir(tmp_path, monkeypat
     assert not pasta_do_erp(tmp_path).exists()
 
 
+def test_worktree_do_erp_chega_com_lf_mesmo_com_autocrlf_ligado(tmp_path, monkeypatch):
+    monkeypatch.setenv("REVISOR_DIR_BASE", str(tmp_path / "base"))
+    repo = RepoTeste(tmp_path)
+    repo.branch("feature/PROJ-1")
+    repo.escrever("scripts/rodar.sh", "#!/bin/sh\necho ok\n")
+    repo.commit("script")
+    repo.buscar()
+    repo.git("config", "core.autocrlf", "true")  # como num git do Windows
+    with subir(repo, repo.head("feature/PROJ-1"), DockerFalso(), EsperarFalso()):
+        assert (pasta_do_erp(tmp_path) / "scripts" / "rodar.sh").read_bytes() == b"#!/bin/sh\necho ok\n"
+
+
 def test_fim_da_rodada_apaga_tambem_a_pasta_da_rodada(tmp_path, monkeypatch):
     repo, head = repo_com_branch(tmp_path, monkeypatch)
     with subir(repo, head, DockerFalso(), EsperarFalso()):

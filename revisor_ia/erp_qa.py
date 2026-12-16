@@ -273,9 +273,10 @@ def _pasta_no_host(rodada: NomeDaRodada) -> str:
 
 
 def _criar_worktree(git: Git, head: str, pasta: str) -> None:
-    """A árvore inteira da branch, com `CLAUDE.md` e arquivos de segredo: quem a lê é o build, não um agente."""
+    """A árvore inteira da branch, com `CLAUDE.md` e arquivos de segredo: quem a lê é o build, não um agente. Sem
+    conversão de fim de linha: os scripts chegam com LF ao container Linux, mesmo de um git do Windows."""
     os.makedirs(os.path.dirname(pasta), exist_ok=True)
-    git("worktree", "add", "--detach", pasta, head)
+    git("-c", "core.autocrlf=false", "worktree", "add", "--detach", pasta, head)
 
 
 def _limpar(docker: Docker, git: Git, rodada: NomeDaRodada, pasta: str) -> None:

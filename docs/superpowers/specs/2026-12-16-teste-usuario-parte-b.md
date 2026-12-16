@@ -44,14 +44,16 @@ em modo só de olhar.
 | B-D7 | Windows e Linux. A janela é `CREATE_NEW_CONSOLE` no Windows. No Linux com `DISPLAY` ou `WAYLAND_DISPLAY`, é o primeiro de `konsole --nofork`, `kitty`, `alacritty` e `xterm`: só terminais que esperam a sessão acabar (o `x-terminal-emulator` não existe no CachyOS e, no Debian, costuma ser o `gnome-terminal`, que devolve na hora). Sem tela ou sem terminal, roda sem janela e loga um aviso. O preparo da máquina é só `scripts/preparar-maquina.ps1`; no Linux, o README lista os mesmos comandos. | O Thiago testa de ponta a ponta no Linux antes de mandar para o Cauã. |
 | B-D8 | Nenhum valor novo de enum. `Infra` é exceção. `ErpNaoSubiu` vira achado bloqueante, com resultado `ResultadoTeste.TESTE_REPROVADO`. | Com as etapas desacopladas, a tentativa é contada por `Ciclo._falha_local` e a desistência por `Ciclo._desistir`. `Resultado.INFRA` e `ERP_NAO_SUBIU`, do plano antigo, não são necessários. |
 
+| B-D9 | **Saída de rede restrita para o tester.** A rede da rodada `revisor-qa-<rodada>` é `--internal` (sem saída). Um container de saída por rodada, `revisor-saida-<rodada>` (imagem `revisor-ia-saida-qa`: tinyproxy + socat), fica na rede `bridge` e na rede da rodada com o apelido `saida`: o tinyproxy libera só `CONNECT api.anthropic.com:443`, e o socat encaminha `saida:3306` para o MySQL de `REVISOR_BANCO_HOST:REVISOR_BANCO_PORTA`. O tester fica só na rede da rodada, com `HTTPS_PROXY=http://saida:8888`, `NO_PROXY=erp,localhost,127.0.0.1` e `QA_BANCO_HOST=saida`. O ERP sobe na `bridge` (precisa do Artifactory, do npm e do banco, e é ali que a porta é publicada) e entra na rede da rodada com o apelido `erp`. | O tester executa código Node (o `.spec.ts` que escreve; o MCP), e esse código lê `process.env`, onde está o `CLAUDE_CODE_OAUTH_TOKEN`. Sem saída livre, um chamado hostil não consegue mandar o token, a senha da persona ou o usuário de leitura para fora. O navegador do tester não tem saída nenhuma. |
+
 ### Variáveis novas
 
 | Variável | Padrão | Regra |
 |---|---|---|
 | `REVISOR_JANELAS` | desligado | só `true` liga |
 | `REVISOR_PORTA_ERP_QA` | 8090 | inteiro positivo |
-| `REVISOR_PORTA_NOVNC` | 6080 | inteiro positivo |
-| `REVISOR_DIR_CATALOGOS` | — | obrigatória com o teste ligado; caminho absoluto de pasta existente |
+| `REVISOR_PORTA_NOVNC` | 6080 | inteiro positivo; inválido cai no padrão, como as outras portas |
+| `REVISOR_DIR_CATALOGOS` | — | obrigatória com o teste ligado e `REVISOR_ATIVO=true`; caminho absoluto de pasta existente. Conferida por `Configuracao.exigir_catalogos()`, logo depois de `exigir_credenciais_teste()` |
 
 ## 3. Componentes
 
@@ -72,8 +74,26 @@ Conteúdo fixo do kit do tester:
 - `mcp-playwright.json`: `@playwright/mcp` **sem** `--headless`, com saída na pasta da rodada.
 - `settings-tester.json`: `disableAllHooks: true`. Permite `Bash(npx playwright test:*)`,
   `Bash(node consultar.mjs:*)`, `mcp__playwright__*` e `Read`/`Write`/`Edit`. Sem `Bash(*)`.
-- `consultar.mjs`: recusa o que não começar por `SELECT`, `WITH`, `SHOW` ou `EXPLAIN`; usa `QA_BANCO_*`;
-  devolve no máximo 200 linhas.
+- `consultar.mjs`: recusa o que não começar por `SELECT`, `WITH`, `SHOW` ou `EXPLAIN` e o que começar por `/*!`
+  ou `/*+`; um comando só, transação `READ ONLY`, `MAX_EXECUTION_TIME` de 30 s, TLS obrigatório; usa
+  `QA_BANCO_*`; devolve no máximo 200 linhas. A trava de verdade é o usuário só de leitura (no MySQL 8, `WITH`
+  pode preceder `UPDATE`/`DELETE`).
+- Layout no container: kit em `/opt/tester` (pasta de trabalho da sessão, porque as permissões de
+  `npx playwright test` e `node consultar.mjs` dependem dela), `NODE_PATH=/opt/tester/node_modules`, rodada em
+  `/rodada`, catálogos em `/catalogos`. `subir-tela.sh` sobe Xvfb, x11vnc (`-localhost -viewonly`) e websockify,
+  com logs em `/tmp`; `entrypoint.sh` cria a sessão vazia e chama o `claude`.
+- Login do MCP: o MCP nunca recebe a senha. O tester escreve `entrar.spec.ts`, que faz o login por
+  `process.env` e grava a sessão em `/tmp/sessao.json`; o MCP roda com `--isolated --storage-state` nesse arquivo.
+- Evidências: cada caso roda com `--output=/rodada/resultados/<id>` (o Playwright apaga o `outputDir` a cada
+  execução) e o relatório HTML com `open: 'never'`.
+- `settings-tester.json`: escrita liberada só por `Edit(//rodada/**)`; `deny` de leitura em `/proc`, `/home`,
+  `/tmp` e pastas do sistema.
+- Versões fixas em 16/12: `@playwright/test` 1.66.0, imagem `mcr.microsoft.com/playwright:v1.66.0-noble`,
+  `@playwright/mcp` 0.0.87 (mesmo Chromium, revisão 1259), `mysql2` 3.27.0. Pacotes do apt (xvfb, x11vnc,
+  novnc, websockify) sem versão fixa.
+- `schema_planejador.json` tem também `perguntas`, que alimenta a seção "Perguntas sem gabarito" do
+  `relatorio_qa`; o `plano_md` termina com `## Permissões`. As tags `<preparo_do_banco>` e `<revisao_de_codigo>`
+  entram em `util.TAGS_DO_PROMPT`.
 - Prompts: admin faz a Fase 1 como admin e a Fase 2 editando o perfil **"TESTE - CAUÃ PERMISSÕES"** pela tela,
   com print e `consultar` em `CF_PERMISSAO_ATRIBUICAO`. Permissões entra como a persona e lê
   `permissoes-aplicadas.md`. Todos têm `Nunca altere um expect para o teste passar.` e só leem a senha por
@@ -167,12 +187,23 @@ também quando a revisão deu `FALHA` ou `TETO_PASSOS`: uma etapa não depende d
   imagem base.
 - A porta é publicada só em `127.0.0.1` (`--publish 127.0.0.1:<porta>:8080`).
 - O log do ERP (`ErpNaoSubiu.log`) é texto da branch: passa por `util.neutralizar` e pela conferência de
-  credenciais antes de virar achado (B4/B5).
+  credenciais antes de virar achado (B4/B5). A conferência inclui o `<username>` e o `<password>` de cada
+  `<server>` do `settings.xml`: um `pom.xml` hostil pode imprimir o token no log e falhar de propósito.
+- Na dúvida entre culpa da branch e infraestrutura, é `Infra` (não devolve): teto esgotado com o container vivo,
+  OOM, Docker que não responde e log vazio são `Infra`. Dependência inexistente declarada pela branch
+  (`Could not resolve dependencies`) também cai em `Infra` e termina em desistência, não em reprovação: risco
+  aceito.
 
 ### Riscos aceitos
 
-1. **Sem isolamento de rede**, como no revisor. Uma injeção de prompt no chamado pode vazar o login da persona e
-   o usuário de leitura do MySQL. As duas são credenciais de dev e teste.
+1. **Conluio entre a branch e o chamado.** O tester só sai pelo container de saída (B-D9), mas alcança o ERP, que
+   roda a branch e tem saída livre. Uma branch hostil que escute numa porta e repasse para fora, combinada com
+   um chamado hostil que mande o tester enviar o token a essa porta, vaza o token. Exige controlar o código da
+   branch (um dev da casa). O revisor, que não executa código, continua com saída livre, como hoje.
+1b. **O tester executa código no container** (o `.spec.ts` que escreve e o MCP do Playwright).
+   `settings-tester.json` sem `Bash(*)` e com `deny` de leitura é só para o modelo não tentar; a barreira é o
+   container (uid 10001, `--cap-drop ALL`, sem socket do Docker, sem tokens do Jira e do Bitbucket) mais a saída
+   restrita. `browser_run_code_unsafe` fica bloqueada mesmo assim.
 2. **A branch roda no container do ERP, como root, com a senha de escrita do `.137`,** que o `AtualizarErp`
    precisa. É o mesmo que acontece quando um dev sobe a branch. O `-e NOME` só tira a senha da linha de comando
    do host: ela continua visível em `docker inspect` e dentro do container.
@@ -190,8 +221,8 @@ também quando a revisão deu `FALHA` ou `TETO_PASSOS`: uma etapa não depende d
   - `headless: false` no `playwright.config.ts`;
   - `mcp-playwright.json` sem `--headless`;
   - `settings-tester.json` sem `Bash(*)`;
-  - `view_only=1` na URL do noVNC;
-  - portas publicadas só em `127.0.0.1`;
+  - `view_only=1` na URL do noVNC (B4, junto com `comando_tester`);
+  - portas publicadas só em `127.0.0.1` (B3 para o ERP, B4 para o tester);
   - nenhuma senha com valor na linha de comando, nem no `preparar-maquina.ps1`.
 - Com `REVISOR_TESTE_USUARIO=false`, a suíte atual passa sem mudança.
 - O primeiro teste real é o passo do Cauã, descrito no critério de pronto.
@@ -220,3 +251,7 @@ B1, B2 e B3 não dependem uma da outra e podem ir para sub-agentes em paralelo.
    `br.com.controlese.jetty.StartApp`, a porta 8080 e o `/wicket` como sinal de pronto; o build
    (`-Dskip.angular.build`, `npm run build:prod`, plugin de git no `pom.xml`, `.npmrc` com token); 6 GB de
    memória; fuso (`-Duser.timezone`).
+5. Os títulos das seções do relatório do "DESIGN §8": até chegarem, os prompts usam Resumo, Casos, Achados e
+   Dados não limpos (`prompts_qa.SECOES_DO_RELATORIO`, tirados do `schema_tester.json`).
+6. Confirmar que o perfil "TESTE - CAUÃ PERMISSÕES" existe no banco de dev e que os uuids das permissões aparecem
+   no código da branch, como o prompt do planejador supõe.

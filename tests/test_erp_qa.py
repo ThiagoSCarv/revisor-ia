@@ -12,6 +12,9 @@ from revisor_ia.agente import ErroDocker
 from revisor_ia.vigia import Pendente
 
 RODADA = erp_qa.NomeDaRodada.da_pendente(Pendente("PROJ-1", "2026-12-14T10:00:00.000-0300"))
+ERP = "revisor-erp-proj-1-20261214100000"
+SAIDA = "revisor-saida-proj-1-20261214100000"
+REDE = "revisor-qa-proj-1-20261214100000"
 CONFIG_ERP = config_teste(banco_host="192.0.2.10", banco_schema="erp", banco_usuario="orq",
                           banco_senha="senha-banco-segredo-1", maven_settings="/opt/m2/settings.xml")
 
@@ -183,13 +186,14 @@ def test_200_conta_como_pronto_e_fecha_a_resposta():
     assert abrir.abertas[0].fechada
 
 
-def test_comando_publica_so_em_127_e_liga_o_erp_na_rede_da_rodada():
+def test_comando_publica_so_em_127_e_sobe_o_erp_na_bridge():
+    # A rede da rodada é --internal: sem saída e sem porta publicada. O ERP entra nela depois, pelo connect.
     linha = erp_qa.comando_erp(CONFIG_ERP, RODADA, "/b/trabalho/qa/x/erp")
     texto = " ".join(linha)
     assert linha[:3] == ["docker", "run", "-d"] and "--rm" not in linha
     assert linha[linha.index("--name") + 1] == "revisor-erp-proj-1-20261214100000"
-    assert linha[linha.index("--network") + 1] == "revisor-qa-proj-1-20261214100000"
-    assert linha[linha.index("--network-alias") + 1] == "erp"
+    assert linha[linha.index("--network") + 1] == "bridge"
+    assert "--network-alias" not in linha
     assert linha[linha.index("--publish") + 1] == "127.0.0.1:8090:8080"
     assert "/opt/m2/settings.xml:/run/erp-qa/settings.xml:ro" not in texto  # -v criaria uma pasta se sumir
     for trecho in ("-v /b/trabalho/qa/x/erp:/fonte:ro",
@@ -306,12 +310,15 @@ def test_sobe_o_erp_da_branch_entrega_as_urls_e_derruba_tudo_no_fim(tmp_path, mo
     with subir(repo, head, docker, esperar) as urls:
         assert (pasta_do_erp(tmp_path) / "src" / "B.java").exists()
         assert (pasta_do_erp(tmp_path) / "CLAUDE.md").exists()  # o build lê a árvore inteira
-        assert docker.resumo() == ["rm -f", "network rm", "network create", "run -d"]
+        assert docker.resumo() == ["rm -f", "network rm", "network create", "rm -f", "run -d", "network connect",
+                                   "run -d", "network connect"]
+        assert ["docker", "network", "create", "--internal", REDE] in docker.linhas()
+        assert docker.linhas()[5] == ["docker", "network", "connect", "--alias", "saida", REDE, SAIDA]
+        assert docker.linhas()[-1] == ["docker", "network", "connect", "--alias", "erp", REDE, ERP]
     assert urls == erp_qa.UrlsDoErp(interna="http://erp:8080", externa="http://127.0.0.1:8090")
     assert esperar.chamadas == [("http://127.0.0.1:8090/wicket", 600)]
-    assert docker.resumo()[-2:] == ["rm -f", "network rm"]
-    assert docker.linhas()[-2:] == [["docker", "rm", "-f", "revisor-erp-proj-1-20261214100000"],
-                                    ["docker", "network", "rm", "revisor-qa-proj-1-20261214100000"]]
+    assert docker.linhas()[-3:] == [["docker", "rm", "-f", SAIDA], ["docker", "rm", "-f", ERP, SAIDA],
+                                    ["docker", "network", "rm", REDE]]
     assert not pasta_do_erp(tmp_path).exists()
     assert str(pasta_do_erp(tmp_path)) not in repo.git("worktree", "list")
 
@@ -321,8 +328,10 @@ def test_docker_run_leva_a_senha_so_no_ambiente_e_a_fonte_so_para_leitura(tmp_pa
     docker = DockerFalso()
     with subir(repo, head, docker, EsperarFalso()):
         pass
-    linha, opcoes = next((linha, opcoes) for linha, opcoes in docker.chamadas if linha[1] == "run")
+    linha, opcoes = next((linha, opcoes) for linha, opcoes in docker.chamadas
+                         if linha[1] == "run" and linha[-1] == "revisor-ia-erp-qa:fase1")
     assert opcoes["env"]["DB_PASS"] == "senha-banco-segredo-1"
+    assert all("DB_PASS" not in opcoes["env"] for linha, opcoes in docker.chamadas if linha[1:3] == ["network", "connect"])
     assert "senha-banco-segredo-1" not in " ".join(linha)
     assert linha[linha.index("-v") + 1] == f"{pasta_do_erp(tmp_path)}:/fonte:ro"
 
@@ -346,8 +355,8 @@ def test_erp_que_nao_fica_pronto_sobe_erp_nao_subiu_com_o_log_e_limpa_tudo(tmp_p
     with pytest.raises(erp_qa.ErpNaoSubiu) as erro, subir(repo, head, docker, EsperarFalso(pronto=False)):
         pytest.fail("o corpo do with não roda sem o ERP no ar")
     assert "COMPILATION ERROR" in erro.value.log
-    assert docker.linhas()[-4] == ["docker", "inspect", "-f", FORMATO_ESTADO, "revisor-erp-proj-1-20261214100000"]
-    assert docker.resumo()[-3:] == ["logs --tail", "rm -f", "network rm"]
+    assert docker.linhas()[-5] == ["docker", "inspect", "-f", FORMATO_ESTADO, ERP]
+    assert docker.resumo()[-4:] == ["logs --tail", "rm -f", "rm -f", "network rm"]
     assert not pasta_do_erp(tmp_path).exists()
 
 
@@ -388,6 +397,27 @@ def test_rede_que_nao_cria_sobe_infra_sem_rodar_o_container(tmp_path, monkeypatc
         pytest.fail("o corpo do with não roda sem o ERP no ar")
     assert docker.resumo() == ["rm -f", "network rm", "network create", "rm -f", "network rm"]
     assert not pasta_do_erp(tmp_path).exists()
+
+
+def test_erp_que_nao_entra_na_rede_da_rodada_sobe_infra_e_limpa_tudo(tmp_path, monkeypatch):
+    repo, head = repo_com_branch(tmp_path, monkeypatch)
+    docker = DockerFalso({("network", "connect", "--alias", "erp"): (1, "", "Error response from daemon: sem rede")})
+    esperar = EsperarFalso()
+    with pytest.raises(erp_qa.Infra, match="sem rede"), subir(repo, head, docker, esperar):
+        pytest.fail("o corpo do with não roda sem o ERP no ar")
+    assert esperar.chamadas == []
+    assert docker.linhas()[-3:] == [["docker", "rm", "-f", SAIDA], ["docker", "rm", "-f", ERP, SAIDA],
+                                    ["docker", "network", "rm", REDE]]
+    assert not pasta_do_erp(tmp_path).exists()
+
+
+def test_saida_que_nao_sobe_e_infra_sem_rodar_o_erp(tmp_path, monkeypatch):
+    repo, head = repo_com_branch(tmp_path, monkeypatch)
+    docker = DockerFalso({("network", "connect", "--alias", "saida"): (1, "", "Error response from daemon: x")})
+    with pytest.raises(erp_qa.Infra), subir(repo, head, docker, EsperarFalso()):
+        pytest.fail("o corpo do with não roda sem a saída no ar")
+    assert [linha for linha in docker.linhas() if linha[-1] == "revisor-ia-erp-qa:fase1"] == []
+    assert docker.resumo()[-2:] == ["rm -f", "network rm"]
 
 
 def test_sobra_de_rodada_interrompida_e_limpa_antes_de_subir(tmp_path, monkeypatch):

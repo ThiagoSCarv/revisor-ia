@@ -21,9 +21,10 @@ from http import HTTPStatus
 from typing import Any
 
 from .agente import ErroDocker, ambiente_minimo
-from .config import IMAGEM_ERP_QA, PREFIXO_ERP, PREFIXO_REDE, Configuracao, locais
+from .config import IMAGEM_ERP_QA, PREFIXO_ERP, PREFIXO_REDE, PREFIXO_SAIDA, Configuracao, locais
 from .constantes import LIMITE_MENSAGEM_ERRO
 from .preparador import ErroGit, Git, limpar_worktree
+from .saida_qa import saida_no_ar
 from .vigia import Pendente
 
 # Comparados sem diferenciar maiúsculas: Maven, npm, rede, disco e o banco do ERP, nada que a branch controle.
@@ -137,6 +138,9 @@ class NomeDaRodada:
     def rede(self) -> str:
         return f"{PREFIXO_REDE}{self.valor}"
 
+    def saida(self) -> str:
+        return f"{PREFIXO_SAIDA}{self.valor}"
+
     def pasta_do_erp(self, dir_trabalho: str) -> str:
         return os.path.join(dir_trabalho, PASTA_QA, self.valor, "erp")
 
@@ -204,10 +208,11 @@ def ambiente_erp(config: Configuracao) -> dict[str, str]:
 
 
 def comando_erp(config: Configuracao, rodada: NomeDaRodada, pasta_do_erp: str) -> list[str]:
-    """`docker run -d` sem `--rm`: o log continua legível depois que o container morre; quem remove é `erp_no_ar`."""
+    """`docker run -d` sem `--rm`: o log continua legível depois que o container morre; quem remove é `erp_no_ar`.
+    Sobe na `bridge`, que tem saída (Artifactory, npm, banco) e publica a porta; a rede da rodada, `--internal`,
+    não faz nenhuma das duas, e o ERP entra nela depois, pelo `docker network connect`."""
     return [
-        "docker", "run", "-d", "--name", rodada.container(),
-        "--network", rodada.rede(), "--network-alias", APELIDO_NA_REDE,
+        "docker", "run", "-d", "--name", rodada.container(), "--network", "bridge",
         "--publish", f"127.0.0.1:{config.porta_erp_qa}:{PORTA_INTERNA}",
         "--memory", MEMORIA_ERP, "--memory-swap", MEMORIA_ERP, "--security-opt", "no-new-privileges",
         "-v", f"{pasta_do_erp}:{DIR_FONTE}:ro",
@@ -280,9 +285,9 @@ def _criar_worktree(git: Git, head: str, pasta: str) -> None:
 
 
 def _limpar(docker: Docker, git: Git, rodada: NomeDaRodada, pasta: str) -> None:
-    """Container, worktree e rede, nessa ordem (a rede só sai sem container ligado). Nunca levanta, para não
-    esconder o erro de quem chamou."""
-    docker.tentar(["docker", "rm", "-f", rodada.container()])
+    """Containers (ERP e saída), worktree e rede, nessa ordem (a rede só sai sem container ligado). Nunca levanta,
+    para não esconder o erro de quem chamou."""
+    docker.tentar(["docker", "rm", "-f", rodada.container(), rodada.saida()])
     _remover_worktree(git, pasta)
     with contextlib.suppress(OSError):  # a pasta da rodada, se ficou vazia
         os.rmdir(os.path.dirname(pasta))
@@ -325,18 +330,32 @@ def _esperar_pronto(config: Configuracao, rodada: NomeDaRodada, docker: Docker, 
 
 
 @contextlib.contextmanager
-def erp_no_ar(config: Configuracao, git: Git, head: str, rodada: NomeDaRodada, executar=subprocess.run,
-              esperar=aguardar_pronto) -> Iterator[UrlsDoErp]:
-    """O ERP do commit `head` no ar durante o `with`, na rede `revisor-qa-<rodada>`. Sobe `Infra` ou `ErpNaoSubiu`
-    se não ficar pronto. Container, worktree e rede saem no fim, também com erro; a sobra de uma rodada
-    interrompida sai antes de subir."""
-    docker = Docker(executar)
-    pasta = _pasta_no_host(rodada)
+def _rede_da_rodada(docker: Docker, git: Git, rodada: NomeDaRodada, pasta: str) -> Iterator[None]:
+    """A rede `--internal` da rodada, sem saída. Ela, os containers e a worktree saem no fim, também com erro; a
+    sobra de uma rodada interrompida sai antes de criar."""
     _limpar(docker, git, rodada, pasta)
     try:
-        docker.rodar(["docker", "network", "create", rodada.rede()])
-        _criar_worktree(git, head, pasta)
-        docker.rodar(comando_erp(config, rodada, pasta), ambiente_erp(config))
-        yield _esperar_pronto(config, rodada, docker, esperar)
+        docker.rodar(["docker", "network", "create", "--internal", rodada.rede()])
+        yield
     finally:
         _limpar(docker, git, rodada, pasta)
+
+
+def _subir_erp(config: Configuracao, git: Git, head: str, rodada: NomeDaRodada, docker: Docker, pasta: str,
+               esperar) -> UrlsDoErp:
+    _criar_worktree(git, head, pasta)
+    docker.rodar(comando_erp(config, rodada, pasta), ambiente_erp(config))
+    docker.rodar(["docker", "network", "connect", "--alias", APELIDO_NA_REDE, rodada.rede(), rodada.container()])
+    return _esperar_pronto(config, rodada, docker, esperar)
+
+
+@contextlib.contextmanager
+def erp_no_ar(config: Configuracao, git: Git, head: str, rodada: NomeDaRodada, executar=subprocess.run,
+              esperar=aguardar_pronto) -> Iterator[UrlsDoErp]:
+    """A rodada no ar durante o `with`: a rede `revisor-qa-<rodada>` (`--internal`), a saída restrita
+    (`saida_qa`) e o ERP do commit `head`, que roda na `bridge` e entra na rede com o apelido `erp`. Sobe `Infra`
+    ou `ErpNaoSubiu` se não ficar pronto. Tudo sai no fim, também com erro."""
+    docker = Docker(executar)
+    pasta = _pasta_no_host(rodada)
+    with _rede_da_rodada(docker, git, rodada, pasta), saida_no_ar(config, rodada, docker):
+        yield _subir_erp(config, git, head, rodada, docker, pasta, esperar)

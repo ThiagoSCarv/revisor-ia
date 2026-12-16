@@ -47,6 +47,13 @@ VOLUME_NODE = "revisor-node"
 MEMORIA_ERP = "6g"
 TIMEOUT_DOCKER_S = 120
 LINHAS_DO_LOG = 200
+FORMATO_ESTADO = "{{.State.Running}} {{.State.OOMKilled}} {{.State.ExitCode}}"
+CAMPOS_DO_ESTADO = 3
+CODIGO_MORTO_PELO_KERNEL = "137"  # SIGKILL: o OOM killer do kernel ou o limite de memória do container
+MOTIVO_TETO = (f"o ERP não respondeu em {TETO_BOOT_S} s com o container no ar (cache frio, disco ou rede lentos), "
+               "sem culpa da branch")
+MOTIVO_SEM_MEMORIA = "o container do ERP foi morto por falta de memória"
+MOTIVO_DOCKER_MUDO = "o Docker não informou o estado do container do ERP"
 MSG_SEM_BASE = ("o ERP da branch só sobe com REVISOR_DIR_BASE (modo PyCharm): no modo container, a pasta de "
                 "trabalho é um volume que o docker run do host não monta")
 # Sem proxy: um HTTP_PROXY da máquina mandaria o pedido a 127.0.0.1 para o proxy.
@@ -66,7 +73,8 @@ class Infra(FalhaDoErp):
 
 
 class ErpNaoSubiu(FalhaDoErp):
-    """A branch não compila ou o ERP não respondeu no teto: vira achado bloqueante (`TESTE_REPROVADO`)."""
+    """O container parou sem sinal de infra (a branch não compila ou o ERP caiu ao subir): vira achado bloqueante
+    (`TESTE_REPROVADO`)."""
 
 
 def classificar_falha(log: str) -> type[FalhaDoErp]:
@@ -78,6 +86,33 @@ def classificar_falha(log: str) -> type[FalhaDoErp]:
     if any(sinal in minusculo for sinal in SINAIS_DE_INFRA):
         return Infra
     return ErpNaoSubiu
+
+
+@dataclass(frozen=True)
+class EstadoDoContainer:
+    """O `docker inspect -f FORMATO_ESTADO` do container do ERP quando a espera desistiu: "rodando oom código"."""
+    saida: str
+
+    def motivo_de_infra(self) -> str:
+        """O que tira a culpa da branch (teto com o container no ar, falta de memória, Docker mudo); vazio se nada
+        tirar."""
+        partes = self.saida.split()
+        if len(partes) != CAMPOS_DO_ESTADO:
+            return MOTIVO_DOCKER_MUDO
+        rodando, sem_memoria, codigo = partes
+        if rodando == "true":
+            return MOTIVO_TETO
+        if sem_memoria == "true" or codigo == CODIGO_MORTO_PELO_KERNEL:
+            return MOTIVO_SEM_MEMORIA
+        return ""
+
+
+def falha_do_erp(log: str, estado: EstadoDoContainer) -> FalhaDoErp:
+    """`Infra` se o estado do container ou o log tirarem a culpa da branch; senão, `ErpNaoSubiu`."""
+    motivo = estado.motivo_de_infra()
+    if motivo:
+        return Infra(f"{log}\n{motivo}")
+    return classificar_falha(log)(log)
 
 
 @dataclass(frozen=True)
@@ -250,12 +285,13 @@ def _limpar(docker: Docker, git: Git, rodada: NomeDaRodada, pasta: str) -> None:
 
 
 def _esperar_pronto(config: Configuracao, rodada: NomeDaRodada, docker: Docker, esperar) -> UrlsDoErp:
-    """As URLs, se o `/wicket` responder 200 no teto; senão, o fim do log do container decide a exceção."""
+    """As URLs, se o `/wicket` responder 200 no teto; senão, o estado e o fim do log do container decidem a
+    exceção."""
     urls = urls_do_erp(config)
     if esperar(f"{urls.externa}{CAMINHO_PRONTO}", TETO_BOOT_S, lambda: docker.vivo(rodada.container())):
         return urls
-    log_do_erp = docker.fim_do_log(rodada.container())
-    raise classificar_falha(log_do_erp)(log_do_erp)
+    estado = EstadoDoContainer(docker.inspecionar(rodada.container(), FORMATO_ESTADO))
+    raise falha_do_erp(docker.fim_do_log(rodada.container()), estado)
 
 
 @contextlib.contextmanager

@@ -48,6 +48,27 @@ def test_log_vazio_nao_e_culpa_da_branch(log):
     assert erp_qa.classificar_falha(log) is erp_qa.Infra
 
 
+@pytest.mark.parametrize(("estado", "trecho"), [
+    ("true false 0", "600 s"),  # o teto acabou com o container no ar: cache frio, disco lento
+    ("false true 137", "memória"), ("false false 137", "memória"), ("false true 1", "memória"),
+    ("", "Docker"), ("lixo", "Docker"),  # o Docker não respondeu
+])
+def test_estado_do_container_que_tira_a_culpa_da_branch_e_infra(estado, trecho):
+    erro = erp_qa.falha_do_erp("[ERROR] COMPILATION ERROR\n", erp_qa.EstadoDoContainer(estado))
+    assert isinstance(erro, erp_qa.Infra) and trecho in str(erro)
+    assert "COMPILATION ERROR" in erro.log
+
+
+def test_container_parado_sem_sinal_de_infra_e_culpa_da_branch():
+    erro = erp_qa.falha_do_erp("[ERROR] COMPILATION ERROR\n", erp_qa.EstadoDoContainer("false false 1"))
+    assert isinstance(erro, erp_qa.ErpNaoSubiu) and erro.log == "[ERROR] COMPILATION ERROR\n"
+
+
+def test_container_parado_com_sinal_de_infra_no_log_e_infra():
+    erro = erp_qa.falha_do_erp("npm ERR! code ETIMEDOUT\n", erp_qa.EstadoDoContainer("false false 1"))
+    assert isinstance(erro, erp_qa.Infra)
+
+
 def test_falha_guarda_o_log_inteiro_e_mostra_so_o_fim():
     log = "início " * 200 + "BUILD FAILURE"
     erro = erp_qa.ErpNaoSubiu(log)
@@ -313,19 +334,37 @@ def test_a_espera_pergunta_ao_docker_se_o_container_da_rodada_vive(tmp_path, mon
                                        "revisor-erp-proj-1-20261214100000"]
 
 
+PARADO = (0, "false false 1\n", "")
+FORMATO_ESTADO = "{{.State.Running}} {{.State.OOMKilled}} {{.State.ExitCode}}"
+
+
 def test_erp_que_nao_fica_pronto_sobe_erp_nao_subiu_com_o_log_e_limpa_tudo(tmp_path, monkeypatch):
     repo, head = repo_com_branch(tmp_path, monkeypatch)
-    docker = DockerFalso({("logs",): (0, "[ERROR] COMPILATION ERROR\n", "")})
+    docker = DockerFalso({("logs",): (0, "[ERROR] COMPILATION ERROR\n", ""), ("inspect",): PARADO})
     with pytest.raises(erp_qa.ErpNaoSubiu) as erro, subir(repo, head, docker, EsperarFalso(pronto=False)):
         pytest.fail("o corpo do with não roda sem o ERP no ar")
     assert "COMPILATION ERROR" in erro.value.log
+    assert docker.linhas()[-4] == ["docker", "inspect", "-f", FORMATO_ESTADO, "revisor-erp-proj-1-20261214100000"]
     assert docker.resumo()[-3:] == ["logs --tail", "rm -f", "network rm"]
     assert not pasta_do_erp(tmp_path).exists()
 
 
+@pytest.mark.parametrize("inspect", [(0, "true false 0\n", ""), (0, "false true 137\n", ""),
+                                     (1, "", "Cannot connect to the Docker daemon"),
+                                     subprocess.TimeoutExpired("docker", 120)])
+def test_teto_com_o_container_no_ar_oom_ou_docker_mudo_sobe_infra_com_o_log(tmp_path, monkeypatch, inspect):
+    repo, head = repo_com_branch(tmp_path, monkeypatch)
+    docker = DockerFalso({("logs",): (0, "[INFO] Building jar\n", ""), ("inspect",): inspect})
+    with pytest.raises(erp_qa.Infra) as erro, subir(repo, head, docker, EsperarFalso(pronto=False)):
+        pytest.fail("o corpo do with não roda sem o ERP no ar")
+    assert "Building jar" in erro.value.log
+    assert docker.resumo()[-2:] == ["rm -f", "network rm"]
+
+
 def test_sinal_de_infra_no_log_sobe_infra(tmp_path, monkeypatch):
     repo, head = repo_com_branch(tmp_path, monkeypatch)
-    docker = DockerFalso({("logs",): (0, "[ERROR] Could not transfer artifact br.com:lib:pom:2.1\n", "")})
+    docker = DockerFalso({("logs",): (0, "[ERROR] Could not transfer artifact br.com:lib:pom:2.1\n", ""),
+                          ("inspect",): PARADO})
     with pytest.raises(erp_qa.Infra), subir(repo, head, docker, EsperarFalso(pronto=False)):
         pytest.fail("o corpo do with não roda sem o ERP no ar")
     assert docker.resumo()[-2:] == ["rm -f", "network rm"]

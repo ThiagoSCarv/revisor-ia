@@ -804,6 +804,96 @@ def test_zip_acima_do_limite_de_anexo_nem_e_aberto(tmp_path, monkeypatch):
     assert [anexo[1] for anexo in jira.anexos] == ["relatorio-qa-PROJ-1.md"]
 
 
+def _vigiar_membros_lidos(monkeypatch):
+    lidos = []
+    original = zipfile.ZipFile.open
+
+    def open_vigiado(self, nome, *args, **kwargs):
+        lidos.append(getattr(nome, "filename", nome))
+        return original(self, nome, *args, **kwargs)
+
+    monkeypatch.setattr(zipfile.ZipFile, "open", open_vigiado)
+    return lidos
+
+
+def _trace_com_print_grande(caminho, senha):
+    with zipfile.ZipFile(caminho, "w") as arquivo:
+        arquivo.writestr("resources/tela.png", b"\x89PNG" + b"\0" * 2_000_000)
+        arquivo.writestr("resources/tela.JPEG", b"\xff\xd8" + b"\0" * 1000)
+        arquivo.writestr("video.webm", b"\x1a\x45" + b"\0" * 1000)
+        arquivo.writestr("trace.trace", json.dumps({"method": "fill", "params": {"value": senha}}))
+    return caminho
+
+
+def test_senha_no_trace_e_achada_sem_ler_print_nem_video_do_zip(tmp_path, monkeypatch):
+    trace = _trace_com_print_grande(tmp_path / "trace.zip", "persona-123")
+    lidos = _vigiar_membros_lidos(monkeypatch)
+    config = config_qa()
+    assert evidencias_publicaveis([trace], config.credenciais(), config.credenciais_teste(),
+                                  pasta=tmp_path) == ([], ["trace.zip"])
+    assert lidos == ["trace.trace"]
+    lidos.clear()
+    jira = FakeJira()
+    assert publicar_teste_usuario(jira, config, contexto(), RELATORIO, comentario_qa(), [trace], False,
+                                  completo=True, aviso_banco=None, pasta=tmp_path) == Resultado.CREDENCIAL
+    assert lidos == ["trace.trace"]
+    assert jira.anexos == []
+
+
+def test_limite_do_zip_conta_tambem_os_prints(tmp_path, monkeypatch):
+    trace = _trace_com_print_grande(tmp_path / "trace.zip", "sem-senha")
+    lidos = _vigiar_membros_lidos(monkeypatch)
+    monkeypatch.setattr(publicador, "LIMITE_ZIP_DESCOMPACTADO", 1_000_000)
+    assert evidencias_publicaveis([trace], {}, pasta=tmp_path) == ([], ["trace.zip"])
+    assert lidos == []
+
+
+def test_zip_limpo_com_print_vai_sem_o_print_ser_lido(tmp_path, monkeypatch):
+    trace = _trace_com_print_grande(tmp_path / "trace.zip", "sem-senha")
+    lidos = _vigiar_membros_lidos(monkeypatch)
+    config = config_qa()
+    assert evidencias_publicaveis([trace], config.credenciais(), config.credenciais_teste(),
+                                  pasta=tmp_path) == ([trace], [])
+    assert lidos == ["trace.trace"]
+
+
+def test_zip_com_membro_do_meio_corrompido_nao_vai(tmp_path):
+    corrompido = _zip_com_deflate_corrompido(tmp_path / "trace.zip")
+    with zipfile.ZipFile(corrompido, "a") as arquivo:
+        arquivo.writestr("depois.trace", "sem senha")
+    assert evidencias_publicaveis([corrompido], {}, pasta=tmp_path) == ([], ["trace.zip"])
+
+
+def test_senha_em_uma_de_duas_evidencias_descarta_a_publicacao(tmp_path):
+    limpo = tmp_path / "a.zip"
+    with zipfile.ZipFile(limpo, "w") as arquivo:
+        arquivo.writestr("trace.trace", '{"method":"click"}')
+    vazou = tmp_path / "b.zip"
+    with zipfile.ZipFile(vazou, "w") as arquivo:
+        arquivo.writestr("trace.trace", '{"method":"fill","params":{"value":"admin-456"}}')
+    jira = FakeJira()
+    assert publicar_teste_usuario(jira, config_qa(), contexto(), RELATORIO, comentario_qa(), [limpo, vazou], False,
+                                  completo=True, aviso_banco=None, pasta=tmp_path) == Resultado.CREDENCIAL
+    assert jira.anexos == []
+    [texto] = textos_dos_comentarios(jira)
+    assert "admin-456" not in texto
+
+
+def test_credencial_reportada_segue_a_ordem_das_credenciais(tmp_path):
+    primeira = tmp_path / "a.md"
+    primeira.write_text("digitou admin-456", encoding="utf-8")
+    segunda = tmp_path / "b.md"
+    segunda.write_text("digitou persona-123", encoding="utf-8")
+    config = config_qa()
+    jira = FakeJira()
+    publicar_teste_usuario(jira, config, contexto(), RELATORIO, comentario_qa(), [primeira, segunda], False,
+                           completo=True, aviso_banco=None, pasta=tmp_path)
+    jira_invertido = FakeJira()
+    publicar_teste_usuario(jira_invertido, config, contexto(), RELATORIO, comentario_qa(), [segunda, primeira],
+                           False, completo=True, aviso_banco=None, pasta=tmp_path)
+    assert textos_dos_comentarios(jira) == textos_dos_comentarios(jira_invertido)
+
+
 def test_teste_incompleto_sem_devolucao_nao_e_ok(tmp_path):
     jira = FakeJira()
     assert publicar_teste_usuario(jira, config_qa(), contexto(), RELATORIO, comentario_qa(), [], False,

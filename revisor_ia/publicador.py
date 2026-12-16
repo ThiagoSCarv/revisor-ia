@@ -291,15 +291,24 @@ def _variantes_da_credencial(valor: str) -> set[str]:
     return variantes
 
 
-def credencial_vazada(saida: dict, credenciais: dict[str, str], exatas: dict[str, str] | None = None) -> str | None:
-    texto = "\n".join(_textos(saida))
-    compacto = re.sub(r"\s", "", texto)
+def _alvos_da_conferencia(credenciais: dict[str, str],
+                          exatas: dict[str, str] | None = None) -> list[tuple[str, set[str]]]:
+    """[(nome, variantes)] na ordem de conferência: monte uma vez e procure em quantos textos for preciso."""
     candidatas = [(nome, valor) for nome, valor in credenciais.items() if len(valor) >= TAMANHO_MINIMO_CREDENCIAL]
     candidatas += [(nome, valor) for nome, valor in (exatas or {}).items() if valor]
-    for nome, valor in candidatas:
-        if any(variante in texto or variante in compacto for variante in _variantes_da_credencial(valor)):
+    return [(nome, _variantes_da_credencial(valor)) for nome, valor in candidatas]
+
+
+def _procurar_credencial(texto: str, alvos: list[tuple[str, set[str]]]) -> str | None:
+    compacto = re.sub(r"\s", "", texto)
+    for nome, variantes in alvos:
+        if any(variante in texto or variante in compacto for variante in variantes):
             return nome
     return None
+
+
+def credencial_vazada(saida: dict, credenciais: dict[str, str], exatas: dict[str, str] | None = None) -> str | None:
+    return _procurar_credencial("\n".join(_textos(saida)), _alvos_da_conferencia(credenciais, exatas))
 
 
 @contextmanager
@@ -445,42 +454,61 @@ def nome_do_relatorio_qa(chave: str) -> str:
     return f"relatorio-qa-{chave}.md"
 
 
-def _texto_do_zip(caminho: Path) -> str | None:
-    """Texto de todos os membros, ou None se a soma declarada passar do limite (a leitura para no tamanho declarado)."""
+SUFIXOS_SEM_TEXTO = (".png", ".jpg", ".jpeg", ".webp", ".webm")
+
+
+class _EvidenciaIlegivel(Exception):
+    pass
+
+
+def _credencial_no_zip(caminho: Path, alvos: list[tuple[str, set[str]]]) -> str | None:
+    """Confere um membro por vez, descartando o texto antes do próximo; print e vídeo nem são lidos. A soma declarada
+    de todos os membros (prints incluídos) passa do limite: ilegível, antes de ler qualquer um (a leitura de cada
+    membro para no tamanho declarado). Credencial dividida entre dois membros não é procurada."""
     with zipfile.ZipFile(caminho) as arquivo:
         membros = arquivo.infolist()
         if sum(membro.file_size for membro in membros) > LIMITE_ZIP_DESCOMPACTADO:
-            return None
-        return "\n".join(arquivo.read(membro).decode("utf-8", errors="replace") for membro in membros)
+            raise _EvidenciaIlegivel
+        for membro in membros:
+            if membro.is_dir() or posixpath.splitext(membro.filename)[1].lower() in SUFIXOS_SEM_TEXTO:
+                continue
+            vazada = _procurar_credencial(arquivo.read(membro).decode("utf-8", errors="replace"), alvos)
+            if vazada:
+                return vazada
+    return None
 
 
-def _texto_da_evidencia(caminho: Path) -> str | None:
-    """'' para print e vídeo (não há texto a conferir); None se a evidência de texto ou zip não pôde ser lida."""
+def _credencial_na_evidencia(caminho: Path, alvos: list[tuple[str, set[str]]]) -> str | None:
+    """Nome da credencial achada na evidência, ou None; print e vídeo soltos não têm texto (nem são lidos).
+    Levanta _EvidenciaIlegivel se o texto ou o zip não pôde ser lido."""
     sufixo = caminho.suffix.lower()
     try:
         if sufixo == ".md":
-            return caminho.read_text(encoding="utf-8", errors="replace")
+            return _procurar_credencial(caminho.read_text(encoding="utf-8", errors="replace"), alvos)
         if sufixo == ".zip":
-            return _texto_do_zip(caminho)
-    except Exception:  # zip corrompido sobe zlib.error, EOFError, NotImplementedError...: falha fechada
-        return None
-    return ""
+            return _credencial_no_zip(caminho, alvos)
+    except _EvidenciaIlegivel:
+        raise
+    except Exception as erro:  # zip corrompido sobe zlib.error, EOFError, NotImplementedError...: falha fechada
+        raise _EvidenciaIlegivel from erro
+    return None
 
 
-def _conferir_evidencias(caminhos: list[Path], pasta: Path) -> tuple[list[tuple[Path, str]], list[str]]:
-    """Filtro de tamanho e tipo primeiro (um zip grande nem é aberto); depois a leitura do que tem texto.
+def _conferir_evidencias(caminhos: list[Path], pasta: Path,
+                         alvos: list[tuple[str, set[str]]]) -> tuple[list[tuple[Path, str | None]], list[str]]:
+    """Filtro de tamanho e tipo primeiro (um zip grande nem é aberto); depois a conferência, evidência por evidência,
+    sem juntar o texto de uma com o de outra.
 
-    Devolve ((caminho, texto) das que podem ir, nomes das que não vão). Print e vídeo não têm como ser lidos.
+    Devolve ((caminho, credencial achada ou None) das legíveis, nomes das que não vão por tamanho, tipo ou leitura).
     """
     anexaveis, recusadas = separar_evidencias(caminhos, pasta=pasta)
-    lidas = []
+    legiveis = []
     for caminho in anexaveis:
-        texto = _texto_da_evidencia(caminho)
-        if texto is None:
+        try:
+            legiveis.append((caminho, _credencial_na_evidencia(caminho, alvos)))
+        except _EvidenciaIlegivel:
             recusadas.append(_nome_no_jira(caminho, pasta))
-        else:
-            lidas.append((caminho, texto))
-    return lidas, recusadas
+    return legiveis, recusadas
 
 
 def evidencias_publicaveis(caminhos: list[Path], credenciais: dict[str, str], exatas: dict[str, str] | None = None,
@@ -489,10 +517,10 @@ def evidencias_publicaveis(caminhos: list[Path], credenciais: dict[str, str], ex
 
     Rode antes de montar o relatório, para que as recusadas apareçam nele como não anexadas.
     """
-    lidas, recusadas = _conferir_evidencias(caminhos, pasta)
+    legiveis, recusadas = _conferir_evidencias(caminhos, pasta, _alvos_da_conferencia(credenciais, exatas))
     publicaveis = []
-    for caminho, texto in lidas:
-        if texto and credencial_vazada({"evidencia": texto}, credenciais, exatas):
+    for caminho, vazada in legiveis:
+        if vazada:
             recusadas.append(_nome_no_jira(caminho, pasta))
         else:
             publicaveis.append(caminho)
@@ -504,26 +532,31 @@ def publicar_teste_usuario(jira, config: Configuracao, ctx: Contexto, relatorio:
                            pasta: Path) -> str:
     """Publica o fechamento do teste de usuário; devolve só se `devolve`, com a devolução ligada e fora da sombra.
 
-    `evidencias` já deve vir de `evidencias_publicaveis`; a conferência se repete aqui como defesa: evidência
-    ilegível não vai, e credencial em qualquer parte descarta a publicação inteira. `completo` é falso quando algum
-    tester não rodou ou parou no meio: sem devolução, o resultado é TESTE_INCOMPLETO, nunca TESTE_OK.
+    `evidencias` já deve vir de `evidencias_publicaveis`; a conferência se repete aqui como defesa, uma evidência por
+    vez (e um membro de zip por vez), sem juntar os textos: evidência ilegível não vai, e credencial em qualquer parte
+    descarta a publicação inteira; a credencial reportada é a primeira na ordem de conferência entre as achadas.
+    `completo` é falso quando algum tester não rodou ou parou no meio: sem devolução, o resultado é TESTE_INCOMPLETO,
+    nunca TESTE_OK.
     `aviso_banco` é o falha_ao_devolver do preparo (sem segredo): vai também no aviso de credencial, que descarta o
     comentário normal. `pasta` é a da rodada: evidência que resolve para fora dela nem é lida (defesa, como em
     `evidencias_validas`), e o nome no Jira é o caminho relativo a ela (`nome_da_evidencia`).
     """
-    lidas, _ = _conferir_evidencias(_dentro_da_pasta(evidencias, pasta), pasta)
-    vazada = credencial_vazada({"relatorio": relatorio, "comentario": comentario,
-                                "evidencias": [texto for _, texto in lidas],
-                                "nomes": [_nome_no_jira(caminho, pasta) for caminho, _ in lidas]},
-                               config.credenciais(), config.credenciais_teste())
-    if vazada:
+    alvos = _alvos_da_conferencia(config.credenciais(), config.credenciais_teste())
+    legiveis, _ = _conferir_evidencias(_dentro_da_pasta(evidencias, pasta), pasta, alvos)
+    no_texto = _procurar_credencial("\n".join(_textos({
+        "relatorio": relatorio, "comentario": comentario,
+        "nomes": [_nome_no_jira(caminho, pasta) for caminho, _ in legiveis]})), alvos)
+    achadas = [vazada for vazada in [no_texto, *(vazada for _, vazada in legiveis)] if vazada]
+    if achadas:
+        ordem = [nome for nome, _ in alvos]
+        vazada = min(achadas, key=ordem.index)
         aviso = comentario_aviso(ctx.sombra, MSG_CREDENCIAL_TESTE.format(nome=vazada))
         if aviso_banco:
             aviso["content"].append(_paragrafo(_texto(aviso_banco, negrito=True)))
         comentar(jira, ctx.chave, aviso)
         return Resultado.CREDENCIAL
     # Evidências antes do relatório: uma recusada não deixa o relatório anexado sem o comentário que o explica.
-    nao_anexadas = anexar_evidencias(jira, ctx.chave, [caminho for caminho, _ in lidas], pasta=pasta)
+    nao_anexadas = anexar_evidencias(jira, ctx.chave, [caminho for caminho, _ in legiveis], pasta=pasta)
     anexar(jira, ctx.chave, nome_do_relatorio_qa(ctx.chave), relatorio)
     if nao_anexadas:
         comentario = {**comentario, "content": comentario["content"] + [_paragrafo(_texto(

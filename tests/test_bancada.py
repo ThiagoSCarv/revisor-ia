@@ -160,6 +160,50 @@ def test_infra_sem_migracao_sobe_sem_aviso(repo):
     assert erro.value.aviso_banco is None
 
 
+def _sem_plano():
+    return ({"planejador": (IDEMPOTENTE, FALHA, FALHA, FALHA)}, None, None)
+
+
+def _erp_nao_subiu():
+    return ({"planejador": (IDEMPOTENTE, PLANO_QA)}, ErpNaoSubiu("[ERROR] falhou"), None)
+
+
+def _limite_de_uso():
+    limite = resultado_cli(is_error=True, api_error_status=429, result="limit reached")
+    return ({"planejador": (IDEMPOTENTE, PLANO_QA), "tester": (limite,)}, None, agente.LimiteUso)
+
+
+def _erro_do_docker():
+    return ({"planejador": (IDEMPOTENTE, PLANO_QA), "tester": ((125, "", "Unable to find image"),)}, None,
+            agente.ErroDocker)
+
+
+def _resposta(item):
+    return resultado_cli(structured_output=item) if isinstance(item, dict) else item
+
+
+@pytest.mark.parametrize("caminho", [_sem_plano, _erp_nao_subiu, _limite_de_uso, _erro_do_docker],
+                         ids=["sem-plano", "erp-nao-subiu", "limite-de-uso", "erro-do-docker"])
+def test_o_banco_volta_a_master_em_todo_caminho_da_bancada(repo, tmp_path, caminho):
+    respostas, erro_do_erp, excecao = caminho()
+    settings = tmp_path / "settings.xml"
+    settings.write_text("<settings/>", encoding="utf-8")
+    banco = _BancoFalso(["206.0", "206.1"])
+    subir = SubirErpFalso(erro=erro_do_erp, ao_subir=lambda: banco.acrescentar("206.2"))
+    planejador = ExecutarFalso(*map(_resposta, respostas["planejador"]))
+    tester = ExecutarFalso(*map(_resposta, respostas.get("tester", ())))
+    testar = bancada(repo, planejador, tester, subir, banco, maven_settings=str(settings)).testar
+    rodada = rodada_da_branch(repo, "206.2")
+    if excecao:
+        with pytest.raises(excecao):
+            testar(rodada)
+    else:
+        testar(rodada)
+    assert (subir.chamadas == []) == (caminho is _sem_plano)
+    assert [linha.versao for linha in banco.linhas] == ["206.0", "206.1"]
+    assert not os.path.exists(locais().dir_worktree)
+
+
 def test_recursos_padrao_sem_janelas_nao_mostram_a_tela(repo):
     recursos = recursos_padrao(config_qa(janelas=False), repo.git)
     assert recursos.subir_erp is erp_qa.erp_no_ar and isinstance(recursos.banco_erp, BancoErp)

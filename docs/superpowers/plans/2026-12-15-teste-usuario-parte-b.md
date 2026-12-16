@@ -45,6 +45,8 @@ valem estas). Esses dois ficam fora deste repo (público), na máquina do Cauã;
    devolução do .137 (D20) antes de qualquer coisa. `erp_no_ar` fica DENTRO de `banco_preparado` e o container para
    antes do `_devolver`. (Task B5)
    a versão do .137 é devolvida no `finally` quando possível. (Task B5)
+6. Revisão `GRAVE_ADIADO` e o teste nunca termina → na última tentativa a tarefa é devolvida pela revisão
+   (`devolver_sem_teste`). Não pode ficar presa em teste nem ser devolvida antes da última tentativa. (Task B5)
 
 ---
 
@@ -204,10 +206,49 @@ valem estas). Esses dois ficam fora deste repo (público), na máquina do Cauã;
 - B4: saída parcial em `TetoPassos` só entra se validar no `schema_tester.json`; senão `saida=None`.
 - `processar`: com `config.teste_usuario`, `publicar_revisao(..., adiar_devolucao=True)` e depois
   `testar_usuario(...)`, também quando a revisão deu FALHA/TETO (D12; `saida_revisao=None`).
+- **Fallback do `GRAVE_ADIADO` (item 2.2 da spec `2026-12-16-correcoes-revisao-teste-usuario.md`).** Precisa
+  estar pronto no mesmo commit que liga `adiar_devolucao=True`.
+  - **Problema:** com `GRAVE_ADIADO`, quem devolve a tarefa é `publicar_teste_usuario`. Se a rodada desiste
+    antes de chegar lá, ninguém devolve, e a tarefa com achado grave fica parada em teste.
+  - **Desistência:** é a última tentativa (`TENTATIVAS_POR_CHAMADO`) que termina em `INFRA` ou em erro
+    inesperado. Os dois caminhos passam por `Ciclo._falha_local`:
+    - erro inesperado: já passa hoje;
+    - `INFRA`: quando `testar_usuario` devolve `Resultado.INFRA`, `processar` chama
+      `self._falha_local(pendente, Infra(...))`. Esse é o "conta em `tentativas`" do item anterior.
+  - **Não é desistência:**
+    - uma tentativa que não é a última: a tarefa fica pendente e a revisão gravada é reaproveitada;
+    - `LimiteUso`: sobe por `ERROS_GLOBAIS` e nunca chega a `_falha_local`.
+  - **Produces:**
+    - `Banco.revisao_adiada(chave, data_transicao) -> bool`: `True` se existe linha em `revisoes` com
+      `GRAVE_ADIADO` e não existe linha em `testes_usuario` para o mesmo par.
+    - `publicador.MSG_TESTE_NAO_TERMINOU`: "O teste de usuário não terminou ({erro}, {n} tentativas). A tarefa
+      volta para Em Desenvolvimento pelo achado grave da revisão de código, que está no comentário anterior."
+    - `publicador.devolver_sem_teste(jira, config, chave, erro: str) -> str`:
+      - posta `comentario_aviso(config.sombra, MSG_TESTE_NAO_TERMINOU...)`;
+      - com `config.devolver` e sem `config.sombra`, devolve
+        `_devolver_ou_avisar(jira, Contexto(chave=chave, sombra=config.sombra), Resultado.DEVOLVIDO)`;
+      - senão, devolve `Resultado.GRAVE_SEM_DEVOLUCAO` sem transicionar.
+  - **Em `_falha_local`, na última tentativa:**
+    - se `banco.revisao_adiada(...)`, chama `devolver_sem_teste` no lugar de `MSG_ERRO_REPETIDO`. É um
+      comentário só, não dois;
+    - grava a linha em `testes_usuario` com o resultado do fallback, para a tarefa não voltar a ficar pendente;
+    - o tratamento de `FalhaComentario`/`ComentarioPublico` é o mesmo de hoje.
+  - Sem `revisao_adiada`, `_falha_local` segue igual a hoje.
 
 - [ ] **Step 1:** Testes que falham (fakes): ordem das chamadas; admin falha → permissões não chamado; `Infra` →
   `INFRA` sem relatório e banco devolvido; `teste_usuario=False` → testes de `test_ciclo.py` intactos;
   `LimiteUso` num tester → propaga e banco devolvido.
+- [ ] **Step 1b (fallback, em `tests/test_ciclo.py` e `tests/test_banco.py`):**
+  - revisão grave com adiamento e o tester sobe `Infra` em todas as tentativas: na última, `MSG_TESTE_NAO_TERMINOU`
+    é postado, a tarefa é devolvida, existe linha em `testes_usuario` e no ciclo seguinte a tarefa não está pendente;
+  - o mesmo com `RuntimeError` no lugar de `Infra`: mesmo resultado;
+  - a mesma situação, mas não é a última tentativa: nada é devolvido e nenhum comentário é postado;
+  - `REVISOR_SOMBRA=true` ou `REVISOR_DEVOLVER=false`: o comentário sai e a tarefa não é devolvida;
+  - `LimiteUso` na última tentativa: nada é devolvido e a tarefa continua pendente;
+  - a devolução falha (`TransicaoInexistente`): `MSG_DEVOLUCAO_FALHOU`, como em `publicar_revisao`;
+  - revisão sem grave (`OK`) e o teste desiste: segue o `MSG_ERRO_REPETIDO` de hoje, sem devolver;
+  - `revisao_adiada`: fica `True` com `GRAVE_ADIADO` sem teste, `False` depois de gravar em `testes_usuario`
+    e `False` para `OK`.
 - [ ] **Step 2–4:** FAIL → implementar → `$TESTES tests` PASS.
 - [ ] **Step 5:** commit `teste de usuário: rodada completa ligada ao ciclo`.
 

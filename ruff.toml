@@ -2,7 +2,8 @@ line-length = 120
 target-version = "py312"
 
 [lint]
-select = ["E", "F", "W", "B"]
+select = ["E", "F", "W", "B", "I", "UP", "SIM", "PT"]
+ignore = ["PT018"]  # `assert a and b` nos testes: reescrever 181 asserts não paga o diff
 
 [lint.per-file-ignores]
 "revisor_ia/prompt.py" = ["E501"]

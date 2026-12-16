@@ -394,6 +394,17 @@ def test_entrypoint_cria_a_sessao_vazia_que_o_mcp_carrega():
     assert f"printf '{{\"cookies\":[],\"origins\":[]}}' >{ARQUIVO_DA_SESSAO}" in texto
 
 
+def test_entrypoint_deixa_o_host_apagar_o_que_o_tester_grava_na_rodada():
+    linhas = texto_do_tester("entrypoint.sh").splitlines()
+    assert "umask 0000" in linhas
+    assert linhas.index("umask 0000") < next(i for i, linha in enumerate(linhas) if linha.startswith("exec "))
+
+
+def test_tester_sem_porta_publicada_e_fora_da_bridge():
+    fonte = (RAIZ / "revisor_ia/tester_qa.py").read_text(encoding="utf-8")
+    assert "--publish" not in fonte and '"bridge"' not in fonte
+
+
 def test_scripts_do_tester_saem_com_fim_de_linha_lf():
     assert "*.sh text eol=lf" in texto_do_tester(".gitattributes").splitlines()
     assert [nome for nome in ("subir-tela.sh", "entrypoint.sh") if b"\r" in (TESTER / nome).read_bytes()] == []

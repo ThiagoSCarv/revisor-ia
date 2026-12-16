@@ -14,6 +14,17 @@ def config_teste(**campos):
     return replace(CONFIG_PADRAO, **campos)
 
 
+def config_qa(**campos):
+    """`config_teste` com o teste de usuário ligado e as contas de teste preenchidas."""
+    base = dict(teste_usuario=True, dir_catalogos="/srv/catalogos", banco_host="192.0.2.10", banco_schema="erp",
+                banco_usuario="orq", banco_senha="escrita-segredo-1", banco_leitura_usuario="leitor",
+                banco_leitura_senha="leitura-segredo-1", qa_admin_login="admin.qa",
+                qa_admin_senha="admin-segredo-1", qa_persona_login="persona.qa",
+                qa_persona_senha="persona-segredo-1")
+    base.update(campos)
+    return config_teste(**base)
+
+
 def achado(gravidade="medio", arquivo="src/A.java", linha=10, problema="problema", cenario="cenário",
            sugestao="sugestão"):
     return {"gravidade": gravidade, "arquivo": arquivo, "linha": linha, "problema": problema,

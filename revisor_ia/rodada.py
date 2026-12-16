@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from .constantes import ResultadoRevisao, ResultadoTeste
+from .constantes import Etapa, ResultadoRevisao, ResultadoTeste
 from .modelos import Chamado, RevisaoAnterior
 from .preparador import Preparo
 from .vigia import Pendente
@@ -17,7 +17,7 @@ from .vigia import Pendente
 class Veredito:
     """O que uma etapa decidiu. `resultado` é o da etapa (gravado por ela); `completo` falso quando ela não chegou
     a um resultado (falha, teto de passos, credencial na saída): sem reprovação, a rodada fica INCOMPLETO."""
-    etapa: str
+    etapa: Etapa
     resultado: ResultadoRevisao | ResultadoTeste
     reprova: bool
     completo: bool = True
@@ -32,7 +32,7 @@ class Vereditos:
     def adicionar(self, veredito: Veredito) -> None:
         self.itens.append(veredito)
 
-    def da_etapa(self, etapa: str) -> Veredito | None:
+    def da_etapa(self, etapa: Etapa) -> Veredito | None:
         return next((v for v in self.itens if v.etapa == etapa), None)
 
     def reprovados(self) -> list[Veredito]:
@@ -41,7 +41,7 @@ class Vereditos:
     def completos(self) -> bool:
         return all(v.completo for v in self.itens)
 
-    def etapas(self) -> tuple[str, ...]:
+    def etapas(self) -> tuple[Etapa, ...]:
         return tuple(v.etapa for v in self.itens)
 
     def __iter__(self) -> Iterator[Veredito]:
@@ -59,7 +59,7 @@ class Rodada:
     chamado: Chamado
     preparo: Preparo
     anterior: RevisaoAnterior | None
-    etapas: tuple[str, ...]
+    etapas: tuple[Etapa, ...]
     vereditos: Vereditos = field(default_factory=Vereditos)
 
     @property
@@ -67,7 +67,7 @@ class Rodada:
         """Só uma etapa na rodada: o comentário dela já diz o que acontece com o chamado."""
         return len(self.etapas) == 1
 
-    def veredito(self, etapa: str) -> Veredito | None:
+    def veredito(self, etapa: Etapa) -> Veredito | None:
         return self.vereditos.da_etapa(etapa)
 
 

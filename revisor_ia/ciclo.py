@@ -95,14 +95,14 @@ def agora_utc() -> datetime:
     return datetime.now(UTC)
 
 
-def etapas_padrao(config, chamado, preparo) -> tuple[str, ...]:
+def etapas_padrao(config, chamado, preparo) -> tuple[Etapa, ...]:
     """Quais etapas rodam na rodada. Ponto de troca do classificador (fase 4). O teste de usuário entra aqui quando
     o executor dele for montado em `__main__.py` (B5)."""
     return (Etapa.REVISAO,)
 
 
 class Ciclo:
-    def __init__(self, config, banco, jira, git, executores: Mapping[str, ExecutorDeEtapa], agora=agora_utc,
+    def __init__(self, config, banco, jira, git, executores: Mapping[Etapa, ExecutorDeEtapa], agora=agora_utc,
                  arquivo_bloqueio=None, remover_orfaos=remover_orfaos, classificar=etapas_padrao):
         """`executores` liga cada `Etapa` ao executor dela (contrato em `rodada.ExecutorDeEtapa`), montados por quem
         cria o ciclo. `classificar(config, chamado, preparo)` escolhe quais etapas rodam na rodada."""
@@ -249,6 +249,6 @@ class Ciclo:
                             publicador.comentario_aviso(self.config.sombra, mensagem, destaque))
         self._encerrar(pendente, gravados.etapas(), resultado)
 
-    def _encerrar(self, pendente, etapas, resultado: Decisao) -> None:
+    def _encerrar(self, pendente, etapas: tuple[Etapa, ...], resultado: Decisao) -> None:
         self.banco.registrar_rodada(pendente.chave, pendente.data_transicao, etapas, resultado)
         log.info("%s: %s", pendente.chave, resultado)

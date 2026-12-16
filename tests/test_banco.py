@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from conftest import achado, saida
 
 from revisor_ia.banco import RESULTADOS_BASE, Banco
-from revisor_ia.constantes import Decisao, ResultadoRevisao
+from revisor_ia.constantes import Decisao, Etapa, ResultadoRevisao
 from revisor_ia.modelos import Metricas, RegistroRevisao
 
 AGORA = datetime(2026, 12, 14, 13, 0, tzinfo=UTC)
@@ -38,7 +38,7 @@ def test_inicio_da_janela_vazio():
 
 def test_rodada_fechada_pelo_par_chave_e_data():
     banco = Banco(":memory:")
-    banco.registrar_rodada("PROJ-1", "d1", ("revisao",), "ok")
+    banco.registrar_rodada("PROJ-1", "d1", (Etapa.REVISAO,), Decisao.OK)
     assert banco.rodada_fechada("PROJ-1", "d1")
     assert not banco.rodada_fechada("PROJ-1", "d2")
     assert not banco.rodada_fechada("PROJ-2", "d1")
@@ -116,7 +116,7 @@ def test_registra_metricas_e_limites(monkeypatch):
     banco.registrar_revisao(RegistroRevisao("PROJ-1", "d1", "ok", saida=saida(),
                                             metricas=Metricas(custo_usd=0.5, tokens_entrada=10, passos=8)))
     banco.registrar_limite("PROJ-1", "usage limit")
-    banco.registrar_rodada("PROJ-1", "d1", ("revisao",), "ok")
+    banco.registrar_rodada("PROJ-1", "d1", (Etapa.REVISAO,), Decisao.OK)
     resumo = banco.resumo_mes("2026-12")
     assert resumo["total"] == 1 and resumo["custo"] == 0.5 and resumo["entrada"] == 10 and resumo["limites"] == 1
     assert resumo["rodadas"] == 1 and resumo["decisoes"] == {"ok": 1}

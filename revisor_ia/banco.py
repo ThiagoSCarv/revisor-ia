@@ -2,7 +2,7 @@ import json
 import sqlite3
 from datetime import UTC, datetime
 
-from .constantes import Decisao, Gravidade, Modo, ResultadoRevisao
+from .constantes import Decisao, Etapa, Gravidade, Modo, ResultadoRevisao
 from .modelos import RegistroRevisao, RevisaoAnterior
 
 # OK e GRAVE são o que a revisão grava desde que a decisão saiu dela; os outros três são decisões, que as linhas
@@ -119,7 +119,8 @@ class Banco:
                                  (chave, data_transicao)).fetchone()
         return linha is not None
 
-    def registrar_rodada(self, chave: str, data_transicao: str, etapas: tuple[str, ...], decisao: Decisao) -> None:
+    def registrar_rodada(self, chave: str, data_transicao: str, etapas: tuple[Etapa, ...],
+                         decisao: Decisao) -> None:
         with self.con:
             self.con.execute("INSERT INTO rodadas (chave, data_transicao, etapas, decisao, criado_em) "
                              "VALUES (?, ?, ?, ?, ?)", (chave, data_transicao, ",".join(etapas), decisao, agora_iso()))

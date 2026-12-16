@@ -1,5 +1,10 @@
 # Teste de usuário — Parte B (janelas, ERP, testers, ligação no ciclo) — Plano de implementação
 
+> **Substituído em 16/12.** A fonte da verdade é a spec `docs/superpowers/specs/2026-12-16-teste-usuario-parte-b.md`
+> (tester em container com noVNC, catálogos em `REVISOR_DIR_CATALOGOS`, sem enum novo). Cada entrega tem o próprio
+> plano: `2026-12-16-teste-usuario-b1-visor.md` e os seguintes. Este arquivo fica como histórico; **não implementar
+> a partir dele**.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Com um clique em Executar no PyCharm, o vigia roda e cada tarefa em Para Lançar em Teste passa por

@@ -3,6 +3,7 @@ import os
 import signal
 import sys
 import threading
+from functools import partial
 
 from . import preparador
 from .banco import Banco
@@ -19,9 +20,21 @@ from .config import (
 )
 from .constantes import Etapa
 from .etapa_revisao import EtapaRevisao
+from .janela import executor_de
 from .jira import ClienteJira
+from .revisor import revisar
+from .rodada import ExecutorDeEtapa
+from .verificador import verificar
 
 log = logging.getLogger("revisor_ia")
+
+
+def executores(config, banco, jira, git) -> dict[Etapa, ExecutorDeEtapa]:
+    """As etapas da rodada, com o executor do `claude -p` que a configuração pede (com ou sem janela)."""
+    executar = executor_de(config)
+    revisao = EtapaRevisao(config, banco, jira, git, revisar=partial(revisar, executar=executar),
+                           verificar=partial(verificar, executar=executar))
+    return {Etapa.REVISAO: revisao}
 
 
 def laco(config, evento, executar_ciclo) -> None:
@@ -63,7 +76,7 @@ def main() -> int:
     jira = ClienteJira(config.jira_url, config.jira_email, config.jira_token)
     banco = Banco(lugar.arquivo_banco)
     git = preparador.Git(lugar.dir_clone, ambiente)
-    ciclo = Ciclo(config, banco, jira, git, {Etapa.REVISAO: EtapaRevisao(config, banco, jira, git)})
+    ciclo = Ciclo(config, banco, jira, git, executores(config, banco, jira, git))
     log.info("revisor ativo; sombra=%s, devolver=%s, só as chaves=%s", config.sombra, config.devolver,
              ", ".join(config.so_chaves) or "todas")
 

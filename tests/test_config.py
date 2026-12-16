@@ -114,6 +114,12 @@ def test_teste_usuario_so_liga_com_true(valor, esperado):
     assert carregar(ambiente).teste_usuario is esperado
 
 
+@pytest.mark.parametrize(("valor", "esperado"), [("true", True), ("TRUE", True), ("1", False), (None, False)])
+def test_janelas_so_liga_com_true(valor, esperado):
+    ambiente = {} if valor is None else {"REVISOR_JANELAS": valor}
+    assert carregar(ambiente).janelas is esperado
+
+
 def test_exigir_credenciais_teste_lista_as_que_faltam():
     ambiente = {nome: valor for nome, valor in CREDENCIAIS_TESTE.items()
                 if nome not in ("REVISOR_QA_PERSONA_SENHA", "REVISOR_BANCO_SENHA")}

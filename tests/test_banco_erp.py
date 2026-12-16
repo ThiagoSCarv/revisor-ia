@@ -2,11 +2,17 @@ import sqlite3
 import ssl
 
 import pytest
-
 from conftest import config_teste
+
 from revisor_ia import banco_erp
-from revisor_ia.banco_erp import (BancoErp, ExclusaoDivergente, LinhaVersao, SemLinhaDaMaster, VersaoAlheia,
-                                  conectar_pymysql)
+from revisor_ia.banco_erp import (
+    BancoErp,
+    ExclusaoDivergente,
+    LinhaVersao,
+    SemLinhaDaMaster,
+    VersaoAlheia,
+    conectar_pymysql,
+)
 
 
 class _Cursor:

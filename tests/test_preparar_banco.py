@@ -1,13 +1,13 @@
 import logging
 
 import pytest
+from test_migracao import HEAD, GitFalso, atualizar_erp, bloco
 
 from revisor_ia import migracao
 from revisor_ia.banco_erp import ExclusaoDivergente, LinhaVersao, SemLinhaDaMaster, VersaoAlheia
 from revisor_ia.migracao import AnaliseMigracao
 from revisor_ia.preparar_banco import MSG_BANCO_NAO_DEVOLVIDO, banco_preparado, conferir_versao
 from revisor_ia.relatorio_qa import montar_relatorio
-from test_migracao import HEAD, GitFalso, atualizar_erp, bloco
 
 IDEMPOTENTE = {"idempotente": True, "mysql_e_oracle": True, "motivos": []}
 NAO_IDEMPOTENTE = {"idempotente": False, "mysql_e_oracle": True,
@@ -63,6 +63,12 @@ def _falha_no_fim():
     return [None, ConnectionError("banco fora do ar")]
 
 
+def _subir_o_erp_e_falhar(banco, erro):
+    """Corpo do `with banco_preparado`: o ERP da branch acrescenta uma versão e quebra."""
+    banco.acrescentar("206.2")
+    raise erro
+
+
 def test_reset_exclui_antes_do_yield_e_devolve_no_fim():
     banco = _BancoFalso(["206.0", "206.1", "206.2"])
     with banco_preparado(_analise(), banco, IDEMPOTENTE) as preparo:
@@ -83,19 +89,22 @@ def test_reset_exclui_antes_do_yield_e_devolve_no_fim():
 
 def test_excecao_dentro_do_with_ainda_devolve_e_propaga():
     banco = _BancoFalso(["206.1"])
-    with pytest.raises(RuntimeError, match="ERP não subiu"):
-        with banco_preparado(_analise(), banco, IDEMPOTENTE) as preparo:
-            banco.acrescentar("206.2")
-            raise RuntimeError("ERP não subiu")
+    with (
+        pytest.raises(RuntimeError, match="ERP não subiu"),
+        banco_preparado(_analise(), banco, IDEMPOTENTE) as preparo,
+    ):
+        _subir_o_erp_e_falhar(banco, RuntimeError("ERP não subiu"))
     assert [linha.versao for linha in preparo.excluidas_depois] == ["206.2"]
     assert banco.versao_atual() == "206.1"
 
 
 def test_falha_ao_devolver_vira_aviso_sem_excecao(caplog):
     banco = _BancoFalso(["206.1"], erros=_falha_no_fim())
-    with caplog.at_level(logging.WARNING, logger="revisor_ia"):
-        with banco_preparado(_analise(), banco, IDEMPOTENTE) as preparo:
-            banco.acrescentar("206.2")
+    with (
+        caplog.at_level(logging.WARNING, logger="revisor_ia"),
+        banco_preparado(_analise(), banco, IDEMPOTENTE) as preparo,
+    ):
+        banco.acrescentar("206.2")
     assert preparo.falha_ao_devolver is not None
     assert "206.1" in preparo.falha_ao_devolver
     assert "206.2" in preparo.falha_ao_devolver
@@ -114,19 +123,22 @@ def test_falha_ao_devolver_com_leitura_falhando_diz_desconhecida():
 
 def test_falha_ao_devolver_nao_engole_a_excecao_do_with():
     banco = _BancoFalso(["206.1"], erros=_falha_no_fim())
-    with pytest.raises(RuntimeError, match="ERP não subiu"):
-        with banco_preparado(_analise(), banco, IDEMPOTENTE) as preparo:
-            banco.acrescentar("206.2")
-            raise RuntimeError("ERP não subiu")
+    with (
+        pytest.raises(RuntimeError, match="ERP não subiu"),
+        banco_preparado(_analise(), banco, IDEMPOTENTE) as preparo,
+    ):
+        _subir_o_erp_e_falhar(banco, RuntimeError("ERP não subiu"))
     assert "206.1" in preparo.falha_ao_devolver
 
 
 def test_ctrl_c_na_devolucao_avisa_e_propaga(caplog):
     banco = _BancoFalso(["206.1"], erros=[None, KeyboardInterrupt()])
-    with caplog.at_level(logging.WARNING, logger="revisor_ia"):
-        with pytest.raises(KeyboardInterrupt):
-            with banco_preparado(_analise(), banco, IDEMPOTENTE) as preparo:
-                banco.acrescentar("206.2")
+    with (
+        caplog.at_level(logging.WARNING, logger="revisor_ia"),
+        pytest.raises(KeyboardInterrupt),
+        banco_preparado(_analise(), banco, IDEMPOTENTE) as preparo,
+    ):
+        banco.acrescentar("206.2")
     assert preparo.falha_ao_devolver is not None
     assert "206.1" in preparo.falha_ao_devolver
     assert preparo.falha_ao_devolver in caplog.text
@@ -248,10 +260,8 @@ def test_banco_a_frente_numa_versao_nova_desta_branch_e_devolvido():
 
 def test_ctrl_c_no_corpo_ainda_devolve_e_propaga():
     banco = _BancoFalso(["206.1"])
-    with pytest.raises(KeyboardInterrupt):
-        with banco_preparado(_analise(), banco, IDEMPOTENTE) as preparo:
-            banco.acrescentar("206.2")
-            raise KeyboardInterrupt
+    with pytest.raises(KeyboardInterrupt), banco_preparado(_analise(), banco, IDEMPOTENTE) as preparo:
+        _subir_o_erp_e_falhar(banco, KeyboardInterrupt())
     assert [linha.versao for linha in preparo.excluidas_depois] == ["206.2"]
     assert banco.versao_atual() == "206.1"
     assert preparo.falha_ao_devolver is None
@@ -277,10 +287,11 @@ def test_sem_linha_da_master_no_fim_vira_aviso():
 
 def test_sem_reset_com_banco_na_master_devolve_mesmo_com_excecao():
     banco = _BancoFalso(["206.1"])
-    with pytest.raises(RuntimeError):
-        with banco_preparado(_analise(problema="Buraco na sequência"), banco, IDEMPOTENTE) as preparo:
-            banco.acrescentar("206.2")
-            raise RuntimeError("ERP não subiu")
+    with (
+        pytest.raises(RuntimeError),
+        banco_preparado(_analise(problema="Buraco na sequência"), banco, IDEMPOTENTE) as preparo,
+    ):
+        _subir_o_erp_e_falhar(banco, RuntimeError("ERP não subiu"))
     assert [linha.versao for linha in preparo.excluidas_depois] == ["206.2"]
 
 
@@ -372,9 +383,8 @@ def test_sem_linha_da_master_nao_reseta_e_vira_achado():
 
 def test_sem_linha_da_master_nao_encadeia_a_excecao_no_corpo():
     banco = _BancoFalso(["205.9"])
-    with pytest.raises(RuntimeError) as erro:
-        with banco_preparado(_analise(), banco, IDEMPOTENTE):
-            raise RuntimeError("ERP não subiu")
+    with pytest.raises(RuntimeError) as erro, banco_preparado(_analise(), banco, IDEMPOTENTE):
+        raise RuntimeError("ERP não subiu")
     assert erro.value.__context__ is None
 
 
@@ -394,17 +404,15 @@ def test_erro_no_reset_vira_achado_e_segue_sem_reset(erro):
 
 def test_erro_no_reset_nao_encadeia_a_excecao_no_corpo():
     banco = _BancoFalso(["206.1"], erros=[ConnectionError("sem rede")])
-    with pytest.raises(RuntimeError) as erro:
-        with banco_preparado(_analise(), banco, IDEMPOTENTE):
-            raise RuntimeError("ERP não subiu")
+    with pytest.raises(RuntimeError) as erro, banco_preparado(_analise(), banco, IDEMPOTENTE):
+        raise RuntimeError("ERP não subiu")
     assert erro.value.__context__ is None
 
 
 def test_ctrl_c_no_reset_propaga_sem_seguir():
     banco = _BancoFalso(["206.1"], erros=[KeyboardInterrupt()])
-    with pytest.raises(KeyboardInterrupt):
-        with banco_preparado(_analise(), banco, IDEMPOTENTE):
-            pytest.fail("o corpo não pode rodar depois de Ctrl-C no reset")
+    with pytest.raises(KeyboardInterrupt), banco_preparado(_analise(), banco, IDEMPOTENTE):
+        pytest.fail("o corpo não pode rodar depois de Ctrl-C no reset")
     assert banco.exclusoes == 1 and banco.leituras == 0
 
 

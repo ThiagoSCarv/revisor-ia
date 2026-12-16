@@ -35,7 +35,8 @@ def saida(achados=(), roteiro=None, regressao=None, atende=True, resumo="Resumo 
 
 
 from revisor_ia.jira import ErroJira, adf_para_texto
-from revisor_ia.modelos import Chamado
+from revisor_ia.modelos import Chamado, Metricas
+from revisor_ia.publicador import Contexto
 
 
 def historico(*datas, status="Para lançar em teste"):
@@ -44,6 +45,14 @@ def historico(*datas, status="Para lançar em teste"):
 
 def textos_dos_comentarios(jira):
     return [adf_para_texto(adf) for _, adf in jira.comentarios]
+
+
+def contexto(**campos):
+    """`Contexto` de publicação de PROJ-1, com métricas fixas; `campos` sobrescreve."""
+    base = dict(chave="PROJ-1", sombra=False, branch="feature/PROJ-1",
+                metricas=Metricas(custo_usd=1.234, tokens_entrada=10, tokens_saida=20, cache_leitura=30, passos=8))
+    base.update(campos)
+    return Contexto(**base)
 
 
 class FakeJira:
@@ -233,7 +242,6 @@ class RevisarFalso:
         return self.efeito
 
 
-from revisor_ia.modelos import Metricas
 from revisor_ia.verificador import ResultadoVerificacao
 
 

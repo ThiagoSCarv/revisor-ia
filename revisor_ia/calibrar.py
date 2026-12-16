@@ -2,27 +2,38 @@ import json
 import os
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from . import preparador
+from .agente import ErroDocker, FalhaAgente, LimiteUso, TetoPassos, remover_orfaos
 from .banco import Banco, agora_iso
 from .ciclo import trava
-from .config import (CODIGO_CONFIGURACAO_INVALIDA, CODIGO_LOTE_COM_FALHA, FORMATO_CARIMBO, LIMITE_DIFF_CARACTERES,
-                     PREFIXO_AGENTE, ConfiguracaoInvalida, aplicar_arquivo_env, carregar, criar_pastas, locais)
+from .config import (
+    CODIGO_CONFIGURACAO_INVALIDA,
+    CODIGO_LOTE_COM_FALHA,
+    FORMATO_CARIMBO,
+    LIMITE_DIFF_CARACTERES,
+    PREFIXO_AGENTE,
+    ConfiguracaoInvalida,
+    aplicar_arquivo_env,
+    carregar,
+    criar_pastas,
+    locais,
+)
+from .constantes import Modo, ResultadoCalibragem
+from .credenciais import credencial_vazada
 from .jira import ClienteJira, ErroJira
 from .modelos import Metricas, RegistroRevisao
 from .prompt import montar_prompt
-from .publicador import credencial_vazada
-from .revisor import ErroDocker, FalhaRevisao, LimiteUso, TetoPassos, remover_orfaos, revisar
+from .revisor import revisar
 from .verificador import verificar
-from .constantes import Modo, Resultado
 
 USO = "uso: python -m revisor_ia.calibrar PROJ-1 PROJ-2 ..."
 CODIGO_LIMITE_USO = 3
 
 
 def carimbo_utc() -> str:
-    return datetime.now(timezone.utc).strftime(FORMATO_CARIMBO)
+    return datetime.now(UTC).strftime(FORMATO_CARIMBO)
 
 
 def _gravar(dir_saida: str, arquivo: str, dados: dict) -> None:
@@ -46,7 +57,7 @@ def _registrar(banco, chave, preparo, resultado, saida, metricas) -> None:
 
 def calibrar_chamado(chave, git, jira, banco, config, revisar=revisar, verificar=verificar,
                      caminho_worktree=None, dir_saida=None,
-                     carimbo=carimbo_utc) -> str:
+                     carimbo=carimbo_utc) -> ResultadoCalibragem:
     lugar = locais()
     caminho_worktree = caminho_worktree or lugar.dir_worktree
     dir_saida = dir_saida or lugar.dir_calibragem
@@ -54,7 +65,7 @@ def calibrar_chamado(chave, git, jira, banco, config, revisar=revisar, verificar
     preparo = preparador.preparar(git, chave, None, base_forcada=preparador.base_de_branch_mesclada(git, head),
                                   segredos=config.arquivos_segredo)
     arquivo = f"{chave}-{config.effort}-{carimbo()}.json"
-    resultado, saida, metricas = Resultado.DIFF_VAZIO, None, Metricas()
+    resultado, saida, metricas = ResultadoCalibragem.DIFF_VAZIO, None, Metricas()
     extra = {"saida_revisao": None, "verificacao": None, "descartados": 0, "rebaixados": 0,
              "custo_verificacao": 0.0}
     if not preparo.vazio:
@@ -67,25 +78,25 @@ def calibrar_chamado(chave, git, jira, banco, config, revisar=revisar, verificar
                 if not _vazou(config, revisado.saida):
                     _gravar(dir_saida, arquivo, {
                         "chave": chave, "branch": preparo.branch, "commit": preparo.head,
-                        "resultado": Resultado.PARCIAL, "saida_revisao": revisado.saida,
+                        "resultado": ResultadoCalibragem.PARCIAL, "saida_revisao": revisado.saida,
                         "metricas": vars(revisado.metricas)})
                 try:
                     verificado = verificar(config, chamado, preparo, revisado.saida, f"{nome}-verificacao")
                 except (LimiteUso, ErroDocker):
-                    _registrar(banco, chave, preparo, Resultado.FALHA, None, revisado.metricas)
+                    _registrar(banco, chave, preparo, ResultadoCalibragem.FALHA, None, revisado.metricas)
                     raise
             metricas.somar(revisado.metricas)
             metricas.somar(verificado.metricas)
-            resultado, saida = Resultado.CALIBRAGEM, verificado.saida
+            resultado, saida = ResultadoCalibragem.CALIBRAGEM, verificado.saida
             extra = {"saida_revisao": revisado.saida, "verificacao": verificado.situacao,
                      "descartados": verificado.descartados, "rebaixados": verificado.rebaixados,
                      "custo_verificacao": verificado.metricas.custo_usd}
         except TetoPassos as erro:
-            resultado, metricas = Resultado.TETO_PASSOS, erro.metricas
-        except FalhaRevisao as erro:
-            resultado, metricas = Resultado.FALHA, erro.metricas
+            resultado, metricas = ResultadoCalibragem.TETO_PASSOS, erro.metricas
+        except FalhaAgente as erro:
+            resultado, metricas = ResultadoCalibragem.FALHA, erro.metricas
     if saida is not None and _vazou(config, saida, extra["saida_revisao"]):
-        resultado, saida = Resultado.CREDENCIAL, None
+        resultado, saida = ResultadoCalibragem.CREDENCIAL, None
         extra["saida_revisao"] = None
     _registrar(banco, chave, preparo, resultado, saida, metricas)
     _gravar(dir_saida, arquivo, {"chave": chave, "branch": preparo.branch, "commit": preparo.head,

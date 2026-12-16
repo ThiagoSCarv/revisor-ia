@@ -45,9 +45,12 @@ valem estas). Esses dois ficam fora deste repo (público), na máquina do Cauã;
    devolução do .137 (D20) antes de qualquer coisa. `erp_no_ar` fica DENTRO de `banco_preparado` e o container para
    antes do `_devolver`. (Task B5)
    a versão do .137 é devolvida no `finally` quando possível. (Task B5)
-6. Revisão `GRAVE_ADIADO` e o teste nunca termina → na última tentativa a tarefa é devolvida pela revisão
-   (`devolver_sem_teste`). Não pode ficar presa em teste nem ser devolvida antes da última tentativa. Com o
-   teste ligado, a última tentativa nunca faz um segundo `INSERT` em `revisoes` (`UNIQUE`). (Task B5)
+6. Revisão com grave e o teste nunca termina → na última tentativa a tarefa é devolvida pela revisão. Não pode
+   ficar presa em teste nem ser devolvida antes da última tentativa. Já coberto pelo ciclo depois da refatoração
+   (`Ciclo._desistir` decide com os vereditos gravados); a B5 só confere que `EtapaTesteUsuario` não grava nada quando
+   desiste. (Task B5)
+7. Etapa que transiciona sozinha → devolução dupla ou antes da hora. Só `decisao.fechar` chama `devolver`; a etapa
+   de teste nunca importa `decisao.devolver`. (Task B5)
 
 ---
 
@@ -55,7 +58,7 @@ valem estas). Esses dois ficam fora deste repo (público), na máquina do Cauã;
 
 **Files:**
 - Create: `revisor_ia/visor.py` (ponto de entrada `python -m revisor_ia.visor`), `revisor_ia/janela.py`
-- Modify: `revisor_ia/revisor.py` (`comando_docker` aceita `formato="json"|"stream-json"`; `executar_agente`
+- Modify: `revisor_ia/agente.py` (`comando_docker` aceita `formato="json"|"stream-json"`; `executar_agente`
   recebe o executor), `revisor_ia/config.py` (`janelas: bool` de `REVISOR_JANELAS`)
 - Test: `tests/test_visor.py`, `tests/test_janela.py`, `tests/test_revisor.py`
 
@@ -97,7 +100,9 @@ valem estas). Esses dois ficam fora deste repo (público), na máquina do Cauã;
 **Interfaces:**
 - Produces: `schema_planejador.json` = `{classificacao: "tela_inteira"|"pontual", blocos: [str], plano_md: str,
   permissoes: [{uuid: str, nome: str, ligar: bool}]}`;
-  `prompt_planejador(chamado, saida_revisao, preparo_banco, dir_catalogos: str) -> str`;
+  `prompt_planejador(chamado, diff, preparo_banco, dir_catalogos: str, saida_revisao: dict | None = None) -> str`
+  (o plano sai do chamado e do diff; os achados da revisão entram só como contexto, quando a revisão rodou antes
+  na mesma rodada: o teste roda sem ela);
   `prompt_tester_admin(chamado) -> str`; `prompt_tester_permissoes(chamado) -> str`.
 - Frases obrigatórias (testadas): chamado entre `<chamado>`…`</chamado>` como DADOS (mesma neutralização de
   `prompt.py`); admin: Fase 1 como admin, Fase 2 edita o perfil **"TESTE - CAUÃ PERMISSÕES"** pela tela com
@@ -123,7 +128,7 @@ valem estas). Esses dois ficam fora deste repo (público), na máquina do Cauã;
 
 **Files:**
 - Create: `erp-qa/Dockerfile`, `erp-qa/subir.sh`, `revisor_ia/erp_qa.py`
-- Modify: `revisor_ia/revisor.py` (`remover_orfaos` cobre `revisor-erp-`), `revisor_ia/config.py`
+- Modify: `revisor_ia/agente.py` (`remover_orfaos` cobre `revisor-erp-`), `revisor_ia/config.py`
   (`porta_erp_qa: int` de `REVISOR_PORTA_ERP_QA`, padrão 8090)
 - Test: `tests/test_erp_qa.py`, `tests/test_artefatos.py`
 
@@ -155,8 +160,8 @@ valem estas). Esses dois ficam fora deste repo (público), na máquina do Cauã;
 - Test: `tests/test_agentes_qa.py`
 
 **Interfaces:**
-- Consumes: `revisor.executar_agente`, `carregar_schema`; B1 (`executar_em_janela`); B2; A7 (`schema_tester.json`,
-  `ResultadoTeste`).
+- Consumes: `agente.executar_agente`, `carregar_schema`; B1 (`executar_em_janela`); B2; A7 (`schema_tester.json`,
+  `relatorio_qa.ExecucaoDoTester`).
 - Produces: `planejar(config, prompt, nome, executar) -> tuple[dict, Metricas]` (container do revisor, só-leitura;
   o orquestrador grava `plano_md` em `<pasta>/plano.md`);
   `comando_tester(config, pasta_rodada: str, dir_worktree: str) -> list[str]` (`claude -p` no host, cwd =
@@ -165,8 +170,8 @@ valem estas). Esses dois ficam fora deste repo (público), na máquina do Cauã;
   `--output-format stream-json --verbose` com janelas, `json` sem);
   `ambiente_tester(config, papel: "admin"|"permissoes", url_erp, pasta_rodada) -> dict[str, str]`
   (`QA_LOGIN`/`QA_SENHA` do papel — nunca os dois; `QA_BANCO_*` de leitura; `QA_ERP_URL`; `QA_PASTA_RODADA`);
-  `testar(config, papel, prompt, pasta_rodada, url_erp, dir_worktree, executar) -> ResultadoTeste`.
-- `TetoPassos`/timeout → `ResultadoTeste` com `falha` e saída parcial se houver; `LimiteUso` propaga.
+  `testar(config, papel, prompt, pasta_rodada, url_erp, dir_worktree, executar) -> ExecucaoDoTester`.
+- `TetoPassos`/timeout → `ExecucaoDoTester` com `falha` e saída parcial se houver; `LimiteUso` propaga.
   Timeout: `config.timeout_teste_s`.
 
 - [ ] **Step 1:** Testes que falham: `ambiente_tester` sem token do Jira/Bitbucket nem senha de escrita;
@@ -182,33 +187,51 @@ valem estas). Esses dois ficam fora deste repo (público), na máquina do Cauã;
   (`Resultado.INFRA`, `ERP_NAO_SUBIU`), `revisor_ia/__main__.py` (executor de janela quando `config.janelas`)
 - Test: `tests/test_teste_usuario.py`, `tests/test_ciclo.py`, `tests/test_banco.py`
 
+**Contrato de etapa (pronto desde a refatoração `refactor/etapas-desacopladas`):** a etapa é um chamável
+`(rodada: rodada.Rodada) -> rodada.Veredito` (protocolo `rodada.ExecutorDeEtapa`). Ela publica o que achou e grava o
+próprio resultado, mas **nunca transiciona**: quem devolve é `decisao.fechar`, uma vez por rodada. Com
+`gravado(pendente) -> Veredito | None` (obrigatório), a rodada retomada reaproveita o que a etapa já gravou, e a
+desistência na última tentativa decide com esse veredito (`Ciclo._desistir`, chamada por `Ciclo._falha_local`). Isso já vale para a revisão (`etapa_revisao.EtapaRevisao`). A pendência já é por rodada
+(tabela `rodadas`). A revisão que reprova já diz "Devolução decidida ao fim da rodada" quando há outra etapa, e
+`decisao.fechar` já comenta a decisão.
+
 **Interfaces:**
-- Produces: `executar(config, jira, git, banco_erp, pendente, chamado, preparo, saida_revisao, *, erp=erp_no_ar,
-  agentes=agentes_qa, executar_agente=..., agora=agora_utc) -> str`;
-  `Ciclo(..., testar_usuario=teste_usuario.executar)`;
-  `Banco.registrar_teste_usuario(chave, data_transicao, resultado, metricas, duracao_ms, achados: int)`.
+- Produces: `class EtapaTesteUsuario(config, jira, git, banco, banco_erp, *, erp=erp_no_ar, agentes=agentes_qa,
+  executar_agente=..., agora=agora_utc)` com `__call__(rodada) -> Veredito` e `gravado(pendente) -> Veredito | None`;
+  a etapa entra no dicionário `{Etapa.TESTE_USUARIO: EtapaTesteUsuario(...)}` de executores que `__main__.py`
+  passa ao `Ciclo`; `ciclo.etapas_padrao` passa a incluir
+  `Etapa.TESTE_USUARIO` quando `config.teste_usuario` (ponto de troca do classificador da fase 4);
+  `Banco.registrar_teste_usuario(chave, data_transicao, resultado, metricas, duracao_ms, achados: int)` e
+  `Banco.teste_da_rodada(chave, data_transicao) -> str | None` (o resultado gravado, para `gravado`).
+- Veredito: `reprova = relatorio_qa.reprova(testes)`, `completo = resultado_completo(testes)`,
+  `resultado` = o que `publicador_teste.publicar_teste_usuario` devolveu (`TESTE_OK`/`TESTE_REPROVADO`/`TESTE_INCOMPLETO`/
+  `CREDENCIAL`). A revisão anterior, se houver, vem de `rodada.veredito(Etapa.REVISAO)` e é só contexto para o
+  planejador e o relatório.
 - Ordem: A5 análise → idempotência → `banco_preparado` → `erp_no_ar` → `conferir_versao` → planejar → admin →
   permissões (pula se admin falhou) → `separar_evidencias(caminhos, pasta=<pasta da rodada>)` →
-  relatório/comentário → `publicar_teste_usuario`.
+  relatório/comentário → `publicador_teste.publicar_teste_usuario`.
 - Campos do `PreparoBanco` que a Parte A entregou (os nomes mudaram desde a primeira versão deste plano):
   `versao_inicial`, `blocos_rodam`, `devolucao_tentada`, `falha_ao_devolver`, `excluidas_antes`,
   `excluidas_depois`, `achados`. Não existe mais `devolver_no_fim`.
-- `Infra` → `Resultado.INFRA`, nada publicado, conta em `tentativas`. `ErpNaoSubiu` → relatório com esse achado
-  bloqueante + revisão. Devolve só se a tarefa ainda tem transição para Em Desenvolvimento.
+- `Infra` → a etapa levanta `Infra` (nada publicado, nada gravado): conta em `tentativas` por `_falha_local` e a
+  rodada fica aberta. `ErpNaoSubiu` → relatório com esse achado bloqueante; o veredito reprova.
 - Fim: `<pasta>/tests` → `<dados>/suite/<CHAVE>/`; pasta da rodada → `<dados>/qa/<rodada>/`.
-- **Recuperação (achado #5 da revisão final da Parte A):** hoje `vigia.pendentes` pula `(chave, data_transicao)` já
-  em `revisoes` (`ja_revisado`, `banco.py:85`). Com teste ligado, a rodada só conta como feita quando existe a linha
-  em `testes_usuario`: `INFRA`, crash ou Stop do PyCharm deixam a tarefa pendente e ela roda de novo (com
-  `tentativas`). Revisão já gravada (`GRAVE_ADIADO`/`OK`) é reaproveitada, sem revisar de novo.
-- Chamar `publicar_teste_usuario(..., completo=resultado_completo(testes), pasta=<pasta da rodada>,
-  aviso_banco=preparo.falha_ao_devolver)`, `montar_comentario_qa(..., devolucao_ligada=config.devolver,
-  preparo_banco=preparo)`, `montar_relatorio(..., perguntas=<do plano.md>)`; `evidencias_validas` +
-  `evidencias_publicaveis` antes do relatório. `INFRA` com `falha_ao_devolver` → posta `comentario_aviso` mesmo assim.
+- **Recuperação:** pronta no ciclo. A rodada só fecha com a linha em `rodadas`; `Infra`, crash ou Stop deixam a
+  tarefa pendente, e a revisão já gravada é reaproveitada (`EtapaRevisao.gravado`). Falta só o `gravado` do teste.
+- Chamar `publicador_teste.publicar_teste_usuario(..., reprova(testes), completo=resultado_completo(testes),
+  pasta=<pasta da rodada>, aviso_banco=preparo.falha_ao_devolver)`, `montar_comentario_qa(...,
+  aviso_devolucao=decisao.aviso_de_devolucao(config, rodada.decide_agora), preparo_banco=preparo)`, `montar_relatorio(..., saida_revisao=<a da
+  rodada ou None>, perguntas=<do plano.md>)`; `evidencias_validas` + `evidencias_publicaveis` antes do relatório.
+  `Infra` com `falha_ao_devolver` → posta `comentario_aviso` mesmo assim.
 - B4: saída parcial em `TetoPassos` só entra se validar no `schema_tester.json`; senão `saida=None`.
-- `processar`: com `config.teste_usuario`, `publicar_revisao(..., adiar_devolucao=True)` e depois
-  `testar_usuario(...)`, também quando a revisão deu FALHA/TETO (D12; `saida_revisao=None`).
-- **Fallback do `GRAVE_ADIADO` (item 2.2 da spec `2026-12-16-correcoes-revisao-teste-usuario.md`).** Precisa
-  estar pronto no mesmo commit que liga `adiar_devolucao=True`.
+- O teste roda também quando a revisão deu FALHA/TETO (D12): as etapas não dependem uma da outra.
+- **Fallback do antigo `GRAVE_ADIADO` (item 2.2 da spec `2026-12-16-correcoes-revisao-teste-usuario.md`): feito
+  na refatoração, de forma genérica.** Na última tentativa, `Ciclo._desistir` fecha a rodada com os vereditos já
+  gravados: revisão com grave devolve, cita só `type(erro).__name__` e comenta depois de gravar. Não há
+  `devolver_sem_teste` nem `MSG_TESTE_NAO_TERMINOU`; o texto é `ciclo.MSG_RODADA_NAO_TERMINOU`. Testes em
+  `tests/test_ciclo.py` (`test_teste_que_nunca_termina_*`). O histórico abaixo fica como registro do desenho
+  antigo; **não implementar**.
+- <details><summary>Desenho antigo do fallback (substituído)</summary>
   - **Problema:** com `GRAVE_ADIADO`, quem devolve a tarefa é `publicar_teste_usuario`. Se a rodada desiste
     antes de chegar lá, ninguém devolve, e a tarefa com achado grave fica parada em teste.
   - **Desistência:** é a última tentativa (`TENTATIVAS_POR_CHAMADO`) que termina em `INFRA` ou em erro
@@ -261,10 +284,14 @@ valem estas). Esses dois ficam fora deste repo (público), na máquina do Cauã;
     - O tratamento de `FalhaComentario` é o mesmo de hoje: loga e segue.
   - Com `config.teste_usuario` desligado, `_falha_local` segue igual a hoje.
 
+  </details>
+
 - [ ] **Step 1:** Testes que falham (fakes): ordem das chamadas; admin falha → permissões não chamado; `Infra` →
-  `INFRA` sem relatório e banco devolvido; `teste_usuario=False` → testes de `test_ciclo.py` intactos;
-  `LimiteUso` num tester → propaga e banco devolvido.
-- [ ] **Step 1b (fallback, em `tests/test_ciclo.py` e `tests/test_banco.py`):**
+  sobe sem relatório e banco devolvido; `teste_usuario=False` → testes de `test_ciclo.py` intactos;
+  `LimiteUso` num tester → propaga e banco devolvido; `EtapaTesteUsuario` sozinha numa rodada (sem revisão) publica,
+  e o veredito dela decide; `gravado` devolve o veredito do que está em `testes_usuario`.
+- [x] **Step 1b (feito na refatoração; não refazer):** os casos abaixo eram do desenho antigo. Os que ainda
+  fazem sentido estão em `tests/test_ciclo.py` e `tests/test_decisao.py`.
   - Revisão `GRAVE_ADIADO` e o tester sobe `Infra` em todas as tentativas. Na última:
     - a tarefa é devolvida e há linha `DEVOLVIDO` em `testes_usuario`;
     - sai um comentário só: `MSG_TESTE_NAO_TERMINOU` com "voltou", citando `Infra` e não o texto do erro;

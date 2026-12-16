@@ -8,6 +8,7 @@ outra versão, de outro ERP ligado no mesmo banco, nada é apagado. Sem a versã
 Quando a devolução não acontece, vira aviso em falha_ao_devolver, nunca silêncio.
 """
 
+import contextlib
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -111,8 +112,8 @@ def _alvo_da_devolucao(preparo: PreparoBanco, atual: str) -> str | None:
     passou dela. Quem garante que só linhas da branch saem é o `permitidas` do excluir_acima_de.
     """
     analise = preparo.analise
-    if _de_outra_branch(preparo):
-        inicio = preparo.versao_inicial
+    inicio = preparo.versao_inicial
+    if inicio is not None and _de_outra_branch(preparo):  # _de_outra_branch já exige a versão inicial
         return inicio if atual != inicio and (atual in analise.novas or acima_de(atual, inicio)) else None
     master = analise.versao_master
     return master if atual in analise.novas or acima_de(atual, master) else None
@@ -143,7 +144,7 @@ def _devolver(preparo: PreparoBanco, banco: BancoErp) -> None:
         _sem_versao_inicial(preparo, banco)
         return
     master = preparo.analise.versao_master
-    alvo = preparo.versao_inicial if _de_outra_branch(preparo) else master
+    alvo: str | None = preparo.versao_inicial if _de_outra_branch(preparo) else master
     try:
         atual = banco.versao_atual()
         alvo = _alvo_da_devolucao(preparo, atual)
@@ -164,10 +165,8 @@ def _devolver(preparo: PreparoBanco, banco: BancoErp) -> None:
         interrompido = not isinstance(erro, Exception)
         atual = VERSAO_DESCONHECIDA
         if not interrompido:  # com Ctrl-C não vale esperar outra ida ao banco: a versão fica desconhecida
-            try:
+            with contextlib.suppress(Exception):
                 atual = banco.versao_atual() or VERSAO_DESCONHECIDA
-            except Exception:
-                pass
         if alvo == master:
             preparo.falha_ao_devolver = MSG_BANCO_NAO_DEVOLVIDO.format(master=master, atual=atual)
         else:

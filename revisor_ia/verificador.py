@@ -1,11 +1,11 @@
 import copy
 from dataclasses import dataclass
 
+from .agente import FalhaAgente, TetoPassos, carregar_schema, executar_agente, executar_docker
+from .constantes import GRAVIDADES_VERIFICADAS, Gravidade, SituacaoVerificacao
 from .modelos import Chamado, Metricas
 from .preparador import Preparo
 from .prompt import montar_prompt_verificacao
-from .revisor import FalhaRevisao, TetoPassos, carregar_schema, executar_agente, executar_docker
-from .constantes import GRAVIDADES_VERIFICADAS, Gravidade, SituacaoVerificacao
 from .util import achados_de, rebaixado
 
 SCHEMA_VERIFICACAO_COMPACTO, VALIDADOR_VERIFICACAO = carregar_schema("schema_verificacao.json")
@@ -31,7 +31,7 @@ def _falhou(saida: dict, metricas: Metricas) -> ResultadoVerificacao:
 
 
 def aplicar_vereditos(saida: dict, alvos: list[int], verificacoes: list[dict]) -> tuple[dict, int, int]:
-    vereditos = {}
+    vereditos: dict[int, str] = {}
     for verificacao in verificacoes:
         indice, veredito = verificacao["indice"], verificacao["veredito"]
         vereditos[indice] = veredito if vereditos.get(indice, veredito) == veredito else "plausivel"
@@ -63,7 +63,7 @@ def verificar(config, chamado: Chamado, preparo: Preparo, saida: dict, nome: str
     try:
         estruturada, metricas = executar_agente(config, prompt, nome, SCHEMA_VERIFICACAO_COMPACTO,
                                                 VALIDADOR_VERIFICACAO, executar)
-    except (FalhaRevisao, TetoPassos) as erro:
+    except (FalhaAgente, TetoPassos) as erro:
         return _falhou(saida, erro.metricas)
     if any(v["indice"] not in range(len(alvos)) for v in estruturada["verificacoes"]):
         return _falhou(saida, metricas)

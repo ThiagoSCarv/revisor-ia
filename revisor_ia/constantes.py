@@ -20,26 +20,56 @@ class Modo(StrEnum):
     CALIBRAGEM = "calibragem"
 
 
-class Resultado(StrEnum):
+class Etapa(StrEnum):
+    """Etapas independentes de uma rodada; o classificador escolhe quais rodam."""
+    REVISAO = "revisao"
+    TESTE_USUARIO = "teste_usuario"
+
+
+# Resultados e decisões. Os valores ficam gravados no banco: mude o nome do membro, nunca o valor.
+
+class ResultadoRevisao(StrEnum):
+    """O que a etapa de revisão grava em `revisoes.resultado`."""
     OK = "ok"
-    DEVOLVIDO = "devolvido"
-    GRAVE_SEM_DEVOLUCAO = "grave_sem_devolucao"
-    GRAVE_ADIADO = "grave_adiado"
-    DEVOLUCAO_FALHOU = "devolucao_falhou"
+    GRAVE = "grave"
     CREDENCIAL = "credencial"
-    SEM_BRANCH = "sem_branch"
-    DIFF_VAZIO = "diff_vazio"
     TETO_PASSOS = "teto_passos"
     FALHA = "falha"
-    ERRO_REPETIDO = "erro_repetido"
+
+
+class ResultadoCalibragem(StrEnum):
+    """O que `calibrar.py` grava em `revisoes.resultado` (modo calibragem) e no JSON da calibragem."""
     CALIBRAGEM = "calibragem"
     PARCIAL = "parcial"
-    BRANCH_AMBIGUA = "branch_ambigua"
-    TESTE_OK = "teste_ok"
-    TESTE_DEVOLVIDO = "teste_devolvido"
-    TESTE_SEM_DEVOLUCAO = "teste_sem_devolucao"
-    TESTE_INCOMPLETO = "teste_incompleto"
+    DIFF_VAZIO = "diff_vazio"
+    CREDENCIAL = "credencial"
+    TETO_PASSOS = "teto_passos"
+    FALHA = "falha"
 
+
+class ResultadoTeste(StrEnum):
+    """O que a etapa de teste de usuário publica e devolve no veredito."""
+    TESTE_OK = "teste_ok"
+    TESTE_REPROVADO = "teste_reprovado"
+    TESTE_INCOMPLETO = "teste_incompleto"
+    CREDENCIAL = "credencial"
+
+
+class Decisao(StrEnum):
+    """O que `rodadas.decisao` guarda: como a rodada terminou."""
+    OK = "ok"
+    INCOMPLETO = "incompleto"
+    DEVOLVIDO = "devolvido"
+    # O nome antigo do valor fica no banco; vale para reprovação de qualquer etapa sem devolução.
+    REPROVADO_SEM_DEVOLUCAO = "grave_sem_devolucao"
+    DEVOLUCAO_FALHOU = "devolucao_falhou"
+    SEM_BRANCH = "sem_branch"
+    DIFF_VAZIO = "diff_vazio"
+    BRANCH_AMBIGUA = "branch_ambigua"
+    ERRO_REPETIDO = "erro_repetido"
+
+
+# Verificação da revisão, achados e casos do teste de usuário.
 
 class SituacaoVerificacao(StrEnum):
     OK = "ok"

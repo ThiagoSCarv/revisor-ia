@@ -21,7 +21,8 @@ um roteiro de QA e, num anexo `.md`, os achados técnicos com arquivo, linha, ce
    e exige a saída num schema JSON.
 4. **Verificador**: um segundo `claude -p` tenta refutar cada achado grave ou médio lendo o código. O que é
    refutado sai; o grave só "plausível" vira médio.
-5. **Publicador**: anexa os achados, comenta no chamado e, se houver grave, devolve o chamado.
+5. **Publicador**: anexa os achados e comenta no chamado. Quem devolve o chamado, se alguma etapa reprovou, é
+   `decisao.fechar`.
 
 Tudo fica registrado num SQLite (custo equivalente, tokens, passos, achados), usado pela revisão incremental e
 pelos relatórios.
@@ -94,6 +95,10 @@ docker compose exec orquestrador python -m revisor_ia.relatorio graves
 docker compose exec orquestrador python -m revisor_ia.relatorio avaliar <revisão> <índice> certo|errado
 docker compose exec orquestrador python -m revisor_ia.relatorio mes 2026-12
 ```
+
+No `mes`, "Revisões" conta o que a revisão achou (`ok`, `grave`, `falha`...). "Rodadas" conta a decisão de
+cada rodada (`ok`, `devolvido`, `grave_sem_devolucao`, `sem_branch`...). Antes da separação em etapas, a
+revisão gravava a decisão no próprio resultado. Por isso os meses antigos mostram `devolvido` em "Revisões".
 
 Se o serviço gravar `/dados/BLOQUEADO` (um comentário saiu público num projeto service desk), ele para de
 comentar até alguém corrigir a causa e apagar o arquivo. Rodando pelo PyCharm, o arquivo fica em

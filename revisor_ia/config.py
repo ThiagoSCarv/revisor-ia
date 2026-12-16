@@ -30,6 +30,10 @@ TENTATIVAS_POR_CHAMADO = 3
 PREFIXO_AGENTE = "revisor-agente-"
 TIMEOUT_AGENTE_S = 1800
 IMAGEM_AGENTE = "revisor-ia-agente:fase1"
+IMAGEM_TESTER = "revisor-ia-tester:fase1"
+PORTA_NOVNC_PADRAO = 6080
+DIR_CATALOGOS_AGENTE = "/catalogos"
+DIR_RODADA_TESTER = "/rodada"
 VOLUME_TRABALHO = "revisor-trabalho"
 DIR_CLONE = "/repo"
 DIR_WORKTREE = "/trabalho/wt"
@@ -158,6 +162,7 @@ class Configuracao:
     maven_settings: str = ""
     timeout_teste_s: int = TIMEOUT_TESTE_S_PADRAO
     max_turns_teste: int = MAX_TURNS_TESTE_PADRAO
+    porta_novnc: int = PORTA_NOVNC_PADRAO
 
     def credenciais_teste(self) -> dict[str, str]:
         return {
@@ -288,4 +293,5 @@ def carregar(ambiente=None) -> Configuracao:
         maven_settings=_valor(amb, "REVISOR_MAVEN_SETTINGS"),
         timeout_teste_s=_inteiro_positivo(amb, "REVISOR_TIMEOUT_TESTE_S", TIMEOUT_TESTE_S_PADRAO),
         max_turns_teste=_inteiro_positivo(amb, "REVISOR_MAX_TURNS_TESTE", MAX_TURNS_TESTE_PADRAO),
+        porta_novnc=_inteiro_positivo(amb, "REVISOR_PORTA_NOVNC", PORTA_NOVNC_PADRAO),
     )

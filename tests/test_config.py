@@ -3,6 +3,7 @@ import os
 import pytest
 
 from revisor_ia.config import (
+    IMAGEM_TESTER,
     ConfiguracaoInvalida,
     Locais,
     aplicar_arquivo_env,
@@ -262,3 +263,17 @@ def test_arquivo_env_fora_de_utf8_e_configuracao_invalida(tmp_path):
     arquivo.write_bytes("REVISOR_PROJETO=MÁQUINA\n".encode("latin-1"))
     with pytest.raises(ConfiguracaoInvalida, match="salve o revisor.env em UTF-8"):
         carregar_arquivo_env(str(arquivo))
+
+
+def test_porta_do_novnc_vem_do_ambiente_com_padrao_6080():
+    assert carregar({}).porta_novnc == 6080
+    assert carregar({"REVISOR_PORTA_NOVNC": "6090"}).porta_novnc == 6090
+
+
+@pytest.mark.parametrize("valor", ["abc", "0", "-1", ""])
+def test_porta_do_novnc_invalida_usa_o_padrao(valor):
+    assert carregar({"REVISOR_PORTA_NOVNC": valor}).porta_novnc == 6080
+
+
+def test_imagem_do_tester_e_a_da_fase1():
+    assert IMAGEM_TESTER == "revisor-ia-tester:fase1"

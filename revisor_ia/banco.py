@@ -6,7 +6,8 @@ from .modelos import RegistroRevisao, RevisaoAnterior
 from .constantes import Gravidade, Modo, Resultado
 
 MODO_CALIBRAGEM = Modo.CALIBRAGEM
-RESULTADOS_BASE = (Resultado.OK, Resultado.DEVOLVIDO, Resultado.GRAVE_SEM_DEVOLUCAO, Resultado.DEVOLUCAO_FALHOU)
+RESULTADOS_BASE = (Resultado.OK, Resultado.DEVOLVIDO, Resultado.GRAVE_SEM_DEVOLUCAO, Resultado.DEVOLUCAO_FALHOU,
+                   Resultado.GRAVE_ADIADO)
 
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS ciclos (

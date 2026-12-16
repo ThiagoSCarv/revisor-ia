@@ -1,6 +1,9 @@
+import os
+
 import pytest
 
-from revisor_ia.config import ConfiguracaoInvalida, carregar
+from revisor_ia.config import (ConfiguracaoInvalida, Locais, aplicar_arquivo_env, carregar, carregar_arquivo_env,
+                               criar_pastas, locais)
 
 
 def test_ausente_vale_o_mais_seguro():
@@ -86,3 +89,169 @@ def test_arquivos_de_segredo_vem_da_lista_separada_por_virgula():
     assert carregar({"REVISOR_ARQUIVOS_SEGREDO": "a.txt, deploy/*/x.yaml ,"}).arquivos_segredo == (
         "a.txt", "deploy/*/x.yaml")
     assert carregar({}).arquivos_segredo == ()
+
+
+CREDENCIAIS_TESTE = {
+    "REVISOR_BANCO_HOST": "192.0.2.10", "REVISOR_BANCO_SCHEMA": "erp", "REVISOR_BANCO_USUARIO": "orq",
+    "REVISOR_BANCO_SENHA": "senha-banco-1", "REVISOR_BANCO_LEITURA_USUARIO": "leitor",
+    "REVISOR_BANCO_LEITURA_SENHA": "senha-leitura-2", "REVISOR_QA_ADMIN_LOGIN": "qa.admin",
+    "REVISOR_QA_ADMIN_SENHA": "senha-admin-3", "REVISOR_QA_PERSONA_LOGIN": "qa.persona",
+    "REVISOR_QA_PERSONA_SENHA": "senha-persona-4", "REVISOR_MAVEN_SETTINGS": "/opt/revisor/settings.xml",
+}
+
+
+@pytest.mark.parametrize(("valor", "esperado"), [("TRUE", True), ("true", True), ("sim", False), (None, False)])
+def test_teste_usuario_so_liga_com_true(valor, esperado):
+    ambiente = {} if valor is None else {"REVISOR_TESTE_USUARIO": valor}
+    assert carregar(ambiente).teste_usuario is esperado
+
+
+def test_exigir_credenciais_teste_lista_as_que_faltam():
+    ambiente = {nome: valor for nome, valor in CREDENCIAIS_TESTE.items()
+                if nome not in ("REVISOR_QA_PERSONA_SENHA", "REVISOR_BANCO_SENHA")}
+    with pytest.raises(ConfiguracaoInvalida) as erro:
+        carregar(ambiente).exigir_credenciais_teste()
+    mensagem = str(erro.value)
+    assert "REVISOR_QA_PERSONA_SENHA" in mensagem and "REVISOR_BANCO_SENHA" in mensagem
+    assert "REVISOR_QA_ADMIN_SENHA" not in mensagem
+
+
+def test_exigir_credenciais_teste_completas_nao_levanta():
+    carregar(CREDENCIAIS_TESTE).exigir_credenciais_teste()
+
+
+@pytest.mark.parametrize("nome", ["REVISOR_QA_ADMIN_SENHA", "REVISOR_QA_PERSONA_SENHA", "REVISOR_BANCO_LEITURA_SENHA",
+                                  "REVISOR_BANCO_SENHA"])
+def test_senha_de_teste_curta_e_recusada_sem_mostrar_o_valor(nome):
+    with pytest.raises(ConfiguracaoInvalida) as erro:
+        carregar({**CREDENCIAIS_TESTE, nome: "ab#12"}).exigir_credenciais_teste()
+    mensagem = str(erro.value)
+    assert nome in mensagem and "6" in mensagem
+    assert "ab#12" not in mensagem
+    assert sum(outra in mensagem for outra in CREDENCIAIS_TESTE if outra.endswith("_SENHA")) == 1
+
+
+def test_senha_de_teste_com_6_caracteres_passa():
+    carregar({**CREDENCIAIS_TESTE, "REVISOR_QA_PERSONA_SENHA": "ab#123"}).exigir_credenciais_teste()
+
+
+def test_campos_do_teste_vem_do_ambiente():
+    config = carregar({**CREDENCIAIS_TESTE, "REVISOR_BANCO_PORTA": "3307", "REVISOR_TIMEOUT_TESTE_S": "120",
+                       "REVISOR_MAX_TURNS_TESTE": "50"})
+    assert (config.banco_host, config.banco_porta, config.banco_schema, config.banco_usuario,
+            config.banco_leitura_usuario, config.qa_admin_login, config.qa_persona_login, config.maven_settings) == (
+        "192.0.2.10", 3307, "erp", "orq", "leitor", "qa.admin", "qa.persona", "/opt/revisor/settings.xml")
+    assert (config.timeout_teste_s, config.max_turns_teste) == (120, 50)
+
+
+def test_numeros_do_teste_invalidos_usam_o_padrao():
+    config = carregar({"REVISOR_BANCO_PORTA": "abc", "REVISOR_TIMEOUT_TESTE_S": "-1", "REVISOR_MAX_TURNS_TESTE": "0"})
+    assert (config.banco_porta, config.timeout_teste_s, config.max_turns_teste) == (3306, 3600, 200)
+
+
+def test_credenciais_teste_tem_as_senhas_do_banco_e_das_contas():
+    assert carregar(CREDENCIAIS_TESTE).credenciais_teste() == {
+        "senha do banco": "senha-banco-1",
+        "senha do banco de leitura": "senha-leitura-2",
+        "senha do admin de teste": "senha-admin-3",
+        "senha da persona de teste": "senha-persona-4",
+    }
+
+
+def test_repr_nao_vaza_senhas_de_teste():
+    texto = repr(carregar(CREDENCIAIS_TESTE))
+    for senha in ("senha-banco-1", "senha-leitura-2", "senha-admin-3", "senha-persona-4"):
+        assert senha not in texto
+
+
+def test_locais_sem_base_mantem_os_caminhos_do_container():
+    assert locais({}) == Locais(
+        dir_clone="/repo", dir_trabalho="/trabalho", dir_worktree="/trabalho/wt", dir_dados="/dados",
+        arquivo_banco="/dados/revisor.sqlite", arquivo_trava="/dados/revisor.lock",
+        arquivo_bloqueio="/dados/BLOQUEADO", dir_calibragem="/dados/calibragem", origem_trabalho="revisor-trabalho")
+    assert locais({"REVISOR_DIR_BASE": "  "}) == locais({})
+
+
+def test_locais_com_base():
+    lugar = locais({"REVISOR_DIR_BASE": "/b"})
+    assert lugar.arquivo_banco == os.path.join("/b", "dados", "revisor.sqlite")
+    assert lugar.origem_trabalho == os.path.join("/b", "trabalho")
+    assert (lugar.dir_clone, lugar.dir_worktree, lugar.arquivo_trava, lugar.arquivo_bloqueio, lugar.dir_calibragem) == (
+        os.path.join("/b", "repo"), os.path.join("/b", "trabalho", "wt"), os.path.join("/b", "dados", "revisor.lock"),
+        os.path.join("/b", "dados", "BLOQUEADO"), os.path.join("/b", "dados", "calibragem"))
+
+
+def test_locais_le_o_ambiente_do_processo(monkeypatch):
+    monkeypatch.setenv("REVISOR_DIR_BASE", "/base-do-processo")
+    assert locais().dir_dados.startswith("/base-do-processo")
+
+
+def test_criar_pastas_so_com_base(tmp_path):
+    criar_pastas({})
+    assert not (tmp_path / "dados").exists()
+    criar_pastas({"REVISOR_DIR_BASE": str(tmp_path)})
+    assert (tmp_path / "dados").is_dir() and (tmp_path / "trabalho").is_dir()
+
+
+def test_arquivo_env_nao_sobrescreve_o_ambiente(tmp_path):
+    arquivo = tmp_path / "revisor.env"
+    arquivo.write_text("A=1\nB=2\n", encoding="utf-8")
+    ambiente = {"A": "9"}
+    aplicar_arquivo_env(ambiente, str(arquivo))
+    assert ambiente == {"A": "9", "B": "2"}
+
+
+def test_arquivo_env_ignora_comentario_e_linha_vazia(tmp_path):
+    arquivo = tmp_path / "revisor.env"
+    arquivo.write_text("# comentário=x\n\n   \nA=1\n  # outro\nB = valor com = dentro \nC=\nsem_igual\n"
+                       'D="entre aspas"\n', encoding="utf-8")
+    assert carregar_arquivo_env(str(arquivo)) == {"A": "1", "B": "valor com = dentro", "C": "", "D": "entre aspas"}
+
+
+def test_arquivo_env_vem_de_revisor_env_arquivo(tmp_path):
+    arquivo = tmp_path / "outro.env"
+    arquivo.write_text("REVISOR_DIR_BASE=/b\n", encoding="utf-8")
+    ambiente = {"REVISOR_ENV_ARQUIVO": str(arquivo)}
+    aplicar_arquivo_env(ambiente, None)
+    assert ambiente["REVISOR_DIR_BASE"] == "/b"
+
+
+def test_arquivo_env_padrao_ausente_nao_faz_nada(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    ambiente = {}
+    aplicar_arquivo_env(ambiente, None)
+    assert ambiente == {}
+    (tmp_path / "revisor.env").write_text("A=1\n", encoding="utf-8")
+    aplicar_arquivo_env(ambiente, None)
+    assert ambiente == {"A": "1"}
+
+
+def test_arquivo_env_indicado_e_ausente_e_configuracao_invalida(tmp_path):
+    with pytest.raises(ConfiguracaoInvalida, match="REVISOR_ENV_ARQUIVO"):
+        aplicar_arquivo_env({"REVISOR_ENV_ARQUIVO": str(tmp_path / "nao-existe.env")}, None)
+
+
+@pytest.mark.parametrize("base", ["dados", "C:", r".\revisor-ia-dados"])
+def test_locais_com_base_relativa_e_configuracao_invalida(base):
+    with pytest.raises(ConfiguracaoInvalida, match="REVISOR_DIR_BASE precisa ser um caminho absoluto"):
+        locais({"REVISOR_DIR_BASE": base})
+
+
+@pytest.mark.skipif(os.name == "nt", reason="no Windows esse caminho é absoluto")
+def test_base_do_windows_dentro_do_container_linux_e_recusada():
+    with pytest.raises(ConfiguracaoInvalida, match="absoluto"):
+        locais({"REVISOR_DIR_BASE": r"C:\revisor-ia-dados"})
+
+
+def test_criar_pastas_que_falha_vira_configuracao_invalida(tmp_path):
+    arquivo = tmp_path / "um-arquivo"
+    arquivo.write_text("", encoding="utf-8")
+    with pytest.raises(ConfiguracaoInvalida, match="não foi possível criar a pasta"):
+        criar_pastas({"REVISOR_DIR_BASE": str(arquivo)})
+
+
+def test_arquivo_env_fora_de_utf8_e_configuracao_invalida(tmp_path):
+    arquivo = tmp_path / "revisor.env"
+    arquivo.write_bytes("REVISOR_PROJETO=MÁQUINA\n".encode("latin-1"))
+    with pytest.raises(ConfiguracaoInvalida, match="salve o revisor.env em UTF-8"):
+        carregar_arquivo_env(str(arquivo))

@@ -1,7 +1,7 @@
 import threading
 
 from revisor_ia import __main__ as principal
-from revisor_ia.config import INTERVALO_CICLO_S, INTERVALO_INATIVO_S
+from revisor_ia.config import CODIGO_CONFIGURACAO_INVALIDA, INTERVALO_CICLO_S, INTERVALO_INATIVO_S
 from conftest import config_teste
 
 
@@ -63,3 +63,91 @@ def test_credencial_ausente_devolve_2(monkeypatch):
                  "REVISOR_BITBUCKET_TOKEN", "REVISOR_REPO_URL", "ANTHROPIC_API_KEY"):
         monkeypatch.delenv(nome, raising=False)
     assert principal.main() == 2
+
+
+def test_main_com_teste_ligado_exige_credenciais_teste(monkeypatch):
+    base = {"CLAUDE_CODE_OAUTH_TOKEN": "a", "REVISOR_JIRA_URL": "https://jira.teste", "REVISOR_JIRA_EMAIL": "e",
+            "REVISOR_JIRA_TOKEN": "b", "REVISOR_BITBUCKET_TOKEN": "c", "REVISOR_REPO_URL": "https://repo.teste/x.git",
+            "REVISOR_PROJETO": "PROJ", "REVISOR_ATIVO": "true", "REVISOR_TESTE_USUARIO": "true"}
+    for nome, valor in base.items():
+        monkeypatch.setenv(nome, valor)
+    for nome in ("ANTHROPIC_API_KEY", "REVISOR_BANCO_HOST", "REVISOR_BANCO_SCHEMA", "REVISOR_BANCO_USUARIO",
+                 "REVISOR_BANCO_SENHA", "REVISOR_BANCO_LEITURA_USUARIO", "REVISOR_BANCO_LEITURA_SENHA",
+                 "REVISOR_QA_ADMIN_LOGIN", "REVISOR_QA_ADMIN_SENHA", "REVISOR_QA_PERSONA_LOGIN",
+                 "REVISOR_QA_PERSONA_SENHA", "REVISOR_MAVEN_SETTINGS"):
+        monkeypatch.delenv(nome, raising=False)
+
+    def nao_devia_passar_da_configuracao(*_):
+        raise AssertionError("main passou da checagem de configuração")
+
+    monkeypatch.setattr(principal.signal, "signal", lambda *_: None)
+    monkeypatch.setattr(principal.preparador, "ambiente_git", nao_devia_passar_da_configuracao)
+    assert principal.main() == CODIGO_CONFIGURACAO_INVALIDA
+
+
+def test_main_aplica_o_arquivo_de_ambiente_antes_de_carregar(monkeypatch):
+    eventos = []
+    monkeypatch.setattr(principal, "aplicar_arquivo_env", lambda ambiente, caminho: eventos.append("arquivo"))
+
+    def carregar_falso():
+        eventos.append("carregar")
+        raise principal.ConfiguracaoInvalida("parar aqui")
+
+    monkeypatch.setattr(principal, "carregar", carregar_falso)
+    assert principal.main() == CODIGO_CONFIGURACAO_INVALIDA
+    assert eventos == ["arquivo", "carregar"]
+
+
+def test_main_le_o_arquivo_indicado_e_cria_as_pastas_da_base(tmp_path, monkeypatch):
+    base = tmp_path / "base"
+    arquivo = tmp_path / "revisor.env"
+    arquivo.write_text(f"REVISOR_DIR_BASE={base}\nREVISOR_ATIVO=false\n", encoding="utf-8")
+    monkeypatch.setenv("REVISOR_ENV_ARQUIVO", str(arquivo))
+    for nome in ("REVISOR_DIR_BASE", "REVISOR_ATIVO", "ANTHROPIC_API_KEY"):
+        monkeypatch.setenv(nome, "")  # registra a variável para o monkeypatch apagar o que o arquivo gravar
+        monkeypatch.delenv(nome)
+    monkeypatch.setattr(principal.signal, "signal", lambda *_: None)
+    monkeypatch.setattr(principal, "laco", lambda *_: None)
+    assert principal.main() == 0
+    assert (base / "dados").is_dir() and (base / "trabalho").is_dir()
+
+
+def test_main_com_arquivo_indicado_ausente_devolve_2(tmp_path, monkeypatch):
+    monkeypatch.setenv("REVISOR_ENV_ARQUIVO", str(tmp_path / "nao-existe.env"))
+    monkeypatch.setattr(principal.signal, "signal", lambda *_: None)
+    monkeypatch.setattr(principal, "laco", lambda *_: None)
+    assert principal.main() == CODIGO_CONFIGURACAO_INVALIDA
+
+
+def _arquivo_de_ambiente(tmp_path, monkeypatch, texto, limpar=()):
+    arquivo = tmp_path / "revisor.env"
+    arquivo.write_text(texto, encoding="utf-8")
+    monkeypatch.setenv("REVISOR_ENV_ARQUIVO", str(arquivo))
+    for nome in ("ANTHROPIC_API_KEY", "REVISOR_DIR_BASE", "REVISOR_ATIVO", *limpar):
+        monkeypatch.setenv(nome, "")  # registra a variável para o monkeypatch apagar o que o arquivo gravar
+        monkeypatch.delenv(nome)
+    monkeypatch.setattr(principal.signal, "signal", lambda *_: None)
+    monkeypatch.setattr(principal, "laco", lambda *_: None)
+
+
+def test_main_com_chave_da_api_so_no_arquivo_devolve_2(tmp_path, monkeypatch):
+    _arquivo_de_ambiente(tmp_path, monkeypatch, "ANTHROPIC_API_KEY=sk-do-arquivo\n")
+    assert principal.main() == CODIGO_CONFIGURACAO_INVALIDA
+
+
+def test_main_com_base_relativa_devolve_2(tmp_path, monkeypatch):
+    _arquivo_de_ambiente(tmp_path, monkeypatch, "REVISOR_DIR_BASE=dados\n")
+    assert principal.main() == CODIGO_CONFIGURACAO_INVALIDA
+
+
+def test_main_sem_poder_criar_as_pastas_devolve_2(tmp_path, monkeypatch):
+    bloqueio = tmp_path / "um-arquivo"
+    bloqueio.write_text("", encoding="utf-8")
+    _arquivo_de_ambiente(tmp_path, monkeypatch, f"REVISOR_DIR_BASE={bloqueio}\n")
+    assert principal.main() == CODIGO_CONFIGURACAO_INVALIDA
+
+
+def test_main_com_arquivo_fora_de_utf8_devolve_2(tmp_path, monkeypatch):
+    _arquivo_de_ambiente(tmp_path, monkeypatch, "")
+    (tmp_path / "revisor.env").write_bytes("REVISOR_PROJETO=MÁQUINA\n".encode("latin-1"))
+    assert principal.main() == CODIGO_CONFIGURACAO_INVALIDA

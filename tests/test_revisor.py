@@ -1,3 +1,4 @@
+import os
 import subprocess
 
 import pytest
@@ -193,3 +194,19 @@ def test_erro_sem_texto_usa_o_subtipo_como_motivo():
     executar = ExecutarFalso(*[(1, sem_texto, "")] * 3)
     with pytest.raises(FalhaRevisao, match="código 1: error_during_execution"):
         revisor.revisar(config_teste(), "p", "n", executar)
+
+
+def test_comando_docker_usa_a_origem_do_trabalho(monkeypatch):
+    monkeypatch.setenv("REVISOR_DIR_BASE", "/b")
+    comando = revisor.comando_docker(config_teste(), "revisor-agente-x")
+    assert comando[comando.index("-v") + 1] == f"{os.path.join('/b', 'trabalho')}:/trabalho:ro"
+    assert comando[comando.index("-w") + 1] == "/trabalho/wt"
+
+
+def test_ambiente_do_docker_leva_o_minimo_do_windows_e_nenhum_segredo(monkeypatch):
+    monkeypatch.setenv("SYSTEMROOT", r"C:\Windows")
+    monkeypatch.setenv("USERPROFILE", r"C:\Users\revisor")
+    monkeypatch.setenv("REVISOR_BANCO_SENHA", "senha-banco-1")
+    ambiente = revisor.ambiente_docker(config_teste())
+    assert ambiente["SYSTEMROOT"] == r"C:\Windows" and ambiente["USERPROFILE"] == r"C:\Users\revisor"
+    assert "REVISOR_BANCO_SENHA" not in ambiente

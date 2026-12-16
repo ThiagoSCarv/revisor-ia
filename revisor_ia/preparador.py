@@ -6,7 +6,7 @@ import subprocess
 from contextlib import contextmanager
 from dataclasses import dataclass
 
-from .config import DIR_WORKTREE, LIMITE_DIFF_CARACTERES, PADRAO_CHAVE
+from .config import LIMITE_DIFF_CARACTERES, PADRAO_CHAVE, locais
 from .modelos import RevisaoAnterior
 from .util import truncar
 from .constantes import TIMEOUT_GIT_S, Modo
@@ -281,7 +281,8 @@ def preparar_worktree_do_agente(git: Git, caminho: str, segredos: tuple[str, ...
 
 
 @contextmanager
-def worktree(git: Git, head: str, caminho: str = DIR_WORKTREE, segredos: tuple[str, ...] = ()):
+def worktree(git: Git, head: str, caminho: str | None = None, segredos: tuple[str, ...] = ()):
+    caminho = caminho or locais().dir_worktree
     limpar_worktree(git, caminho)
     git("worktree", "add", "--detach", caminho, head)
     try:

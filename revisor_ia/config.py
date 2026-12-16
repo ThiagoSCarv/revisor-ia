@@ -1,5 +1,6 @@
 import os
 import re
+from collections.abc import MutableMapping
 from dataclasses import dataclass, field
 
 PADRAO_CHAVE = re.compile(r"[A-Z][A-Z0-9]+-\d+")
@@ -11,6 +12,10 @@ MODELO_PADRAO = "claude-opus-5-5"
 EFFORT_PADRAO = "high"
 EFFORTS_VALIDOS = ("low", "medium", "high", "xhigh", "max")
 MAX_TURNS_PADRAO = 40
+BANCO_PORTA_PADRAO = 3306
+TIMEOUT_TESTE_S_PADRAO = 3600
+MAX_TURNS_TESTE_PADRAO = 200
+TAMANHO_MINIMO_SENHA_TESTE = 6  # senha de teste vai inteira na busca de vazamento: curta demais casa com qualquer texto
 INTERVALO_CICLO_S = 180
 INTERVALO_INATIVO_S = 3600
 CODIGO_CONFIGURACAO_INVALIDA = 2
@@ -33,10 +38,92 @@ ARQUIVO_TRAVA = "/dados/revisor.lock"
 ARQUIVO_BLOQUEIO = "/dados/BLOQUEADO"
 DIR_CALIBRAGEM = "/dados/calibragem"
 SETTINGS_AGENTE = "/opt/revisor/settings-agente.json"
+DIR_TRABALHO_AGENTE = "/trabalho"
+DIR_WORKTREE_AGENTE = "/trabalho/wt"
+ARQUIVO_ENV_PADRAO = "revisor.env"
 
 
 class ConfiguracaoInvalida(Exception):
     pass
+
+
+@dataclass(frozen=True)
+class Locais:
+    dir_clone: str
+    dir_trabalho: str
+    dir_worktree: str
+    dir_dados: str
+    arquivo_banco: str
+    arquivo_trava: str
+    arquivo_bloqueio: str
+    dir_calibragem: str
+    origem_trabalho: str
+
+
+def locais(ambiente=None) -> Locais:
+    amb = os.environ if ambiente is None else ambiente
+    base = _valor(amb, "REVISOR_DIR_BASE")
+    if not base:
+        return Locais(dir_clone=DIR_CLONE, dir_trabalho=DIR_TRABALHO_AGENTE, dir_worktree=DIR_WORKTREE,
+                      dir_dados="/dados", arquivo_banco=ARQUIVO_BANCO, arquivo_trava=ARQUIVO_TRAVA,
+                      arquivo_bloqueio=ARQUIVO_BLOQUEIO, dir_calibragem=DIR_CALIBRAGEM,
+                      origem_trabalho=VOLUME_TRABALHO)
+    if not os.path.isabs(base):
+        raise ConfiguracaoInvalida(f"REVISOR_DIR_BASE precisa ser um caminho absoluto (ex.: C:\\revisor-ia-dados): "
+                                   f"{base}")
+    trabalho = os.path.join(base, "trabalho")
+    dados = os.path.join(base, "dados")
+    return Locais(dir_clone=os.path.join(base, "repo"), dir_trabalho=trabalho,
+                  dir_worktree=os.path.join(trabalho, "wt"), dir_dados=dados,
+                  arquivo_banco=os.path.join(dados, "revisor.sqlite"),
+                  arquivo_trava=os.path.join(dados, "revisor.lock"),
+                  arquivo_bloqueio=os.path.join(dados, "BLOQUEADO"),
+                  dir_calibragem=os.path.join(dados, "calibragem"),
+                  origem_trabalho=trabalho)
+
+
+def criar_pastas(ambiente=None) -> None:
+    amb = os.environ if ambiente is None else ambiente
+    if not _valor(amb, "REVISOR_DIR_BASE"):
+        return
+    lugar = locais(amb)
+    for pasta in (lugar.dir_dados, lugar.dir_trabalho, os.path.dirname(lugar.dir_clone)):
+        try:
+            os.makedirs(pasta, exist_ok=True)
+        except OSError as erro:
+            raise ConfiguracaoInvalida(f"não foi possível criar a pasta {pasta} (REVISOR_DIR_BASE): "
+                                       f"{erro.strerror or erro}") from erro
+
+
+def carregar_arquivo_env(caminho: str) -> dict[str, str]:
+    try:
+        with open(caminho, encoding="utf-8-sig") as arquivo:
+            linhas = arquivo.read().splitlines()
+    except UnicodeDecodeError as erro:
+        raise ConfiguracaoInvalida(f"{caminho} não está em UTF-8: salve o revisor.env em UTF-8") from erro
+    valores = {}
+    for linha in linhas:
+        linha = linha.strip()
+        if not linha or linha.startswith("#") or "=" not in linha:
+            continue
+        nome, valor = linha.split("=", 1)
+        valor = valor.strip()
+        if len(valor) >= 2 and valor[0] == valor[-1] and valor[0] in "\"'":
+            valor = valor[1:-1]
+        valores[nome.strip()] = valor
+    return valores
+
+
+def aplicar_arquivo_env(ambiente: MutableMapping, caminho: str | None) -> None:
+    indicado = caminho or _valor(ambiente, "REVISOR_ENV_ARQUIVO")
+    if indicado and not os.path.isfile(indicado):
+        raise ConfiguracaoInvalida(f"REVISOR_ENV_ARQUIVO aponta para um arquivo que não existe: {indicado}")
+    if not indicado:
+        if not os.path.isfile(ARQUIVO_ENV_PADRAO):
+            return
+        indicado = ARQUIVO_ENV_PADRAO
+    for nome, valor in carregar_arquivo_env(indicado).items():
+        ambiente.setdefault(nome, valor)
 
 
 @dataclass(frozen=True)
@@ -56,6 +143,53 @@ class Configuracao:
     so_chaves: tuple[str, ...] = ()
     projeto: str = ""
     arquivos_segredo: tuple[str, ...] = ()
+    teste_usuario: bool = False
+    banco_host: str = ""
+    banco_porta: int = BANCO_PORTA_PADRAO
+    banco_schema: str = ""
+    banco_usuario: str = ""
+    banco_senha: str = field(default="", repr=False)
+    banco_leitura_usuario: str = ""
+    banco_leitura_senha: str = field(default="", repr=False)
+    qa_admin_login: str = ""
+    qa_admin_senha: str = field(default="", repr=False)
+    qa_persona_login: str = ""
+    qa_persona_senha: str = field(default="", repr=False)
+    maven_settings: str = ""
+    timeout_teste_s: int = TIMEOUT_TESTE_S_PADRAO
+    max_turns_teste: int = MAX_TURNS_TESTE_PADRAO
+
+    def credenciais_teste(self) -> dict[str, str]:
+        return {
+            "senha do banco": self.banco_senha,
+            "senha do banco de leitura": self.banco_leitura_senha,
+            "senha do admin de teste": self.qa_admin_senha,
+            "senha da persona de teste": self.qa_persona_senha,
+        }
+
+    def exigir_credenciais_teste(self) -> None:
+        obrigatorias = (
+            ("REVISOR_BANCO_HOST", self.banco_host),
+            ("REVISOR_BANCO_SCHEMA", self.banco_schema),
+            ("REVISOR_BANCO_USUARIO", self.banco_usuario),
+            ("REVISOR_BANCO_SENHA", self.banco_senha),
+            ("REVISOR_BANCO_LEITURA_USUARIO", self.banco_leitura_usuario),
+            ("REVISOR_BANCO_LEITURA_SENHA", self.banco_leitura_senha),
+            ("REVISOR_QA_ADMIN_LOGIN", self.qa_admin_login),
+            ("REVISOR_QA_ADMIN_SENHA", self.qa_admin_senha),
+            ("REVISOR_QA_PERSONA_LOGIN", self.qa_persona_login),
+            ("REVISOR_QA_PERSONA_SENHA", self.qa_persona_senha),
+            ("REVISOR_MAVEN_SETTINGS", self.maven_settings),
+        )
+        faltando = [nome for nome, valor in obrigatorias if not valor]
+        if faltando:
+            raise ConfiguracaoInvalida("Falta no arquivo de ambiente para o teste de usuário: " + ", ".join(faltando))
+        senhas = ("REVISOR_BANCO_SENHA", "REVISOR_BANCO_LEITURA_SENHA", "REVISOR_QA_ADMIN_SENHA",
+                  "REVISOR_QA_PERSONA_SENHA")
+        curtas = [nome for nome, valor in obrigatorias if nome in senhas and len(valor) < TAMANHO_MINIMO_SENHA_TESTE]
+        if curtas:  # só o nome da variável, nunca o valor
+            raise ConfiguracaoInvalida(f"Senha de teste com menos de {TAMANHO_MINIMO_SENHA_TESTE} caracteres: "
+                                       + ", ".join(curtas))
 
     def credenciais(self) -> dict[str, str]:
         return {
@@ -139,4 +273,19 @@ def carregar(ambiente=None) -> Configuracao:
         so_chaves=_chaves(amb, "REVISOR_SO_CHAVES"),
         projeto=_projeto(amb),
         arquivos_segredo=_arquivos_segredo(amb),
+        teste_usuario=_so_true_liga(amb, "REVISOR_TESTE_USUARIO"),
+        banco_host=_valor(amb, "REVISOR_BANCO_HOST"),
+        banco_porta=_inteiro_positivo(amb, "REVISOR_BANCO_PORTA", BANCO_PORTA_PADRAO),
+        banco_schema=_valor(amb, "REVISOR_BANCO_SCHEMA"),
+        banco_usuario=_valor(amb, "REVISOR_BANCO_USUARIO"),
+        banco_senha=_valor(amb, "REVISOR_BANCO_SENHA"),
+        banco_leitura_usuario=_valor(amb, "REVISOR_BANCO_LEITURA_USUARIO"),
+        banco_leitura_senha=_valor(amb, "REVISOR_BANCO_LEITURA_SENHA"),
+        qa_admin_login=_valor(amb, "REVISOR_QA_ADMIN_LOGIN"),
+        qa_admin_senha=_valor(amb, "REVISOR_QA_ADMIN_SENHA"),
+        qa_persona_login=_valor(amb, "REVISOR_QA_PERSONA_LOGIN"),
+        qa_persona_senha=_valor(amb, "REVISOR_QA_PERSONA_SENHA"),
+        maven_settings=_valor(amb, "REVISOR_MAVEN_SETTINGS"),
+        timeout_teste_s=_inteiro_positivo(amb, "REVISOR_TIMEOUT_TESTE_S", TIMEOUT_TESTE_S_PADRAO),
+        max_turns_teste=_inteiro_positivo(amb, "REVISOR_MAX_TURNS_TESTE", MAX_TURNS_TESTE_PADRAO),
     )

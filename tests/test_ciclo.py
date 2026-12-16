@@ -4,6 +4,7 @@ import pytest
 
 from conftest import FakeJira, RepoTeste, RevisarFalso, VerificarFalso, achado, config_teste, \
     historico, saida, textos_dos_comentarios
+from revisor_ia import ciclo as ciclo_modulo
 from revisor_ia.banco import Banco
 from revisor_ia.ciclo import Ciclo, trava
 from revisor_ia.jira import ErroJira
@@ -417,3 +418,65 @@ def test_ciclo_busca_so_as_chaves_do_filtro(cenario):
     _, jira, _, _ = cenario
     ciclo(cenario, RevisarFalso(resultado_ok()), so_chaves=("PROJ-1",)).executar()
     assert "AND key in (PROJ-1) ORDER BY" in jira.ultima_jql
+
+
+class MsvcrtFalso:
+    LK_NBLCK = 2
+    LK_UNLCK = 0
+
+    def __init__(self):
+        self.travados = set()
+        self.chamadas = []
+
+    def locking(self, fd, modo, tamanho):
+        chave = os.fstat(fd).st_ino
+        self.chamadas.append((modo, tamanho, os.lseek(fd, 0, os.SEEK_CUR)))
+        if modo == self.LK_UNLCK:
+            self.travados.discard(chave)
+        elif chave in self.travados:
+            raise PermissionError(13, "Permission denied")
+        else:
+            self.travados.add(chave)
+
+
+def test_trava_segunda_vez_nao_obtem_no_windows(tmp_path, monkeypatch):
+    falso = MsvcrtFalso()
+    monkeypatch.setattr(ciclo_modulo, "msvcrt", falso)
+    caminho = str(tmp_path / "trava")
+    with trava(caminho, ciclo_modulo.travar_msvcrt, ciclo_modulo.destravar_msvcrt) as primeira:
+        with trava(caminho, ciclo_modulo.travar_msvcrt, ciclo_modulo.destravar_msvcrt) as segunda:
+            assert (primeira, segunda) == (True, False)
+    with trava(caminho, ciclo_modulo.travar_msvcrt, ciclo_modulo.destravar_msvcrt) as terceira:
+        assert terceira is True
+    assert all(tamanho == 1 and posicao == 0 for _, tamanho, posicao in falso.chamadas)
+    assert falso.travados == set()
+
+
+def test_trava_escolhe_o_mecanismo_da_plataforma():
+    if ciclo_modulo.fcntl is not None:
+        assert ciclo_modulo.TRAVAR is ciclo_modulo.travar_fcntl
+    else:
+        assert ciclo_modulo.TRAVAR is ciclo_modulo.travar_msvcrt
+
+
+def test_ciclo_sem_caminhos_usa_os_locais_da_base(monkeypatch, tmp_path):
+    monkeypatch.setenv("REVISOR_DIR_BASE", str(tmp_path))
+    executor = Ciclo(config_teste(), Banco(":memory:"), FakeJira(), None)
+    assert executor.caminho_worktree == os.path.join(str(tmp_path), "trabalho", "wt")
+    assert executor.arquivo_bloqueio == os.path.join(str(tmp_path), "dados", "BLOQUEADO")
+
+
+def test_ciclo_sem_base_usa_os_caminhos_do_container():
+    executor = Ciclo(config_teste(), Banco(":memory:"), FakeJira(), None)
+    assert (executor.caminho_worktree, executor.arquivo_bloqueio) == ("/trabalho/wt", "/dados/BLOQUEADO")
+
+
+def test_trava_no_windows_so_trata_contencao_como_nao_obtida(tmp_path, monkeypatch):
+    class MsvcrtComErroDeDisco(MsvcrtFalso):
+        def locking(self, fd, modo, tamanho):
+            raise OSError(5, "Input/output error")
+
+    monkeypatch.setattr(ciclo_modulo, "msvcrt", MsvcrtComErroDeDisco())
+    with pytest.raises(OSError, match="Input/output error"):
+        with trava(str(tmp_path / "trava"), ciclo_modulo.travar_msvcrt, ciclo_modulo.destravar_msvcrt):
+            pass

@@ -7,9 +7,8 @@ from datetime import datetime, timezone
 from . import preparador
 from .banco import Banco, agora_iso
 from .ciclo import trava
-from .config import (ARQUIVO_BANCO, ARQUIVO_TRAVA, CODIGO_CONFIGURACAO_INVALIDA, CODIGO_LOTE_COM_FALHA,
-                     DIR_CALIBRAGEM, DIR_CLONE, DIR_WORKTREE, FORMATO_CARIMBO, LIMITE_DIFF_CARACTERES,
-                     PREFIXO_AGENTE, ConfiguracaoInvalida, carregar)
+from .config import (CODIGO_CONFIGURACAO_INVALIDA, CODIGO_LOTE_COM_FALHA, FORMATO_CARIMBO, LIMITE_DIFF_CARACTERES,
+                     PREFIXO_AGENTE, ConfiguracaoInvalida, aplicar_arquivo_env, carregar, criar_pastas, locais)
 from .jira import ClienteJira, ErroJira
 from .modelos import Metricas, RegistroRevisao
 from .prompt import montar_prompt
@@ -46,8 +45,11 @@ def _registrar(banco, chave, preparo, resultado, saida, metricas) -> None:
 
 
 def calibrar_chamado(chave, git, jira, banco, config, revisar=revisar, verificar=verificar,
-                     caminho_worktree=DIR_WORKTREE, dir_saida=DIR_CALIBRAGEM,
+                     caminho_worktree=None, dir_saida=None,
                      carimbo=carimbo_utc) -> str:
+    lugar = locais()
+    caminho_worktree = caminho_worktree or lugar.dir_worktree
+    dir_saida = dir_saida or lugar.dir_calibragem
     _, _, head = preparador.head_da_branch(git, chave)
     preparo = preparador.preparar(git, chave, None, base_forcada=preparador.base_de_branch_mesclada(git, head),
                                   segredos=config.arquivos_segredo)
@@ -118,20 +120,23 @@ def main(chaves=None) -> int:
         print(USO, file=sys.stderr)
         return 2
     try:
+        aplicar_arquivo_env(os.environ, None)
         config = carregar()
         config.exigir_credenciais()
+        lugar = locais()
+        criar_pastas()
     except ConfiguracaoInvalida as erro:
         print(f"configuração inválida: {erro}", file=sys.stderr)
         return CODIGO_CONFIGURACAO_INVALIDA
     ambiente = preparador.ambiente_git(config.bitbucket_token)
-    git = preparador.Git(DIR_CLONE, ambiente)
-    banco = Banco(ARQUIVO_BANCO)
+    git = preparador.Git(lugar.dir_clone, ambiente)
+    banco = Banco(lugar.arquivo_banco)
     jira = ClienteJira(config.jira_url, config.jira_email, config.jira_token)
-    with trava(ARQUIVO_TRAVA) as obtida:
+    with trava(lugar.arquivo_trava) as obtida:
         if not obtida:
             print("O revisor está no meio de um ciclo: tente de novo em alguns minutos.", file=sys.stderr)
             return 1
-        preparador.garantir_clone(DIR_CLONE, config.repo_url, ambiente)
+        preparador.garantir_clone(lugar.dir_clone, config.repo_url, ambiente)
         remover_orfaos()
         preparador.buscar(git)
         return calibrar_lote(chaves, git, jira, banco, config)

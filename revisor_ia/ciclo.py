@@ -1,13 +1,18 @@
-import fcntl
 import logging
 import os
 import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
+try:
+    import fcntl
+    msvcrt = None
+except ImportError:  # Windows
+    fcntl = None
+    import msvcrt
+
 from . import preparador, publicador, vigia
-from .config import (ARQUIVO_BLOQUEIO, DIR_WORKTREE, LIMITE_DIFF_CARACTERES, PREFIXO_AGENTE, TENTATIVAS_AGENTE,
-                     TENTATIVAS_POR_CHAMADO)
+from .config import LIMITE_DIFF_CARACTERES, PREFIXO_AGENTE, TENTATIVAS_AGENTE, TENTATIVAS_POR_CHAMADO, locais
 from .jira import ErroJira
 from .modelos import Metricas, RegistroRevisao
 from .prompt import montar_prompt
@@ -30,18 +35,46 @@ MSG_BRANCH_AMBIGUA = ("Revisão não rodou: mais de uma branch aberta com a chav
                       "uma (apague ou mescle as outras) e mova o chamado de novo para teste.")
 
 
+def travar_fcntl(arquivo) -> bool:
+    try:
+        fcntl.flock(arquivo, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    return True
+
+
+def destravar_fcntl(arquivo) -> None:
+    fcntl.flock(arquivo, fcntl.LOCK_UN)
+
+
+def travar_msvcrt(arquivo) -> bool:
+    arquivo.seek(0)
+    try:
+        msvcrt.locking(arquivo.fileno(), msvcrt.LK_NBLCK, 1)
+    except PermissionError:
+        return False
+    return True
+
+
+def destravar_msvcrt(arquivo) -> None:
+    arquivo.seek(0)
+    msvcrt.locking(arquivo.fileno(), msvcrt.LK_UNLCK, 1)
+
+
+TRAVAR, DESTRAVAR = (travar_fcntl, destravar_fcntl) if fcntl is not None else (travar_msvcrt, destravar_msvcrt)
+
+
 @contextmanager
-def trava(caminho: str):
+def trava(caminho: str, travar=None, destravar=None):
+    travar, destravar = travar or TRAVAR, destravar or DESTRAVAR
     with open(caminho, "a+", encoding="utf-8") as arquivo:
-        try:
-            fcntl.flock(arquivo, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+        if not travar(arquivo):
             yield False
             return
         try:
             yield True
         finally:
-            fcntl.flock(arquivo, fcntl.LOCK_UN)
+            destravar(arquivo)
 
 
 def agora_utc() -> datetime:
@@ -50,8 +83,9 @@ def agora_utc() -> datetime:
 
 class Ciclo:
     def __init__(self, config, banco, jira, git, revisar=revisar, verificar=verificar,
-                 agora=agora_utc, caminho_worktree=DIR_WORKTREE, arquivo_bloqueio=ARQUIVO_BLOQUEIO,
+                 agora=agora_utc, caminho_worktree=None, arquivo_bloqueio=None,
                  remover_orfaos=remover_orfaos):
+        lugar = locais()
         self.config = config
         self.banco = banco
         self.jira = jira
@@ -59,8 +93,8 @@ class Ciclo:
         self.revisar = revisar
         self.verificar = verificar
         self.agora = agora
-        self.caminho_worktree = caminho_worktree
-        self.arquivo_bloqueio = arquivo_bloqueio
+        self.caminho_worktree = caminho_worktree or lugar.dir_worktree
+        self.arquivo_bloqueio = arquivo_bloqueio or lugar.arquivo_bloqueio
         self.remover_orfaos = remover_orfaos
 
     def executar(self) -> None:

@@ -1,7 +1,8 @@
 from datetime import datetime, timedelta, timezone
 
 from conftest import achado, saida
-from revisor_ia.banco import Banco
+from revisor_ia.banco import RESULTADOS_BASE, Banco
+from revisor_ia.constantes import Resultado
 from revisor_ia.modelos import Metricas, RegistroRevisao
 
 AGORA = datetime(2026, 12, 14, 13, 0, tzinfo=timezone.utc)
@@ -106,3 +107,7 @@ def test_graves_repetidos_do_mesmo_chamado_aparecem_uma_vez_pela_revisao_mais_an
     assert [(g["chave"], g["achado"]["problema"]) for g in graves] == [
         ("PROJ-1", "mesmo problema"), ("PROJ-1", "outro problema"), ("PROJ-2", "mesmo problema")]
     assert graves[0]["revisao_id"] == primeira
+
+
+def test_grave_adiado_conta_como_revisao_base():
+    assert Resultado.GRAVE_ADIADO in RESULTADOS_BASE

@@ -102,6 +102,13 @@ class FakeJira:
         self.eventos.append("anexo")
         return [{"id": "900", "filename": nome}]
 
+    def anexar_arquivo(self, chave, nome, dados, tipo):
+        if self.falha_anexo is not None:
+            raise ErroJira(self.falha_anexo, "anexo recusado")
+        self.anexos.append((chave, nome, tipo, len(dados)))
+        self.eventos.append("anexo")
+        return [{"id": "900", "filename": nome}]
+
     def transicoes(self, chave):
         return self.lista_transicoes
 
@@ -240,3 +247,11 @@ class VerificarFalso:
         if isinstance(self.resultado, Exception):
             raise self.resultado
         return self.resultado or ResultadoVerificacao(saida, Metricas(custo_usd=0.25), "ok")
+
+
+@pytest.fixture(autouse=True)
+def locais_do_container(monkeypatch, tmp_path_factory):
+    vazio = tmp_path_factory.mktemp("env") / "vazio.env"
+    vazio.write_text("", encoding="utf-8")
+    monkeypatch.delenv("REVISOR_DIR_BASE", raising=False)
+    monkeypatch.setenv("REVISOR_ENV_ARQUIVO", str(vazio))

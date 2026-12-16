@@ -192,3 +192,25 @@ def test_leitura_cortada_vira_erro_jira_indisponivel():
     with pytest.raises(ErroJira) as erro:
         ClienteJira("https://x", "a@b", "tok", lambda pedido, timeout: RespostaCortada()).transicoes("PROJ-1")
     assert erro.value.indisponivel
+
+
+def test_anexar_arquivo_monta_multipart_com_o_tipo():
+    abrir = AbrirFalso([{"id": "1"}])
+    ClienteJira("https://x", "a@b", "tok", abrir).anexar_arquivo("PROJ-1", "tela.png", b"\x89PNG\x00bytes", "image/png")
+    pedido = abrir.pedidos[0]
+    assert pedido.full_url == "https://x/rest/api/3/issue/PROJ-1/attachments"
+    assert b'filename="tela.png"' in pedido.data
+    assert b"Content-Type: image/png\r\n\r\n\x89PNG\x00bytes\r\n" in pedido.data
+    assert pedido.get_header("X-atlassian-token") == "no-check"
+
+
+def test_anexar_texto_delega_com_markdown_utf8():
+    abrir = AbrirFalso([{"id": "1"}])
+    ClienteJira("https://x", "a@b", "tok", abrir).anexar("PROJ-1", "a.md", "olá")
+    assert b"Content-Type: text/markdown; charset=utf-8\r\n\r\nol\xc3\xa1\r\n" in abrir.pedidos[0].data
+
+
+def test_anexar_arquivo_sanea_o_nome_no_cabecalho():
+    abrir = AbrirFalso([{"id": "1"}])
+    ClienteJira("https://x", "a@b", "tok", abrir).anexar_arquivo("PROJ-1", 'a"\r\nX: y.png', b"d", "image/png")
+    assert b'filename="a___X: y.png"' in abrir.pedidos[0].data

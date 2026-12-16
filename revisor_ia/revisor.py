@@ -8,8 +8,8 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
-from .config import (DIR_WORKTREE, IMAGEM_AGENTE, PREFIXO_AGENTE, SETTINGS_AGENTE, TENTATIVAS_AGENTE, TIMEOUT_AGENTE_S,
-                     VOLUME_TRABALHO, Configuracao)
+from .config import (DIR_TRABALHO_AGENTE, DIR_WORKTREE_AGENTE, IMAGEM_AGENTE, PREFIXO_AGENTE, SETTINGS_AGENTE,
+                     TENTATIVAS_AGENTE, TIMEOUT_AGENTE_S, Configuracao, locais)
 from .modelos import Metricas
 from .util import rebaixado, truncar
 from .constantes import STATUS_HTTP_AUTENTICACAO, STATUS_HTTP_LIMITE, Gravidade
@@ -28,7 +28,8 @@ MOTIVO_AUTENTICACAO = "autenticação do Claude recusada"
 TIMEOUT_REMOCAO_S = 60
 FERRAMENTAS = "Read,Grep,Glob"
 CODIGOS_ERRO_DOCKER = (125, 126, 127)
-VARIAVEIS_DO_DOCKER = ("PATH", "HOME", "DOCKER_HOST", "DOCKER_CONFIG")
+VARIAVEIS_DO_DOCKER = ("PATH", "HOME", "DOCKER_HOST", "DOCKER_CONFIG",
+                       "SYSTEMROOT", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "TEMP", "TMP")
 
 
 class LimiteUso(Exception):
@@ -63,7 +64,7 @@ def comando_docker(config: Configuracao, nome: str, schema_compacto: str = SCHEM
         "--memory", "2g", "--memory-swap", "2g", "--pids-limit", "256", "--user", "10001:10001",
         "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
         "--tmpfs", "/home/agente:rw,uid=10001,gid=10001,size=256m",
-        "-v", f"{VOLUME_TRABALHO}:/trabalho:ro", "-w", DIR_WORKTREE,
+        "-v", f"{locais().origem_trabalho}:{DIR_TRABALHO_AGENTE}:ro", "-w", DIR_WORKTREE_AGENTE,
         "-e", "CLAUDE_CODE_OAUTH_TOKEN", "-e", "LANG=C.UTF-8",
         IMAGEM_AGENTE,
         "claude", "-p", "--model", config.modelo, "--effort", config.effort,

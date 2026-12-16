@@ -2,6 +2,7 @@ import io
 
 from conftest import achado, saida
 from revisor_ia.banco import Banco, agora_iso
+from revisor_ia.config import CODIGO_CONFIGURACAO_INVALIDA
 from revisor_ia.modelos import Metricas, RegistroRevisao
 from revisor_ia.relatorio import main
 
@@ -81,3 +82,14 @@ def test_resumo_do_mes_lista_erro_repetido_e_devolucao_falhou():
         banco.registrar_revisao(RegistroRevisao(f"PROJ-{indice}", "d1", resultado))
     _, texto = rodar(banco, "mes", agora_iso()[:7])
     assert "Revisões: 3" in texto and "  erro_repetido: 1" in texto and "  devolucao_falhou: 2" in texto
+
+
+def test_main_com_arquivo_de_ambiente_ausente_devolve_2(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("REVISOR_ENV_ARQUIVO", str(tmp_path / "nao-existe.env"))
+    assert main(["graves"]) == CODIGO_CONFIGURACAO_INVALIDA
+    assert "configuração inválida" in capsys.readouterr().err
+
+
+def test_main_com_base_relativa_devolve_2(monkeypatch):
+    monkeypatch.setenv("REVISOR_DIR_BASE", "dados")
+    assert main(["graves"]) == CODIGO_CONFIGURACAO_INVALIDA

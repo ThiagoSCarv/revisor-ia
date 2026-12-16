@@ -7,10 +7,20 @@ comando. O que `erp_no_ar` cria some no fim, mesmo com erro; o que sobrar de um 
 apaga no começo do ciclo seguinte.
 """
 
+import os
+import re
+from dataclasses import dataclass
+
+from .config import PREFIXO_ERP, PREFIXO_REDE, Configuracao
 from .constantes import LIMITE_MENSAGEM_ERRO
+from .vigia import Pendente
 
 SINAIS_DE_INFRA = ("Could not resolve dependencies", "Could not transfer artifact", "Connection refused",
                    "UnknownHostException", "No space left on device")
+PADRAO_RODADA = re.compile(r"[a-z0-9][a-z0-9-]*")
+DIGITOS_DA_DATA = 14  # AAAAMMDDhhmmss
+APELIDO_NA_REDE = "erp"
+PORTA_INTERNA = 8080
 
 
 class FalhaDoErp(Exception):
@@ -34,3 +44,38 @@ def classificar_falha(log: str) -> type[FalhaDoErp]:
     if any(sinal in log for sinal in SINAIS_DE_INFRA):
         return Infra
     return ErpNaoSubiu
+
+
+@dataclass(frozen=True)
+class NomeDaRodada:
+    """A rodada num nome que cabe em container, rede e pasta: `proj-1-20261214100000`."""
+    valor: str
+
+    def __post_init__(self) -> None:
+        if not PADRAO_RODADA.fullmatch(self.valor):
+            raise ValueError(f"nome de rodada fora do padrão {PADRAO_RODADA.pattern}: {self.valor!r}")
+
+    @classmethod
+    def da_pendente(cls, pendente: Pendente) -> "NomeDaRodada":
+        digitos = re.sub(r"\D", "", pendente.data_transicao)[:DIGITOS_DA_DATA]
+        return cls(f"{pendente.chave.lower()}-{digitos}")
+
+    def container(self) -> str:
+        return f"{PREFIXO_ERP}{self.valor}"
+
+    def rede(self) -> str:
+        return f"{PREFIXO_REDE}{self.valor}"
+
+    def pasta_do_erp(self, dir_trabalho: str) -> str:
+        return os.path.join(dir_trabalho, "qa", self.valor, "erp")
+
+
+@dataclass(frozen=True)
+class UrlsDoErp:
+    interna: str  # a do tester, dentro da rede da rodada
+    externa: str  # a do host: checagem do pronto e depuração
+
+
+def urls_do_erp(config: Configuracao) -> UrlsDoErp:
+    return UrlsDoErp(interna=f"http://{APELIDO_NA_REDE}:{PORTA_INTERNA}",
+                     externa=f"http://127.0.0.1:{config.porta_erp_qa}")

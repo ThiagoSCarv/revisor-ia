@@ -62,7 +62,13 @@ def test_acompanhar_mostra_os_eventos_e_devolve_o_ultimo_result():
     mostradas = []
     resultado = visor.acompanhar(linhas, mostradas.append)
     assert resultado["subtype"] == "success"
-    assert mostradas == ["oi", "■ fim: success, 1 passos, US$ 0"]
+    assert mostradas == ["oi", "texto que não é JSON", "■ fim: success, 1 passos, US$ 0"]
+
+
+def test_acompanhar_ignora_linhas_em_branco():
+    mostradas = []
+    visor.acompanhar(["\n", "   \n"], mostradas.append)
+    assert mostradas == []
 
 
 def test_main_grava_o_result_e_devolve_o_codigo_do_comando(tmp_path, capsys):

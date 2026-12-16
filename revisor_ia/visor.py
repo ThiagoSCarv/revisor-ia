@@ -54,24 +54,35 @@ def linhas_legiveis(evento: dict) -> list[str]:
     return [linha for linha in linhas if linha]
 
 
-def _evento(linha: str) -> dict:
+def _evento(linha: str) -> dict | None:
     try:
         evento = json.loads(linha)
     except json.JSONDecodeError:
+        return None
+    return evento if isinstance(evento, dict) else None
+
+
+def _mostrar_texto(linha: str, mostrar) -> None:
+    if linha.strip():
+        mostrar(linha.rstrip("\r\n"))
+
+
+def _mostrar(linha: str, mostrar) -> dict:
+    """Evento JSON vira linhas legíveis; texto puro (um erro do `claude`, por exemplo) aparece como veio."""
+    evento = _evento(linha)
+    if evento is None:
+        _mostrar_texto(linha, mostrar)
         return {}
-    return evento if isinstance(evento, dict) else {}
-
-
-def _mostrar(evento: dict, mostrar) -> None:
     for texto in linhas_legiveis(evento):
         mostrar(texto)
+    return evento
 
 
 def acompanhar(linhas, mostrar=print) -> dict | None:
-    """Mostra cada evento legível e devolve o último `result` (None se o fluxo acabou sem ele)."""
+    """Mostra cada linha legível e devolve o último `result` (None se o fluxo acabou sem ele)."""
     resultado = None
-    for evento in filter(None, map(_evento, linhas)):
-        _mostrar(evento, mostrar)
+    for linha in linhas:
+        evento = _mostrar(linha, mostrar)
         resultado = evento if evento.get("type") == "result" else resultado
     return resultado
 

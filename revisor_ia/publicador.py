@@ -464,7 +464,10 @@ class _EvidenciaIlegivel(Exception):
 def _credencial_no_zip(caminho: Path, alvos: list[tuple[str, set[str]]]) -> str | None:
     """Confere um membro por vez, descartando o texto antes do próximo; print e vídeo nem são lidos. A soma declarada
     de todos os membros (prints incluídos) passa do limite: ilegível, antes de ler qualquer um (a leitura de cada
-    membro para no tamanho declarado). Credencial dividida entre dois membros não é procurada."""
+    membro para no tamanho declarado). Credencial dividida entre dois membros não é procurada.
+    O pico de memória é o de um membro (até o limite declarado do zip), não o do zip inteiro.
+    Risco aceito: membro de texto com nome de mídia não é conferido; os zips vêm do Playwright do próprio sistema,
+    que nomeia os recursos pelo content-type."""
     with zipfile.ZipFile(caminho) as arquivo:
         membros = arquivo.infolist()
         if sum(membro.file_size for membro in membros) > LIMITE_ZIP_DESCOMPACTADO:

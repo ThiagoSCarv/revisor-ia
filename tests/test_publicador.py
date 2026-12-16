@@ -857,6 +857,20 @@ def test_zip_limpo_com_print_vai_sem_o_print_ser_lido(tmp_path, monkeypatch):
     assert lidos == ["trace.trace"]
 
 
+def test_zip_bomb_com_tamanho_declarado_menor_que_o_conteudo_nao_vai(tmp_path):
+    bomba = tmp_path / "trace.zip"
+    with zipfile.ZipFile(bomba, "w", zipfile.ZIP_DEFLATED) as arquivo:
+        arquivo.writestr("trace.trace", "x" * 5000)
+    dados = bytearray(bomba.read_bytes())
+    central = dados.index(b"PK\x01\x02")
+    dados[22:26] = struct.pack("<I", 10)  # file_size no cabeçalho local
+    dados[central + 24:central + 28] = struct.pack("<I", 10)  # e no diretório central
+    bomba.write_bytes(bytes(dados))
+    with zipfile.ZipFile(bomba) as arquivo:
+        assert arquivo.getinfo("trace.trace").file_size == 10
+    assert evidencias_publicaveis([bomba], {}, pasta=tmp_path) == ([], ["trace.zip"])
+
+
 def test_zip_com_membro_do_meio_corrompido_nao_vai(tmp_path):
     corrompido = _zip_com_deflate_corrompido(tmp_path / "trace.zip")
     with zipfile.ZipFile(corrompido, "a") as arquivo:

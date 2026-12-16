@@ -4,7 +4,7 @@ from conftest import ExecutarFalso, config_teste, resultado_cli
 from revisor_ia import migracao
 from revisor_ia.migracao import ARQUIVO_ATUALIZAR_ERP as ARQ
 from revisor_ia.preparador import ErroGit
-from revisor_ia.revisor import FalhaRevisao
+from revisor_ia.agente import FalhaAgente
 
 HEAD = "abc123"
 
@@ -153,7 +153,7 @@ def test_verificar_idempotencia_neutraliza_a_marca_de_fim_dentro_do_diff():
 
 def test_saida_fora_do_schema_e_recusada():
     executar = ExecutarFalso(*[resultado_cli(structured_output={"idempotente": True})] * 3)
-    with pytest.raises(FalhaRevisao):
+    with pytest.raises(FalhaAgente):
         migracao.verificar_idempotencia(config_teste(), DIFF, "n", executar)
 
 

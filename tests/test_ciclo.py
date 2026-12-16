@@ -10,7 +10,8 @@ from revisor_ia.ciclo import Ciclo, trava
 from revisor_ia.jira import ErroJira
 from revisor_ia.modelos import Metricas
 from revisor_ia.publicador import ComentarioPublico, FalhaComentario
-from revisor_ia.revisor import LimiteUso, ResultadoRevisao, TetoPassos
+from revisor_ia.agente import ErroDocker, LimiteUso, TetoPassos
+from revisor_ia.revisor import ResultadoRevisao
 from revisor_ia.verificador import ResultadoVerificacao
 
 D1 = "2026-12-14T10:00:00.000-0300"
@@ -261,7 +262,6 @@ def test_erro_do_git_num_chamado_nao_trava_o_seguinte(cenario, monkeypatch):
 
 
 def test_erro_do_docker_para_o_ciclo_inteiro(cenario):
-    from revisor_ia.revisor import ErroDocker
     _, jira, banco, _ = cenario
     dois_chamados(cenario)
     revisar = RevisarFalso(ErroDocker("daemon parado"))

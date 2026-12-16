@@ -1,4 +1,18 @@
+import re
+
 from .constantes import LIMITE_MENSAGEM_ERRO, TAMANHO_COMMIT_CURTO, Gravidade
+
+TAGS_DO_PROMPT = ("chamado", "diff", "mapa_da_branch", "achados_anteriores", "achados")
+PADRAO_TAG = re.compile(rf"<(?=/?(?:{'|'.join(TAGS_DO_PROMPT)})(?!\w))", re.IGNORECASE)
+
+
+def neutralizar(texto: str) -> str:
+    """Escapa as tags do prompt que aparecem nos dados, para o dado não fechar o bloco em que está."""
+    return PADRAO_TAG.sub("&lt;", texto)
+
+
+def bloco(tag: str, texto: str) -> str:
+    return f"<{tag}>\n{neutralizar(texto)}\n</{tag}>"
 
 
 def commit_curto(commit: str) -> str:

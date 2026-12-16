@@ -8,10 +8,10 @@ import re
 from dataclasses import dataclass
 from itertools import pairwise
 
+from .agente import carregar_schema, executar_agente, executar_docker
 from .config import LIMITE_DIFF_CARACTERES, Configuracao
 from .modelos import Metricas
-from .prompt import _bloco
-from .revisor import carregar_schema, executar_agente, executar_docker
+from .util import bloco
 
 ARQUIVO_ATUALIZAR_ERP = "src/main/java/br/com/controlese/util/AtualizarErp.java"
 REF_MASTER = "origin/master"
@@ -143,7 +143,7 @@ def montar_prompt(diff: str, limite: int = LIMITE_DIFF_CARACTERES) -> str:
     partes = [INSTRUCOES]
     if cortado:
         partes.append(CORTE.format(limite=limite))
-    partes.append(_bloco("diff", enviado))
+    partes.append(bloco("diff", enviado))
     return "\n\n".join(partes)
 
 

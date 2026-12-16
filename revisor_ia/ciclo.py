@@ -16,7 +16,8 @@ from .config import LIMITE_DIFF_CARACTERES, PREFIXO_AGENTE, TENTATIVAS_AGENTE, T
 from .jira import ErroJira
 from .modelos import Metricas, RegistroRevisao
 from .prompt import montar_prompt
-from .revisor import ErroDocker, FalhaRevisao, LimiteUso, TetoPassos, remover_orfaos, revisar
+from .agente import ErroDocker, FalhaAgente, LimiteUso, TetoPassos, remover_orfaos
+from .revisor import revisar
 from .verificador import verificar
 from .constantes import Modo, Resultado
 
@@ -193,7 +194,7 @@ class Ciclo:
             mensagem = MSG_TETO.format(passos=erro.metricas.passos, custo=erro.metricas.custo_usd)
             self._avisar(pendente, Resultado.TETO_PASSOS, mensagem, preparo, erro.metricas)
             return
-        except FalhaRevisao as erro:
+        except FalhaAgente as erro:
             log.warning("revisão de %s falhou: %s", pendente.chave, erro)
             self._avisar(pendente, Resultado.FALHA, MSG_FALHA.format(tentativas=TENTATIVAS_AGENTE), preparo,
                          erro.metricas)

@@ -13,7 +13,8 @@ from .jira import ClienteJira, ErroJira
 from .modelos import Metricas, RegistroRevisao
 from .prompt import montar_prompt
 from .publicador import credencial_vazada
-from .revisor import ErroDocker, FalhaRevisao, LimiteUso, TetoPassos, remover_orfaos, revisar
+from .agente import ErroDocker, FalhaAgente, LimiteUso, TetoPassos, remover_orfaos
+from .revisor import revisar
 from .verificador import verificar
 from .constantes import Modo, Resultado
 
@@ -82,7 +83,7 @@ def calibrar_chamado(chave, git, jira, banco, config, revisar=revisar, verificar
                      "custo_verificacao": verificado.metricas.custo_usd}
         except TetoPassos as erro:
             resultado, metricas = Resultado.TETO_PASSOS, erro.metricas
-        except FalhaRevisao as erro:
+        except FalhaAgente as erro:
             resultado, metricas = Resultado.FALHA, erro.metricas
     if saida is not None and _vazou(config, saida, extra["saida_revisao"]):
         resultado, saida = Resultado.CREDENCIAL, None

@@ -5,7 +5,8 @@ import pytest
 
 from conftest import config_teste
 from revisor_ia import banco_erp
-from revisor_ia.banco_erp import BancoErp, ExclusaoDivergente, LinhaVersao, SemLinhaDaMaster, conectar_pymysql
+from revisor_ia.banco_erp import (BancoErp, ExclusaoDivergente, LinhaVersao, SemLinhaDaMaster, VersaoAlheia,
+                                  conectar_pymysql)
 
 
 class _Cursor:
@@ -173,6 +174,30 @@ def test_delete_que_apagaria_linha_nao_listada_desfaz():
     assert conexao.rollbacks == 1
     assert conexao.commits == 0
     assert _ids(con) == [10, 11]
+
+
+def test_excluir_com_permitidas_apaga_quando_todas_sao_da_branch():
+    banco, con, conexao = _banco((10, "206.1"), (11, "206.2"), (12, "206.3"))
+
+    excluidas = banco.excluir_acima_de("206.1", permitidas={"206.2", "206.3"})
+
+    assert [linha.versao for linha in excluidas] == ["206.2", "206.3"]
+    assert _ids(con) == [10]
+    assert conexao.commits == 1
+
+
+def test_excluir_com_versao_alheia_nao_apaga_nada_e_desfaz():
+    banco, con, conexao = _banco((10, "206.1"), (11, "206.2"), (12, "207.3"), (13, "207.4"), (14, "207.3"))
+
+    with pytest.raises(VersaoAlheia) as erro:
+        banco.excluir_acima_de("206.1", permitidas={"206.2", "206.3"})
+
+    assert erro.value.versoes == ["207.3", "207.4"]  # na ordem das linhas, sem repetir
+    assert "207.3" in str(erro.value)
+    assert _ids(con) == [10, 11, 12, 13, 14]
+    assert conexao.sqls_delete == []
+    assert conexao.rollbacks == 1 and conexao.commits == 0
+    assert conexao.fechamentos == 1  # a conferência e o DELETE usam a mesma conexão
 
 
 def test_conexao_e_fechada_depois_de_cada_operacao():

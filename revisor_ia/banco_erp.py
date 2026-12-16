@@ -30,6 +30,15 @@ class ExclusaoDivergente(Exception):
     pass
 
 
+class VersaoAlheia(Exception):
+    """Acima da versão-alvo há linha de uma versão fora das permitidas: de outra branch ou de outra pessoa."""
+
+    def __init__(self, versoes: list[str]):
+        super().__init__(f"Há linhas de versões que não são desta branch acima da versão-alvo: {', '.join(versoes)}; "
+                         "nada foi excluído")
+        self.versoes = versoes
+
+
 def _linha(registro) -> LinhaVersao:
     id_versao, versao, data = registro
     return LinhaVersao(int(id_versao), str(versao), "" if data is None else str(data))
@@ -58,12 +67,22 @@ class BancoErp:
         finally:
             con.close()
 
-    def excluir_acima_de(self, versao: str) -> list[LinhaVersao]:
+    def excluir_acima_de(self, versao: str, permitidas: set[str] | None = None) -> list[LinhaVersao]:
+        """Apaga as linhas acima da última de `versao`.
+
+        Com `permitidas`, só apaga se todas essas linhas forem de versões permitidas; senão sobe VersaoAlheia sem
+        apagar nada. A lista, a conferência e o DELETE ficam na mesma conexão e transação, e uma linha gravada
+        entre a lista e o DELETE ainda cai no ExclusaoDivergente.
+        """
         con = self._conectar()
         try:
             cursor = con.cursor()
             id_master = self._id_da_master(cursor, versao)
             linhas = self._listar_acima(cursor, id_master)
+            if permitidas is not None:
+                alheias = list(dict.fromkeys(linha.versao for linha in linhas if linha.versao not in permitidas))
+                if alheias:
+                    raise VersaoAlheia(alheias)
             if linhas:
                 # O id vem de consulta separada: no MySQL o DELETE não pode ler a própria tabela num subselect.
                 cursor.execute(f"DELETE FROM {TABELA_VERSAO} WHERE ID_VERSAO_ERP > {self._marcador}", (id_master,))

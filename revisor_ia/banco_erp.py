@@ -4,6 +4,7 @@ A única escrita permitida é DELETE em CF_VERSAO_ERP: nunca INSERT/UPDATE de ve
 mesmo no MySQL e no sqlite dos testes; só o marcador de parâmetro muda.
 """
 
+import contextlib
 import ssl
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -106,10 +107,9 @@ class BancoErp:
             con.commit()
             return linhas
         except BaseException:
-            try:
+            # o erro que importa é o original; o servidor descarta a transação ao fechar a conexão
+            with contextlib.suppress(Exception):
                 con.rollback()
-            except Exception:
-                pass  # o erro que importa é o original; o servidor descarta a transação ao fechar a conexão
             raise
         finally:
             con.close()

@@ -7,9 +7,9 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 
 from .config import LIMITE_DIFF_CARACTERES, PADRAO_CHAVE, locais
+from .constantes import TIMEOUT_GIT_S, Modo
 from .modelos import RevisaoAnterior
 from .util import truncar
-from .constantes import TIMEOUT_GIT_S, Modo
 
 PREFIXOS = ("feature", "bugfix", "hotfix")
 NOMES_FORA_DA_REVISAO = {"package-lock.json", "bun.lock", "cidades.txt"}

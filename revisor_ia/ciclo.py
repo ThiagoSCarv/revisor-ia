@@ -2,7 +2,7 @@ import logging
 import os
 from collections.abc import Mapping
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 try:
     import fcntl
@@ -75,7 +75,7 @@ def trava(caminho: str, travar=None, destravar=None):
 
 
 def agora_utc() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def etapas_padrao(config, chamado, preparo) -> tuple[str, ...]:

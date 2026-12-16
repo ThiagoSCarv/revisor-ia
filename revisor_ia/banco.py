@@ -1,9 +1,9 @@
 import json
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from .modelos import RegistroRevisao, RevisaoAnterior
 from .constantes import Gravidade, Modo, Resultado
+from .modelos import RegistroRevisao, RevisaoAnterior
 
 MODO_CALIBRAGEM = Modo.CALIBRAGEM
 # OK e GRAVE são o que a revisão grava desde que a decisão saiu dela; os outros três, das linhas anteriores.
@@ -81,7 +81,7 @@ CREATE TABLE IF NOT EXISTS avaliacoes (
 
 
 def agora_iso() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 class Banco:

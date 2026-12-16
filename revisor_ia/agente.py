@@ -1,6 +1,7 @@
 """Execução de um `claude -p` em container só de leitura, comum a todas as etapas (revisão, verificação, migração,
 teste de usuário): monta o comando, roda com o prompt no stdin, interpreta o JSON final e tenta de novo."""
 
+import contextlib
 import json
 import os
 import re
@@ -9,8 +10,17 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
-from .config import (DIR_TRABALHO_AGENTE, DIR_WORKTREE_AGENTE, IMAGEM_AGENTE, PREFIXO_AGENTE, SETTINGS_AGENTE,
-                     TENTATIVAS_AGENTE, TIMEOUT_AGENTE_S, Configuracao, locais)
+from .config import (
+    DIR_TRABALHO_AGENTE,
+    DIR_WORKTREE_AGENTE,
+    IMAGEM_AGENTE,
+    PREFIXO_AGENTE,
+    SETTINGS_AGENTE,
+    TENTATIVAS_AGENTE,
+    TIMEOUT_AGENTE_S,
+    Configuracao,
+    locais,
+)
 from .constantes import STATUS_HTTP_AUTENTICACAO, STATUS_HTTP_LIMITE
 from .modelos import Metricas
 from .util import truncar
@@ -82,11 +92,9 @@ def executar_docker(comando: list[str], prompt: str, ambiente: dict[str, str]):
         resultado = subprocess.run(comando, input=prompt, capture_output=True, encoding="utf-8", errors="replace",
                                    env=ambiente, timeout=TIMEOUT_AGENTE_S)
     except subprocess.TimeoutExpired:
-        try:
+        with contextlib.suppress(subprocess.TimeoutExpired, OSError):
             subprocess.run(["docker", "rm", "-f", nome], capture_output=True, encoding="utf-8", env=ambiente,
                            timeout=TIMEOUT_REMOCAO_S)
-        except (subprocess.TimeoutExpired, OSError):
-            pass
         return None, "", f"agente passou de {TIMEOUT_AGENTE_S} s"
     return resultado.returncode, resultado.stdout, resultado.stderr
 

@@ -7,8 +7,16 @@ import threading
 from . import preparador
 from .banco import Banco
 from .ciclo import Ciclo, trava
-from .config import (CODIGO_CONFIGURACAO_INVALIDA, INTERVALO_CICLO_S, INTERVALO_INATIVO_S, ConfiguracaoInvalida,
-                     aplicar_arquivo_env, carregar, criar_pastas, locais)
+from .config import (
+    CODIGO_CONFIGURACAO_INVALIDA,
+    INTERVALO_CICLO_S,
+    INTERVALO_INATIVO_S,
+    ConfiguracaoInvalida,
+    aplicar_arquivo_env,
+    carregar,
+    criar_pastas,
+    locais,
+)
 from .constantes import Etapa
 from .etapa_revisao import EtapaRevisao
 from .jira import ClienteJira

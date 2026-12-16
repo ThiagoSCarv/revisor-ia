@@ -8,6 +8,7 @@ outra versão, de outro ERP ligado no mesmo banco, nada é apagado. Sem a versã
 Quando a devolução não acontece, vira aviso em falha_ao_devolver, nunca silêncio.
 """
 
+import contextlib
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -164,10 +165,8 @@ def _devolver(preparo: PreparoBanco, banco: BancoErp) -> None:
         interrompido = not isinstance(erro, Exception)
         atual = VERSAO_DESCONHECIDA
         if not interrompido:  # com Ctrl-C não vale esperar outra ida ao banco: a versão fica desconhecida
-            try:
+            with contextlib.suppress(Exception):
                 atual = banco.versao_atual() or VERSAO_DESCONHECIDA
-            except Exception:
-                pass
         if alvo == master:
             preparo.falha_ao_devolver = MSG_BANCO_NAO_DEVOLVIDO.format(master=master, atual=atual)
         else:

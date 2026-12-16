@@ -2,28 +2,38 @@ import json
 import os
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from . import preparador
+from .agente import ErroDocker, FalhaAgente, LimiteUso, TetoPassos, remover_orfaos
 from .banco import Banco, agora_iso
 from .ciclo import trava
-from .config import (CODIGO_CONFIGURACAO_INVALIDA, CODIGO_LOTE_COM_FALHA, FORMATO_CARIMBO, LIMITE_DIFF_CARACTERES,
-                     PREFIXO_AGENTE, ConfiguracaoInvalida, aplicar_arquivo_env, carregar, criar_pastas, locais)
+from .config import (
+    CODIGO_CONFIGURACAO_INVALIDA,
+    CODIGO_LOTE_COM_FALHA,
+    FORMATO_CARIMBO,
+    LIMITE_DIFF_CARACTERES,
+    PREFIXO_AGENTE,
+    ConfiguracaoInvalida,
+    aplicar_arquivo_env,
+    carregar,
+    criar_pastas,
+    locais,
+)
+from .constantes import Modo, Resultado
+from .credenciais import credencial_vazada
 from .jira import ClienteJira, ErroJira
 from .modelos import Metricas, RegistroRevisao
 from .prompt import montar_prompt
-from .credenciais import credencial_vazada
-from .agente import ErroDocker, FalhaAgente, LimiteUso, TetoPassos, remover_orfaos
 from .revisor import revisar
 from .verificador import verificar
-from .constantes import Modo, Resultado
 
 USO = "uso: python -m revisor_ia.calibrar PROJ-1 PROJ-2 ..."
 CODIGO_LIMITE_USO = 3
 
 
 def carimbo_utc() -> str:
-    return datetime.now(timezone.utc).strftime(FORMATO_CARIMBO)
+    return datetime.now(UTC).strftime(FORMATO_CARIMBO)
 
 
 def _gravar(dir_saida: str, arquivo: str, dados: dict) -> None:

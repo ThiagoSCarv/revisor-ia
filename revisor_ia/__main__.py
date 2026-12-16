@@ -9,6 +9,8 @@ from .banco import Banco
 from .ciclo import Ciclo, trava
 from .config import (CODIGO_CONFIGURACAO_INVALIDA, INTERVALO_CICLO_S, INTERVALO_INATIVO_S, ConfiguracaoInvalida,
                      aplicar_arquivo_env, carregar, criar_pastas, locais)
+from .constantes import Etapa
+from .etapa_revisao import EtapaRevisao
 from .jira import ClienteJira
 
 log = logging.getLogger("revisor_ia")
@@ -50,7 +52,9 @@ def main() -> int:
         return 0
     ambiente = preparador.ambiente_git(config.bitbucket_token)
     jira = ClienteJira(config.jira_url, config.jira_email, config.jira_token)
-    ciclo = Ciclo(config, Banco(lugar.arquivo_banco), jira, preparador.Git(lugar.dir_clone, ambiente))
+    banco = Banco(lugar.arquivo_banco)
+    git = preparador.Git(lugar.dir_clone, ambiente)
+    ciclo = Ciclo(config, banco, jira, git, {Etapa.REVISAO: EtapaRevisao(config, banco, jira, git)})
     log.info("revisor ativo; sombra=%s, devolver=%s, só as chaves=%s", config.sombra, config.devolver,
              ", ".join(config.so_chaves) or "todas")
 

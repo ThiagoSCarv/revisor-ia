@@ -9,6 +9,7 @@ from revisor_ia.banco import Banco
 from revisor_ia.ciclo import Ciclo, trava
 from revisor_ia.constantes import Etapa, Resultado
 from revisor_ia.decisao import MSG_DECISAO_NO_FIM
+from revisor_ia.etapa_revisao import EtapaRevisao
 from revisor_ia.rodada import Veredito
 from revisor_ia.jira import ErroJira
 from revisor_ia.modelos import Metricas
@@ -37,13 +38,16 @@ def cenario(tmp_path):
 def ciclo(cenario, revisar, verificar=None, agora=None, remover_orfaos=lambda: None, etapas=None,
           testar_usuario=None, **config):
     repo, jira, banco, caminho = cenario
+    configuracao = config_teste(**config)
+    executores = {Etapa.REVISAO: EtapaRevisao(configuracao, banco, jira, repo.git, revisar,
+                                              verificar or VerificarFalso(), caminho)}
+    if testar_usuario is not None:
+        executores[Etapa.TESTE_USUARIO] = testar_usuario
     extra = {"agora": agora} if agora else {}
     if etapas is not None:
         extra["classificar"] = lambda *_: etapas
-    return Ciclo(config_teste(**config), banco, jira, repo.git, revisar=revisar,
-                 verificar=verificar or VerificarFalso(),
-                 caminho_worktree=caminho, arquivo_bloqueio=caminho + ".bloqueado",
-                 remover_orfaos=remover_orfaos, testar_usuario=testar_usuario, **extra)
+    return Ciclo(configuracao, banco, jira, repo.git, executores, arquivo_bloqueio=caminho + ".bloqueado",
+                 remover_orfaos=remover_orfaos, **extra)
 
 
 class EtapaTesteFalsa:
@@ -436,8 +440,10 @@ def test_janela_usa_o_horario_depois_do_fetch(cenario):
         def __getattr__(self, nome):
             return getattr(repo.git, nome)
 
-    executor = Ciclo(config_teste(), banco, jira, GitLento(), revisar=RevisarFalso(resultado_ok()),
-                     verificar=VerificarFalso(), caminho_worktree=cenario[3],
+    git = GitLento()
+    revisao = EtapaRevisao(config_teste(), banco, jira, git, RevisarFalso(resultado_ok()), VerificarFalso(),
+                           cenario[3])
+    executor = Ciclo(config_teste(), banco, jira, git, {Etapa.REVISAO: revisao},
                      arquivo_bloqueio=cenario[3] + ".bloqueado", remover_orfaos=lambda: None,
                      agora=lambda: relogio[0])
     executor.executar()
@@ -491,15 +497,16 @@ def test_trava_escolhe_o_mecanismo_da_plataforma():
 
 def test_ciclo_sem_caminhos_usa_os_locais_da_base(monkeypatch, tmp_path):
     monkeypatch.setenv("REVISOR_DIR_BASE", str(tmp_path))
-    executor = Ciclo(config_teste(), Banco(":memory:"), FakeJira(), None)
-    assert executor.executores[Etapa.REVISAO].caminho_worktree == os.path.join(str(tmp_path), "trabalho", "wt")
+    revisao = EtapaRevisao(config_teste(), Banco(":memory:"), FakeJira(), None)
+    executor = Ciclo(config_teste(), Banco(":memory:"), FakeJira(), None, {Etapa.REVISAO: revisao})
+    assert revisao.caminho_worktree == os.path.join(str(tmp_path), "trabalho", "wt")
     assert executor.arquivo_bloqueio == os.path.join(str(tmp_path), "dados", "BLOQUEADO")
 
 
 def test_ciclo_sem_base_usa_os_caminhos_do_container():
-    executor = Ciclo(config_teste(), Banco(":memory:"), FakeJira(), None)
-    assert (executor.executores[Etapa.REVISAO].caminho_worktree, executor.arquivo_bloqueio) == (
-        "/trabalho/wt", "/dados/BLOQUEADO")
+    revisao = EtapaRevisao(config_teste(), Banco(":memory:"), FakeJira(), None)
+    executor = Ciclo(config_teste(), Banco(":memory:"), FakeJira(), None, {Etapa.REVISAO: revisao})
+    assert (revisao.caminho_worktree, executor.arquivo_bloqueio) == ("/trabalho/wt", "/dados/BLOQUEADO")
 
 
 def test_trava_no_windows_so_trata_contencao_como_nao_obtida(tmp_path, monkeypatch):

@@ -1,5 +1,6 @@
 import logging
 import os
+from collections.abc import Mapping
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
@@ -14,11 +15,8 @@ from . import decisao, preparador, publicador, vigia
 from .agente import ErroDocker, LimiteUso, remover_orfaos
 from .config import TENTATIVAS_POR_CHAMADO, locais
 from .constantes import Etapa, Modo, Resultado
-from .etapa_revisao import EtapaRevisao
 from .jira import ErroJira
-from .revisor import revisar
-from .rodada import Rodada, Vereditos
-from .verificador import verificar
+from .rodada import ExecutorDeEtapa, Rodada, Vereditos
 
 log = logging.getLogger("revisor_ia")
 
@@ -82,31 +80,24 @@ def agora_utc() -> datetime:
 
 def etapas_padrao(config, chamado, preparo) -> tuple[str, ...]:
     """Quais etapas rodam na rodada. Ponto de troca do classificador (fase 4). O teste de usuário entra aqui quando
-    a etapa dele for ligada no ciclo (B5)."""
+    o executor dele for montado em `__main__.py` (B5)."""
     return (Etapa.REVISAO,)
 
 
 class Ciclo:
-    def __init__(self, config, banco, jira, git, revisar=revisar, verificar=verificar,
-                 agora=agora_utc, caminho_worktree=None, arquivo_bloqueio=None,
-                 remover_orfaos=remover_orfaos, classificar=etapas_padrao, testar_usuario=None):
-        """Uma etapa é um chamável que recebe a `Rodada` e devolve um `Veredito`, publicando o que achou e gravando o
-        próprio resultado, sem transicionar. Se expõe `gravado(pendente)`, a rodada retomada aproveita o que ela já
-        gravou e a desistência na última tentativa decide com esse veredito.
-        `classificar(config, chamado, preparo)` escolhe as etapas; `testar_usuario` é a etapa de teste."""
-        lugar = locais()
+    def __init__(self, config, banco, jira, git, executores: Mapping[str, ExecutorDeEtapa], agora=agora_utc,
+                 arquivo_bloqueio=None, remover_orfaos=remover_orfaos, classificar=etapas_padrao):
+        """`executores` liga cada `Etapa` ao executor dela (contrato em `rodada.ExecutorDeEtapa`), montados por quem
+        cria o ciclo. `classificar(config, chamado, preparo)` escolhe quais etapas rodam na rodada."""
         self.config = config
         self.banco = banco
         self.jira = jira
         self.git = git
+        self.executores = dict(executores)
         self.agora = agora
-        self.arquivo_bloqueio = arquivo_bloqueio or lugar.arquivo_bloqueio
+        self.arquivo_bloqueio = arquivo_bloqueio or locais().arquivo_bloqueio
         self.remover_orfaos = remover_orfaos
         self.classificar = classificar
-        self.executores = {Etapa.REVISAO: EtapaRevisao(config, banco, jira, git, revisar, verificar,
-                                                       caminho_worktree)}
-        if testar_usuario is not None:
-            self.executores[Etapa.TESTE_USUARIO] = testar_usuario
 
     def executar(self) -> None:
         if not self.config.ativo:

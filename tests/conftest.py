@@ -51,6 +51,7 @@ def saida(achados=(), roteiro=None, regressao=None, atende=True, resumo="Resumo 
     }
 
 
+from revisor_ia.erp_qa import UrlsDoErp
 from revisor_ia.jira import ErroJira, adf_para_texto
 from revisor_ia.modelos import Chamado, Metricas
 from revisor_ia.publicador import Contexto
@@ -273,9 +274,6 @@ class DockerFalso:
     def resumo(self):
         """Os dois primeiros termos depois do "docker" de cada chamada, ex.: "network create", "rm -f"."""
         return [" ".join(linha[1:3]) for linha in self.linhas()]
-
-
-from revisor_ia.erp_qa import UrlsDoErp
 
 
 class SubirErpFalso:

@@ -89,6 +89,15 @@ def test_buraco_no_meio_da_sequencia_vira_problema():
     assert "206.3" in analise.problema
 
 
+def test_depois_de_206_9_vem_207_0_e_206_10_vira_problema():
+    master = atualizar_erp(("206.8", "206.9"))
+    branch = master + bloco("206.9", "206.10")
+    analise = migracao.analisar(GitFalso(master=master, branch=branch), HEAD)
+    assert analise.versao_master == "206.9"
+    assert analise.novas == ["206.10"]
+    assert "207.0" in analise.problema
+
+
 def test_bloco_que_nao_parte_da_versao_da_master_vira_problema():
     branch = atualizar_erp(("206.0", "206.1"), ("206.0", "206.2"))
     analise = migracao.analisar(GitFalso(branch=branch), HEAD)

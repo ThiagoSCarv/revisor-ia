@@ -59,7 +59,10 @@ def _chave(versao: str) -> tuple[int, int]:
 
 
 def acima_de(versao: str, referencia: str) -> bool:
-    """Ordem numérica (206.10 > 206.9); versão fora do formato X.Y nunca está acima."""
+    """Ordem numérica por (maior, menor). O menor vai de 0 a 9: depois de X.9 vem X+1.0 (não existe 206.10).
+
+    Versão fora do formato X.Y nunca está acima.
+    """
     try:
         return _chave(versao) > _chave(referencia)
     except (ValueError, AttributeError):

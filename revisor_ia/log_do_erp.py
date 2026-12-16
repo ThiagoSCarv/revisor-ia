@@ -13,8 +13,9 @@ from .credenciais import alvos_da_conferencia, procurar_credencial
 from .util import neutralizar
 
 MSG_LOG_OMITIDO = "O fim do log do ERP foi omitido: ele continha a credencial \"{nome}\"."
-MSG_LOG_SEM_CONFERENCIA = ("O fim do log do ERP foi omitido: o settings.xml do Maven não pôde ser lido para a "
-                           "conferência de credenciais.")
+MSG_LOG_SEM_CONFERENCIA = ("O fim do log do ERP foi omitido: o settings.xml do Maven não pôde ser lido, ou tem "
+                           "usuário ou senha que não se confere pelo texto (placeholder ${...} ou senha cifrada "
+                           "{...}).")
 CAMPOS_DO_SERVIDOR = {"username": "usuário", "password": "senha"}
 
 

@@ -78,10 +78,22 @@ def test_planejador_que_falha_nao_grava_plano(tmp_path):
     assert not (tmp_path / "plano.md").exists()
 
 
+class ExecutarQueAnotaOPapel(ExecutarFalso):
+    """Grava o papel de cada sessão em `eventos`, para provar a ordem entre a tela e os testers."""
+
+    def __init__(self, eventos, *respostas):
+        super().__init__(*respostas)
+        self.eventos = eventos
+
+    def __call__(self, comando, prompt, ambiente):
+        self.eventos.append(agente.nome_do_container(comando).rsplit("-", 1)[1])
+        return super().__call__(comando, prompt, ambiente)
+
+
 def test_testers_rodam_admin_e_depois_permissoes_cada_um_com_o_seu_login(tmp_path):
     eventos = []
-    tester = ExecutarFalso(resultado_cli(structured_output=saida_teste()),
-                           resultado_cli(structured_output=saida_teste()))
+    tester = ExecutarQueAnotaOPapel(eventos, resultado_cli(structured_output=saida_teste()),
+                                    resultado_cli(structured_output=saida_teste()))
     execucoes = sessoes(tester=tester, mostrar=lambda: eventos.append("mostrar")).rodar_testers(
         alvo(tmp_path), "http://erp:8080")
     assert [teste.papel for teste in execucoes] == ["admin", "permissoes"] and execucoes.completo()
@@ -89,7 +101,7 @@ def test_testers_rodam_admin_e_depois_permissoes_cada_um_com_o_seu_login(tmp_pat
         "revisor-tester-proj-1-20261214100000-admin", "revisor-tester-proj-1-20261214100000-permissoes"]
     assert [ambiente["QA_LOGIN"] for _, _, ambiente in tester.chamadas] == ["admin.qa", "persona.qa"]
     assert "Fase 2" in tester.chamadas[0][1] and "persona de teste" in tester.chamadas[1][1]
-    assert eventos == ["mostrar", "mostrar"]
+    assert eventos == ["mostrar", "admin", "mostrar", "permissoes"]
 
 
 def test_admin_que_falha_deixa_o_tester_de_permissoes_sem_rodar(tmp_path):
@@ -104,6 +116,12 @@ def test_tester_no_teto_de_passos_vira_falha_sem_saida(tmp_path):
     tester = ExecutarFalso(resultado_cli(subtype="error_max_turns", structured_output=None, num_turns=200))
     admin, _ = sessoes(tester=tester).rodar_testers(alvo(tmp_path), "http://erp:8080")
     assert admin.saida is None and admin.falha == "teto de passos atingido" and admin.metricas.passos == 200
+
+
+def test_imagem_do_docker_ausente_no_tester_sobe_erro_do_docker(tmp_path):
+    tester = ExecutarFalso((125, "", "Unable to find image"))
+    with pytest.raises(agente.ErroDocker):
+        sessoes(tester=tester).rodar_testers(alvo(tmp_path), "http://erp:8080")
 
 
 def test_limite_de_uso_no_tester_sobe(tmp_path):

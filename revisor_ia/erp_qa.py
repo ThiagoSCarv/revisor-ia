@@ -7,9 +7,11 @@ comando. O que `erp_no_ar` cria some no fim, mesmo com erro; o que sobrar de um 
 apaga no começo do ciclo seguinte.
 """
 
+import contextlib
 import http.client
 import os
 import re
+import subprocess
 import time
 import urllib.request
 from collections.abc import Callable, Iterator
@@ -17,7 +19,7 @@ from dataclasses import dataclass
 from http import HTTPStatus
 from typing import Any
 
-from .agente import ambiente_minimo
+from .agente import ErroDocker, ambiente_minimo
 from .config import IMAGEM_ERP_QA, PREFIXO_ERP, PREFIXO_REDE, Configuracao
 from .constantes import LIMITE_MENSAGEM_ERRO
 from .vigia import Pendente
@@ -37,6 +39,8 @@ SETTINGS_NO_CONTAINER = "/run/erp-qa/settings.xml"
 VOLUME_MAVEN = "revisor-maven"
 VOLUME_NODE = "revisor-node"
 MEMORIA_ERP = "6g"
+TIMEOUT_DOCKER_S = 120
+LINHAS_DO_LOG = 200
 # Sem proxy: um HTTP_PROXY da máquina mandaria o pedido a 127.0.0.1 para o proxy.
 ABRIR_SEM_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
 
@@ -163,3 +167,40 @@ def comando_erp(config: Configuracao, rodada: NomeDaRodada, pasta_do_erp: str) -
         "-e", "DB_URL", "-e", "DB_USER", "-e", "DB_PASS",
         IMAGEM_ERP_QA,
     ]
+
+
+class Docker:
+    """Os comandos `docker` do ERP, com o ambiente mínimo e timeout. Um `docker` que não executa (ausente ou
+    travado) é `ErroDocker`, erro global; um comando que devolve código diferente de zero é `Infra`."""
+
+    def __init__(self, executar: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run):
+        self.executar = executar
+
+    def rodar(self, linha: list[str], ambiente: dict[str, str] | None = None) -> str:
+        resultado = self._executar(linha, ambiente or ambiente_minimo())
+        if resultado.returncode != 0:
+            raise Infra(f"{' '.join(linha[:3])}: {resultado.stderr}")
+        return resultado.stdout
+
+    def tentar(self, linha: list[str]) -> subprocess.CompletedProcess[str] | None:
+        """Para limpeza e consulta: nunca levanta."""
+        with contextlib.suppress(ErroDocker):
+            return self._executar(linha, ambiente_minimo())
+        return None
+
+    def vivo(self, nome: str) -> bool:
+        resultado = self.tentar(["docker", "inspect", "-f", "{{.State.Running}}", nome])
+        return resultado is not None and resultado.stdout.strip() == "true"
+
+    def fim_do_log(self, nome: str) -> str:
+        resultado = self.tentar(["docker", "logs", "--tail", str(LINHAS_DO_LOG), nome])
+        if resultado is None:
+            return ""
+        return f"{resultado.stdout}{resultado.stderr}"
+
+    def _executar(self, linha: list[str], ambiente: dict[str, str]) -> subprocess.CompletedProcess[str]:
+        try:
+            return self.executar(linha, capture_output=True, encoding="utf-8", errors="replace", env=ambiente,
+                                 timeout=TIMEOUT_DOCKER_S)
+        except (subprocess.TimeoutExpired, OSError) as erro:
+            raise ErroDocker(f"{' '.join(linha[:3])}: {erro}") from erro

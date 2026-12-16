@@ -1,12 +1,14 @@
 import http.client
 import os
+import subprocess
 from dataclasses import dataclass
 from urllib.error import HTTPError, URLError
 
 import pytest
-from conftest import config_teste
+from conftest import DockerFalso, config_teste
 
 from revisor_ia import erp_qa
+from revisor_ia.agente import ErroDocker
 from revisor_ia.vigia import Pendente
 
 RODADA = erp_qa.NomeDaRodada.da_pendente(Pendente("PROJ-1", "2026-12-14T10:00:00.000-0300"))
@@ -176,3 +178,42 @@ def test_senha_do_banco_vai_so_pelo_ambiente_do_docker(monkeypatch):
 
 def test_url_jdbc_pede_tls_como_o_banco_erp():
     assert erp_qa.url_jdbc(CONFIG_ERP) == "jdbc:mysql://192.0.2.10:3306/erp?sslMode=REQUIRED&characterEncoding=UTF-8"
+
+
+def test_comando_docker_com_codigo_diferente_de_zero_e_infra():
+    docker = erp_qa.Docker(DockerFalso({("network", "create"): (1, "", "Cannot connect to the Docker daemon")}))
+    with pytest.raises(erp_qa.Infra, match="Cannot connect"):
+        docker.rodar(["docker", "network", "create", "r"])
+
+
+@pytest.mark.parametrize("erro", [FileNotFoundError("docker"), subprocess.TimeoutExpired("docker", 120)])
+def test_docker_que_nao_executa_e_erro_docker(erro):
+    with pytest.raises(ErroDocker):
+        erp_qa.Docker(DockerFalso({("run",): erro})).rodar(["docker", "run", "-d"])
+
+
+def test_tentar_engole_a_falha_do_docker():
+    docker = erp_qa.Docker(DockerFalso({("rm",): FileNotFoundError("docker")}))
+    assert docker.tentar(["docker", "rm", "-f", "x"]) is None
+
+
+@pytest.mark.parametrize(("resposta", "esperado"), [((0, "true\n", ""), True), ((0, "false\n", ""), False),
+                                                    ((1, "", "No such object"), False)])
+def test_vivo_le_o_estado_do_container(resposta, esperado):
+    docker = DockerFalso({("inspect",): resposta})
+    assert erp_qa.Docker(docker).vivo("c") is esperado
+    assert docker.linhas() == [["docker", "inspect", "-f", "{{.State.Running}}", "c"]]
+
+
+def test_fim_do_log_junta_a_saida_e_o_erro_do_container():
+    docker = DockerFalso({("logs",): (0, "linha 1\n", "[ERROR] BUILD FAILURE\n")})
+    assert erp_qa.Docker(docker).fim_do_log("c") == "linha 1\n[ERROR] BUILD FAILURE\n"
+    assert docker.linhas() == [["docker", "logs", "--tail", "200", "c"]]
+
+
+def test_docker_roda_com_o_ambiente_minimo_e_timeout(monkeypatch):
+    monkeypatch.setenv("REVISOR_JIRA_TOKEN", "jira-segredo-456")
+    docker = DockerFalso()
+    erp_qa.Docker(docker).rodar(["docker", "network", "create", "r"])
+    opcoes = docker.chamadas[0][1]
+    assert opcoes["timeout"] == 120 and "REVISOR_JIRA_TOKEN" not in opcoes["env"]

@@ -52,6 +52,11 @@ class AnaliseMigracao:
     problema: str | None
     diff: str
 
+    def descrever(self) -> list[str]:
+        """A versão da master e as migrações novas, uma por linha, para quem planeja o teste."""
+        return [f"Versão da master: {self.versao_master}",
+                f"Migrações novas da branch: {', '.join(self.novas) or 'nenhuma'}"]
+
 
 def _chave(versao: str) -> tuple[int, int]:
     maior, menor = versao.split(".")

@@ -8,6 +8,7 @@ A saída do planejador segue o `schema_planejador.json`; a dos testers, o `schem
 import json
 
 from .config import DIR_CATALOGOS_AGENTE, DIR_RODADA_TESTER
+from .constantes import PapelDoTester
 from .modelos import Chamado
 from .preparar_banco import PreparoBanco
 from .prompt import bloco_do_chamado
@@ -19,8 +20,6 @@ TABELA_DE_PERMISSOES = "CF_PERMISSAO_ATRIBUICAO"
 ARQUIVO_DO_PLANO = "plano.md"
 ARQUIVO_DAS_PERMISSOES = "permissoes-aplicadas.md"
 ARQUIVO_DA_SESSAO = "/tmp/sessao.json"  # o mesmo do --storage-state em tester/mcp-playwright.json
-PAPEL_ADMIN = "admin"
-PAPEL_PERMISSOES = "permissoes"
 # Os títulos do DESIGN §8 ficam fora do repo e ainda não chegaram: as seções saem do schema_tester.json.
 SECOES_DO_RELATORIO = ("Resumo", "Casos", "Achados", "Dados não limpos")
 CAMPOS_DA_REVISAO = ("resumo", "achados", "roteiro_qa", "regressao")
@@ -90,11 +89,8 @@ Leia {rodada}/{permissoes}: são as permissões que o tester admin aplicou ao pe
 def _texto_do_preparo(preparo_banco: PreparoBanco | None) -> str:
     if preparo_banco is None:
         return SEM_PREPARO
-    analise = preparo_banco.analise
-    linhas = [f"Versão da master: {analise.versao_master}",
-              f"Migrações novas da branch: {', '.join(analise.novas) or 'nenhuma'}",
-              f"Banco resetado para a master antes de subir: {SIM_OU_NAO[preparo_banco.resetou]}"]
-    return "\n".join(linhas + preparo_banco.achados)
+    resetou = f"Banco resetado para a master antes de subir: {SIM_OU_NAO[preparo_banco.resetou]}"
+    return "\n".join([*preparo_banco.descrever_analise(), resetou, *preparo_banco.achados])
 
 
 def _texto_da_revisao(saida_revisao: dict | None) -> str:
@@ -117,7 +113,7 @@ def _secoes() -> str:
     return ", ".join(f'"## {titulo}"' for titulo in SECOES_DO_RELATORIO)
 
 
-def _prompt_tester(chamado: Chamado, papel: str, fases: str) -> str:
+def _prompt_tester(chamado: Chamado, papel: PapelDoTester, fases: str) -> str:
     comum = INSTRUCOES_TESTER.format(papel=papel, rodada=DIR_RODADA_TESTER, plano=ARQUIVO_DO_PLANO,
                                      chave=chamado.chave, sessao=ARQUIVO_DA_SESSAO, expect=FRASE_DO_EXPECT,
                                      secoes=_secoes(), regras=REGRAS_DO_SPEC)
@@ -127,10 +123,10 @@ def _prompt_tester(chamado: Chamado, papel: str, fases: str) -> str:
 def prompt_tester_admin(chamado: Chamado) -> str:
     fases = FASES_DO_ADMIN.format(perfil=PERFIL_DE_TESTE, tabela=TABELA_DE_PERMISSOES, rodada=DIR_RODADA_TESTER,
                                   permissoes=ARQUIVO_DAS_PERMISSOES)
-    return _prompt_tester(chamado, PAPEL_ADMIN, fases)
+    return _prompt_tester(chamado, PapelDoTester.ADMIN, fases)
 
 
 def prompt_tester_permissoes(chamado: Chamado) -> str:
     fase = FASE_DAS_PERMISSOES.format(perfil=PERFIL_DE_TESTE, rodada=DIR_RODADA_TESTER,
                                       permissoes=ARQUIVO_DAS_PERMISSOES)
-    return _prompt_tester(chamado, PAPEL_PERMISSOES, fase)
+    return _prompt_tester(chamado, PapelDoTester.PERMISSOES, fase)

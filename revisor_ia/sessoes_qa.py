@@ -7,13 +7,15 @@ segue e o relatório diz o que não rodou. Só os erros globais (`LimiteUso`, `E
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
-from . import migracao
+from . import erp_qa, migracao, novnc_qa
 from .agente import FalhaAgente, TetoPassos, carregar_schema, executar_agente, executar_uma_vez
 from .config import PREFIXO_AGENTE, Configuracao
 from .constantes import Etapa, PapelDoTester
 from .erp_qa import NomeDaRodada
+from .janela import executor_de, executor_do_tester
 from .modelos import Metricas
 from .preparar_banco import PreparoBanco
 from .prompts_qa import ARQUIVO_DO_PLANO, prompt_planejador, prompt_tester_admin, prompt_tester_permissoes
@@ -65,6 +67,14 @@ def saida_da_revisao(rodada: Rodada) -> dict | None:
     if veredito is None:
         return None
     return veredito.saida
+
+
+def executores_padrao(config: Configuracao) -> Executores:
+    """Com janelas, cada sessão abre num console, e a tela do tester abre no navegador do host."""
+    mostrar: Callable[[], object] = nada
+    if config.janelas:
+        mostrar = partial(novnc_qa.mostrar_em_segundo_plano, novnc_qa.url_do_novnc(config), erp_qa.aguardar_pronto)
+    return Executores(executor_de(config), executor_do_tester(config), mostrar)
 
 
 class SessoesDoTeste:

@@ -8,15 +8,16 @@ from test_migracao import atualizar_erp
 from test_preparar_banco import _BancoFalso
 from test_relatorio_qa import saida_teste
 
-from revisor_ia import agente, erp_qa, preparador
-from revisor_ia.bancada import Bancada, Recursos
+from revisor_ia import agente, erp_qa, novnc_qa, preparador
+from revisor_ia.bancada import Bancada, Recursos, recursos_padrao
+from revisor_ia.banco_erp import BancoErp
 from revisor_ia.config import locais
 from revisor_ia.constantes import Etapa, GravidadeTeste
 from revisor_ia.erp_qa import ErpNaoSubiu, Infra
 from revisor_ia.migracao import ARQUIVO_ATUALIZAR_ERP
 from revisor_ia.modelos import Chamado
 from revisor_ia.rodada import Rodada
-from revisor_ia.sessoes_qa import Executores
+from revisor_ia.sessoes_qa import Executores, nada
 from revisor_ia.vigia import Pendente
 
 PENDENTE = Pendente("PROJ-1", "2026-12-14T10:00:00.000-0300")
@@ -157,3 +158,17 @@ def test_infra_sem_migracao_sobe_sem_aviso(repo):
         bancada(repo, ExecutarFalso(resultado_cli(structured_output=PLANO_QA)), ExecutarFalso(), subir,
                 ).testar(rodada_da_branch(repo))
     assert erro.value.aviso_banco is None
+
+
+def test_recursos_padrao_sem_janelas_nao_mostram_a_tela(repo):
+    recursos = recursos_padrao(config_qa(janelas=False), repo.git)
+    assert recursos.subir_erp is erp_qa.erp_no_ar and isinstance(recursos.banco_erp, BancoErp)
+    assert recursos.executores.executar is agente.executar_docker
+    assert recursos.executores.executar_tester.keywords == {"timeout_s": 3600}
+    assert recursos.executores.mostrar is nada
+
+
+def test_recursos_padrao_com_janelas_abrem_o_novnc_so_de_olhar(repo):
+    mostrar = recursos_padrao(config_qa(janelas=True), repo.git).executores.mostrar
+    assert mostrar.func is novnc_qa.mostrar_em_segundo_plano
+    assert mostrar.args == ("http://127.0.0.1:6080/vnc.html?autoconnect=1&view_only=1", erp_qa.aguardar_pronto)

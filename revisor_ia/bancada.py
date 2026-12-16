@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import erp_qa, migracao, preparador
-from .banco_erp import BancoErp
+from .banco_erp import BancoErp, conectar_pymysql
 from .config import Configuracao, locais
 from .constantes import GravidadeTeste, PapelDoTester
 from .erp_qa import ErpNaoSubiu, Infra, NomeDaRodada, UrlsDoErp
@@ -25,7 +25,7 @@ from .modelos import Metricas
 from .preparar_banco import PreparoBanco, banco_preparado, conferir_versao
 from .relatorio_qa import ExecucaoDoTester, ExecucoesDoTeste
 from .rodada import Rodada
-from .sessoes_qa import AlvoDoTeste, Executores, Plano, SessoesDoTeste, nao_rodou
+from .sessoes_qa import AlvoDoTeste, Executores, Plano, SessoesDoTeste, executores_padrao, nao_rodou
 
 MODO_DA_PASTA = 0o777  # o tester (uid 10001) grava numa pasta criada pelo usuário do host
 MSG_SEM_PLANO = "não rodou: o planejador não devolveu o plano ({motivo})"
@@ -54,6 +54,11 @@ class TesteDaRodada:
     perguntas: tuple[str, ...]
     pasta: Path
     metricas: Metricas
+
+
+def recursos_padrao(config: Configuracao, git: preparador.Git) -> Recursos:
+    """Os de verdade: o MySQL do ERP com o usuário de escrita (só DELETE em CF_VERSAO_ERP), o Docker e as janelas."""
+    return Recursos(git, BancoErp(conectar_pymysql(config)), executores_padrao(config))
 
 
 def criar_pasta(nome: NomeDaRodada) -> Path:

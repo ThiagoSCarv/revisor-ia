@@ -17,7 +17,8 @@ from dataclasses import dataclass
 from http import HTTPStatus
 from typing import Any
 
-from .config import PREFIXO_ERP, PREFIXO_REDE, Configuracao
+from .agente import ambiente_minimo
+from .config import IMAGEM_ERP_QA, PREFIXO_ERP, PREFIXO_REDE, Configuracao
 from .constantes import LIMITE_MENSAGEM_ERRO
 from .vigia import Pendente
 
@@ -31,6 +32,11 @@ TETO_BOOT_S = 600
 INTERVALO_PRONTO_S = 5
 TIMEOUT_PEDIDO_S = 5
 CAMINHO_PRONTO = "/wicket"
+DIR_FONTE = "/fonte"
+SETTINGS_NO_CONTAINER = "/run/erp-qa/settings.xml"
+VOLUME_MAVEN = "revisor-maven"
+VOLUME_NODE = "revisor-node"
+MEMORIA_ERP = "6g"
 # Sem proxy: um HTTP_PROXY da máquina mandaria o pedido a 127.0.0.1 para o proxy.
 ABRIR_SEM_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
 
@@ -130,3 +136,30 @@ def aguardar_pronto(url: str, teto_s: int, vivo: Callable[[], bool] = lambda: Tr
     quebrou não espera o teto."""
     limite = relogio.agora() + teto_s
     return any(responde_200(url, abrir) for _ in _tentativas(limite, vivo, relogio))
+
+
+def url_jdbc(config: Configuracao) -> str:
+    """A mesma conexão de `banco_erp.conectar_pymysql`: TLS obrigatório, sem conferir o certificado."""
+    return (f"jdbc:mysql://{config.banco_host}:{config.banco_porta}/{config.banco_schema}"
+            "?sslMode=REQUIRED&characterEncoding=UTF-8")
+
+
+def ambiente_erp(config: Configuracao) -> dict[str, str]:
+    """O ambiente do processo `docker run`: o `-e NOME` do comando lê daqui o valor, que não aparece na linha."""
+    return {**ambiente_minimo(), "DB_URL": url_jdbc(config), "DB_USER": config.banco_usuario,
+            "DB_PASS": config.banco_senha}
+
+
+def comando_erp(config: Configuracao, rodada: NomeDaRodada, pasta_do_erp: str) -> list[str]:
+    """`docker run -d` sem `--rm`: o log continua legível depois que o container morre; quem remove é `erp_no_ar`."""
+    return [
+        "docker", "run", "-d", "--name", rodada.container(),
+        "--network", rodada.rede(), "--network-alias", APELIDO_NA_REDE,
+        "--publish", f"127.0.0.1:{config.porta_erp_qa}:{PORTA_INTERNA}",
+        "--memory", MEMORIA_ERP, "--memory-swap", MEMORIA_ERP, "--security-opt", "no-new-privileges",
+        "-v", f"{pasta_do_erp}:{DIR_FONTE}:ro",
+        "-v", f"{config.maven_settings}:{SETTINGS_NO_CONTAINER}:ro",
+        "-v", f"{VOLUME_MAVEN}:/root/.m2", "-v", f"{VOLUME_NODE}:/root/.npm",
+        "-e", "DB_URL", "-e", "DB_USER", "-e", "DB_PASS",
+        IMAGEM_ERP_QA,
+    ]

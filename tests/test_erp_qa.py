@@ -10,6 +10,8 @@ from revisor_ia import erp_qa
 from revisor_ia.vigia import Pendente
 
 RODADA = erp_qa.NomeDaRodada.da_pendente(Pendente("PROJ-1", "2026-12-14T10:00:00.000-0300"))
+CONFIG_ERP = config_teste(banco_host="192.0.2.10", banco_schema="erp", banco_usuario="orq",
+                          banco_senha="senha-banco-segredo-1", maven_settings="/opt/m2/settings.xml")
 
 
 @pytest.mark.parametrize("sinal", [
@@ -140,3 +142,37 @@ def test_200_conta_como_pronto_e_fecha_a_resposta():
     abrir = AbrirFalso(200)
     assert erp_qa.responde_200(URL, abrir)
     assert abrir.abertas[0].fechada
+
+
+def test_comando_publica_so_em_127_e_liga_o_erp_na_rede_da_rodada():
+    linha = erp_qa.comando_erp(CONFIG_ERP, RODADA, "/b/trabalho/qa/x/erp")
+    texto = " ".join(linha)
+    assert linha[:3] == ["docker", "run", "-d"] and "--rm" not in linha
+    assert linha[linha.index("--name") + 1] == "revisor-erp-proj-1-20261214100000"
+    assert linha[linha.index("--network") + 1] == "revisor-qa-proj-1-20261214100000"
+    assert linha[linha.index("--network-alias") + 1] == "erp"
+    assert linha[linha.index("--publish") + 1] == "127.0.0.1:8090:8080"
+    for trecho in ("-v /b/trabalho/qa/x/erp:/fonte:ro", "-v /opt/m2/settings.xml:/run/erp-qa/settings.xml:ro",
+                   "-v revisor-maven:/root/.m2", "-v revisor-node:/root/.npm", "--memory 6g",
+                   "--security-opt no-new-privileges"):
+        assert trecho in texto, trecho
+    assert linha[-1] == "revisor-ia-erp-qa:fase1"
+
+
+def test_comando_usa_a_porta_da_configuracao():
+    linha = erp_qa.comando_erp(config_teste(porta_erp_qa=8191), RODADA, "/p")
+    assert linha[linha.index("--publish") + 1] == "127.0.0.1:8191:8080"
+
+
+def test_senha_do_banco_vai_so_pelo_ambiente_do_docker(monkeypatch):
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "oauth-segredo-123")
+    linha = erp_qa.comando_erp(CONFIG_ERP, RODADA, "/p")
+    assert [linha[i + 1] for i, parte in enumerate(linha) if parte == "-e"] == ["DB_URL", "DB_USER", "DB_PASS"]
+    assert "senha-banco-segredo-1" not in " ".join(linha)
+    ambiente = erp_qa.ambiente_erp(CONFIG_ERP)
+    assert (ambiente["DB_USER"], ambiente["DB_PASS"]) == ("orq", "senha-banco-segredo-1")
+    assert "CLAUDE_CODE_OAUTH_TOKEN" not in ambiente
+
+
+def test_url_jdbc_pede_tls_como_o_banco_erp():
+    assert erp_qa.url_jdbc(CONFIG_ERP) == "jdbc:mysql://192.0.2.10:3306/erp?sslMode=REQUIRED&characterEncoding=UTF-8"

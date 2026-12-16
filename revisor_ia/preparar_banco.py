@@ -36,10 +36,11 @@ MSG_BANCO_NAO_VOLTOU_AO_INICIO = (
     "branches sobe com as migrações desta."
 )
 MSG_VERSAO_ALHEIA = (
-    "ATENÇÃO: o banco do ERP NÃO foi devolvido para a versão {alvo}: durante a rodada apareceram em "
-    f"{TABELA_VERSAO} versões que não são desta branch ({{alheias}}), provavelmente de outro ERP ligado no mesmo "
-    "banco. Nada foi apagado. Corrija à mão: apague só as linhas acima da última com VERSAO = '{alvo}' que tenham "
-    "VERSAO desta branch ({novas}). Até isso ser feito, o ERP de outras branches sobe com as migrações desta."
+    "ATENÇÃO: o banco do ERP NÃO foi devolvido para a versão {alvo}: acima da última linha com VERSAO = '{alvo}' "
+    f"em {TABELA_VERSAO} há versões que não são desta branch ({{alheias}}), de outro ERP ligado no mesmo banco ou "
+    "de uma rodada anterior. Nada foi apagado. Corrija à mão: apague só as linhas acima da última com "
+    "VERSAO = '{alvo}' que tenham VERSAO desta branch ({novas}). Até isso ser feito, o ERP de outras branches "
+    "sobe com as migrações desta."
 )
 MSG_INICIO_DESCONHECIDO = (
     "ATENÇÃO: o banco do ERP NÃO foi devolvido: a versão dele antes da rodada não pôde ser lida, e no fim ele está "

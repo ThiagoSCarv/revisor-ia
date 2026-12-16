@@ -447,6 +447,16 @@ def test_sobre_versao_de_outra_branch_versao_alheia_tambem_nao_e_apagada():
     assert "207.3" in preparo.falha_ao_devolver and "206.5" in preparo.falha_ao_devolver
 
 
+def test_banco_numa_nova_por_cima_de_outra_branch_nao_apaga_a_outra():
+    banco = _BancoFalso(["206.1", "206.5", "206.2"])  # rodada anterior desta branch rodou por cima da 206.5
+    with banco_preparado(_analise(), banco, NAO_IDEMPOTENTE) as preparo:
+        assert preparo.versao_inicial == "206.2"
+        banco.acrescentar("206.3")
+    assert [linha.versao for linha in banco.linhas] == ["206.1", "206.5", "206.2", "206.3"]
+    assert preparo.excluidas_depois == []
+    assert "206.5" in preparo.falha_ao_devolver
+
+
 def test_conferir_versao_aponta_a_ultima_nova():
     banco = _BancoFalso(["206.1", "206.2"])
     with banco_preparado(_analise(), banco, IDEMPOTENTE) as preparo:

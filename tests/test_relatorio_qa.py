@@ -16,7 +16,7 @@ from revisor_ia.publicador import Contexto
 from revisor_ia.relatorio_qa import (
     VEREDITO_APROVADO,
     VEREDITO_INCOMPLETO,
-    ResultadoTeste,
+    ExecucaoDoTester,
     evidencias_validas,
     montar_comentario_qa,
     montar_relatorio,
@@ -50,7 +50,7 @@ def saida_teste(achados=(), casos=(), incompleto=False, dados_nao_limpos=()):
 
 
 def rodada(papel="admin", saida_tester=None, falha=None, custo=0.0, duracao_ms=0):
-    return ResultadoTeste(papel, saida_tester, falha, Metricas(custo_usd=custo, duracao_ms=duracao_ms))
+    return ExecucaoDoTester(papel, saida_tester, falha, Metricas(custo_usd=custo, duracao_ms=duracao_ms))
 
 
 def preparo(**campos):

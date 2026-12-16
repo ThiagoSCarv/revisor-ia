@@ -32,33 +32,33 @@ VEREDITO_INCOMPLETO = "Teste de usuário sem resultado completo: ele não reprov
 
 
 @dataclass
-class ResultadoTeste:
+class ExecucaoDoTester:
     papel: str
     saida: dict | None
     falha: str | None
     metricas: Metricas
 
 
-def _achados_do_teste(teste: ResultadoTeste) -> list[dict]:
+def _achados_do_teste(teste: ExecucaoDoTester) -> list[dict]:
     return (teste.saida or {}).get("achados") or []
 
 
-def _casos_do_teste(teste: ResultadoTeste) -> list[dict]:
+def _casos_do_teste(teste: ExecucaoDoTester) -> list[dict]:
     return (teste.saida or {}).get("casos") or []
 
 
-def reprova(testes: list[ResultadoTeste]) -> bool:
+def reprova(testes: list[ExecucaoDoTester]) -> bool:
     """Algum tester achou algo bloqueante ou de gravidade alta."""
     return any(achado["gravidade"] in GRAVIDADES_QUE_DEVOLVEM
                for teste in testes for achado in _achados_do_teste(teste))
 
 
-def resultado_completo(testes: list[ResultadoTeste]) -> bool:
+def resultado_completo(testes: list[ExecucaoDoTester]) -> bool:
     """Falso sem tester, com tester que não deu saída ou com resultado incompleto: aí não se aprova."""
     return bool(testes) and all(teste.saida is not None and not teste.saida.get("incompleto") for teste in testes)
 
 
-def evidencias_validas(testes: list[ResultadoTeste], pasta: Path) -> list[Path]:
+def evidencias_validas(testes: list[ExecucaoDoTester], pasta: Path) -> list[Path]:
     """Evidências dos achados e dos casos que falharam que existem como arquivo dentro de `pasta`, sem repetir."""
     raiz = pasta.resolve()
     validas = []
@@ -77,7 +77,7 @@ def evidencias_validas(testes: list[ResultadoTeste], pasta: Path) -> list[Path]:
     return validas
 
 
-def _achados_ordenados(testes: list[ResultadoTeste]) -> list[tuple[str, dict]]:
+def _achados_ordenados(testes: list[ExecucaoDoTester]) -> list[tuple[str, dict]]:
     achados = [(teste.papel, achado) for teste in testes for achado in _achados_do_teste(teste)]
     return sorted(achados, key=lambda par: ORDEM_DA_GRAVIDADE.get(par[1]["gravidade"], len(ORDEM_DA_GRAVIDADE)))
 
@@ -164,7 +164,7 @@ def _achado_do_teste_md(papel: str, achado: dict) -> str:
     return "\n".join(linhas)
 
 
-def _secao_achados_dos_testes(testes: list[ResultadoTeste]) -> list[str]:
+def _secao_achados_dos_testes(testes: list[ExecucaoDoTester]) -> list[str]:
     achados = _achados_ordenados(testes)
     corpo = "\n".join(_achado_do_teste_md(papel, achado) for papel, achado in achados) or "Sem achados."
     return ["## Achados do teste de usuário", corpo]
@@ -177,7 +177,7 @@ def _contagem_de_casos(casos: list[dict]) -> str:
             f"{contar(StatusCaso.BLOQUEADO)} bloqueados, {contar(StatusCaso.DIVERGENCIA)} com divergência")
 
 
-def _secao_casos(testes: list[ResultadoTeste]) -> list[str]:
+def _secao_casos(testes: list[ExecucaoDoTester]) -> list[str]:
     if not testes:
         return []
     partes = ["## Casos"]
@@ -205,7 +205,7 @@ def _secao_lista(titulo: str, itens: list[str]) -> list[str]:
 
 
 def montar_relatorio(chave: str, preparo_banco: PreparoBanco | None, saida_revisao: dict | None,
-                     testes: list[ResultadoTeste], nao_anexados: list[str], ctx: Contexto | None = None, *,
+                     testes: list[ExecucaoDoTester], nao_anexados: list[str], ctx: Contexto | None = None, *,
                      perguntas: Sequence[str] = ()) -> str:
     """`perguntas`: as do plano de teste que ficaram sem gabarito (o chamado não diz o comportamento esperado)."""
     nao_limpos = [f"{item} (tester {teste.papel})" for teste in testes
@@ -225,13 +225,13 @@ def _resumo_curto(texto: str) -> str:
     return texto[:LIMITE_TITULO_NO_COMENTARIO - 1] + "…"
 
 
-def _veredito(testes: list[ResultadoTeste], aviso_devolucao: str) -> str:
+def _veredito(testes: list[ExecucaoDoTester], aviso_devolucao: str) -> str:
     if reprova(testes):
         return VEREDITO_REPROVADO.format(aviso=aviso_devolucao)
     return VEREDITO_APROVADO if resultado_completo(testes) else VEREDITO_INCOMPLETO
 
 
-def montar_comentario_qa(chave: str, sombra: bool, testes: list[ResultadoTeste], *, aviso_devolucao: str,
+def montar_comentario_qa(chave: str, sombra: bool, testes: list[ExecucaoDoTester], *, aviso_devolucao: str,
                          preparo_banco: PreparoBanco | None) -> dict:
     """`aviso_devolucao` (de `decisao.aviso_de_devolucao`) entra no veredito só quando o teste reprova; é obrigatório
     e só por nome, para o comentário não prometer devolução com ela desligada. Banco que não voltou à master é o

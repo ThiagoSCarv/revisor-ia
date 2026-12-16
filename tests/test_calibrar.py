@@ -12,7 +12,7 @@ from revisor_ia.config import CODIGO_CONFIGURACAO_INVALIDA, PREFIXO_AGENTE
 from revisor_ia.jira import ErroJira
 from revisor_ia.modelos import Metricas
 from revisor_ia.preparador import BranchAmbigua, BranchNaoEncontrada, ErroGit
-from revisor_ia.revisor import ResultadoRevisao
+from revisor_ia.revisor import RevisaoDoAgente
 from revisor_ia.verificador import ResultadoVerificacao
 
 CARIMBO = "20260101T000000Z"
@@ -30,7 +30,7 @@ def test_calibra_branch_ja_mesclada_sem_publicar(tmp_path):
     repo.buscar()
     jira, banco = FakeJira(), Banco(":memory:")
     da_revisao = saida([achado("grave", problema="g1")])
-    revisar = RevisarFalso(ResultadoRevisao(da_revisao, Metricas(custo_usd=0.7)), str(tmp_path / "wt"))
+    revisar = RevisarFalso(RevisaoDoAgente(da_revisao, Metricas(custo_usd=0.7)), str(tmp_path / "wt"))
     verificar = VerificarFalso(ResultadoVerificacao(saida(), Metricas(custo_usd=0.3), "ok", descartados=1))
     resultado = calibrar_chamado("PROJ-50", repo.git, jira, banco, config_teste(), revisar=revisar,
                                  verificar=verificar,
@@ -86,7 +86,7 @@ def test_container_da_calibragem_usa_o_prefixo_do_agente(tmp_path):
 
     def revisar(config, prompt, nome):
         nomes.append(nome)
-        return ResultadoRevisao(saida(), Metricas())
+        return RevisaoDoAgente(saida(), Metricas())
 
     chamar(tmp_path, repo, revisar)
     assert nomes[0].startswith(f"{PREFIXO_AGENTE}calibragem-proj-50-")
@@ -96,7 +96,7 @@ def test_limite_na_verificacao_preserva_a_saida_da_revisao(tmp_path):
     repo = preparar_repo(tmp_path)
     banco = Banco(":memory:")
     da_revisao = saida([achado("grave", problema="g1")])
-    revisar = RevisarFalso(ResultadoRevisao(da_revisao, Metricas(custo_usd=0.7)))
+    revisar = RevisarFalso(RevisaoDoAgente(da_revisao, Metricas(custo_usd=0.7)))
     with pytest.raises(LimiteUso):
         chamar(tmp_path, repo, revisar, VerificarFalso(LimiteUso("usage limit")), banco=banco)
     gravado = ler_gravado(tmp_path)
@@ -109,7 +109,7 @@ def test_limite_na_verificacao_preserva_a_saida_da_revisao(tmp_path):
 
 def test_erro_docker_na_verificacao_tambem_preserva(tmp_path):
     repo = preparar_repo(tmp_path)
-    revisar = RevisarFalso(ResultadoRevisao(saida(), Metricas(custo_usd=0.7)))
+    revisar = RevisarFalso(RevisaoDoAgente(saida(), Metricas(custo_usd=0.7)))
     with pytest.raises(ErroDocker):
         chamar(tmp_path, repo, revisar, VerificarFalso(ErroDocker("docker")))
     assert (tmp_path / "calibragem" / f"PROJ-50-high-{CARIMBO}.json").exists()
@@ -133,7 +133,7 @@ def test_worktree_e_limpa_quando_revisar_lanca(tmp_path):
 def test_vazamento_na_revisao_vira_credencial(tmp_path):
     repo = preparar_repo(tmp_path)
     vazada = saida([achado("grave", problema="usa oauth-segredo-123 no código")])
-    resultado = chamar(tmp_path, repo, RevisarFalso(ResultadoRevisao(vazada, Metricas())))
+    resultado = chamar(tmp_path, repo, RevisarFalso(RevisaoDoAgente(vazada, Metricas())))
     assert resultado == "credencial"
     gravado = ler_gravado(tmp_path)
     assert gravado["saida"] is None and gravado["saida_revisao"] is None

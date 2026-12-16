@@ -24,7 +24,7 @@ from revisor_ia.etapa_revisao import EtapaRevisao
 from revisor_ia.jira import ErroJira
 from revisor_ia.modelos import Metricas
 from revisor_ia.publicador import ComentarioPublico, FalhaComentario
-from revisor_ia.revisor import ResultadoRevisao
+from revisor_ia.revisor import RevisaoDoAgente
 from revisor_ia.rodada import Veredito
 from revisor_ia.verificador import ResultadoVerificacao
 
@@ -85,8 +85,8 @@ def decisao_da_rodada(banco, chave="PROJ-1"):
 
 
 def resultado_ok(resposta=None):
-    return ResultadoRevisao(resposta or saida([achado("medio", problema="borda")]),
-                            Metricas(custo_usd=0.5, passos=8))
+    return RevisaoDoAgente(resposta or saida([achado("medio", problema="borda")]),
+                           Metricas(custo_usd=0.5, passos=8))
 
 
 def test_inativo_nao_faz_nada(cenario):

@@ -161,7 +161,7 @@ valem estas). Esses dois ficam fora deste repo (público), na máquina do Cauã;
 
 **Interfaces:**
 - Consumes: `agente.executar_agente`, `carregar_schema`; B1 (`executar_em_janela`); B2; A7 (`schema_tester.json`,
-  `ResultadoTeste`).
+  `relatorio_qa.ExecucaoDoTester`).
 - Produces: `planejar(config, prompt, nome, executar) -> tuple[dict, Metricas]` (container do revisor, só-leitura;
   o orquestrador grava `plano_md` em `<pasta>/plano.md`);
   `comando_tester(config, pasta_rodada: str, dir_worktree: str) -> list[str]` (`claude -p` no host, cwd =
@@ -170,8 +170,8 @@ valem estas). Esses dois ficam fora deste repo (público), na máquina do Cauã;
   `--output-format stream-json --verbose` com janelas, `json` sem);
   `ambiente_tester(config, papel: "admin"|"permissoes", url_erp, pasta_rodada) -> dict[str, str]`
   (`QA_LOGIN`/`QA_SENHA` do papel — nunca os dois; `QA_BANCO_*` de leitura; `QA_ERP_URL`; `QA_PASTA_RODADA`);
-  `testar(config, papel, prompt, pasta_rodada, url_erp, dir_worktree, executar) -> ResultadoTeste`.
-- `TetoPassos`/timeout → `ResultadoTeste` com `falha` e saída parcial se houver; `LimiteUso` propaga.
+  `testar(config, papel, prompt, pasta_rodada, url_erp, dir_worktree, executar) -> ExecucaoDoTester`.
+- `TetoPassos`/timeout → `ExecucaoDoTester` com `falha` e saída parcial se houver; `LimiteUso` propaga.
   Timeout: `config.timeout_teste_s`.
 
 - [ ] **Step 1:** Testes que falham: `ambiente_tester` sem token do Jira/Bitbucket nem senha de escrita;

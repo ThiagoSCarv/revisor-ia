@@ -13,7 +13,7 @@ SCHEMA_COMPACTO, VALIDADOR = carregar_schema("schema_saida.json")
 
 
 @dataclass
-class ResultadoRevisao:
+class RevisaoDoAgente:
     saida: dict
     metricas: Metricas
 
@@ -29,6 +29,6 @@ def _provado(achado: dict) -> bool:
     return bool(achado["arquivo"].strip() and achado["linha"] > 0 and achado["cenario"].strip())
 
 
-def revisar(config: Configuracao, prompt: str, nome: str, executar=executar_docker) -> ResultadoRevisao:
+def revisar(config: Configuracao, prompt: str, nome: str, executar=executar_docker) -> RevisaoDoAgente:
     estruturada, metricas = executar_agente(config, prompt, nome, SCHEMA_COMPACTO, VALIDADOR, executar)
-    return ResultadoRevisao(rebaixar_graves_sem_prova(estruturada), metricas)
+    return RevisaoDoAgente(rebaixar_graves_sem_prova(estruturada), metricas)

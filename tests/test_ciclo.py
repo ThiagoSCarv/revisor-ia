@@ -63,8 +63,9 @@ def ciclo(cenario, revisar, verificar=None, agora=None, remover_orfaos=lambda: N
 class EtapaTesteFalsa:
     """Etapa de teste de usuário de mentira: guarda a rodada que recebeu e devolve o veredito dado."""
 
-    def __init__(self, reprova=False, completo=True, erro=None):
+    def __init__(self, reprova=False, completo=True, erro=None, gravado=None):
         self.reprova, self.completo, self.erro = reprova, completo, erro
+        self.veredito_gravado = gravado
         self.rodadas = []
 
     def __call__(self, rodada):
@@ -75,7 +76,7 @@ class EtapaTesteFalsa:
         return Veredito(Etapa.TESTE_USUARIO, resultado, self.reprova, self.completo)
 
     def gravado(self, pendente):
-        return None
+        return self.veredito_gravado
 
 
 def decisao_da_rodada(banco, chave="PROJ-1"):
@@ -644,3 +645,52 @@ def test_retomada_sem_branch_com_grave_gravado_ainda_devolve(cenario, monkeypatc
     assert jira.transicionados == [("PROJ-1", "31")] and decisao_da_rodada(banco) == "devolvido"
     aviso = textos_dos_comentarios(jira)[-1]
     assert "branch não encontrada" in aviso and "será devolvido" in aviso
+
+
+def test_decisao_com_gravados_que_sai_publica_deixa_a_rodada_aberta_e_bloqueia(cenario, monkeypatch):
+    from revisor_ia import preparador
+    _, jira, banco, caminho = cenario
+    revisar = RevisarFalso(resultado_ok(saida([achado("grave")])))
+    testar = EtapaTesteFalsa(erro=RuntimeError("ERP não subiu"))
+    executor = ciclo(cenario, revisar, etapas=(Etapa.REVISAO, Etapa.TESTE_USUARIO), testar_usuario=testar,
+                     devolver=True)
+    with pytest.raises(RuntimeError):
+        executor.executar()
+    testar.veredito_gravado = Veredito(Etapa.TESTE_USUARIO, Resultado.TESTE_REPROVADO, reprova=True)
+
+    def sem_branch(*_args, **_opcoes):
+        raise preparador.BranchNaoEncontrada()
+
+    monkeypatch.setattr(preparador, "preparar", sem_branch)
+    jira.publico = True
+    with pytest.raises(ComentarioPublico):
+        executor.executar()
+    assert not banco.rodada_fechada("PROJ-1", D1) and jira.transicionados == []
+    assert os.path.exists(caminho + ".bloqueado")
+
+
+def test_aviso_de_desistencia_que_sai_publico_bloqueia_o_servico(cenario, monkeypatch):
+    from revisor_ia import preparador
+    _, jira, banco, caminho = cenario
+
+    def git_quebrado(*_args, **_opcoes):
+        raise preparador.ErroGit("git quebrou")
+
+    monkeypatch.setattr(preparador, "preparar", git_quebrado)
+    executor = ciclo(cenario, RevisarFalso(resultado_ok()))
+    for _ in range(2):
+        with pytest.raises(preparador.ErroGit):
+            executor.executar()
+    jira.publico = True
+    with pytest.raises(ComentarioPublico):
+        executor.executar()
+    assert decisao_da_rodada(banco) == "erro_repetido"
+    assert os.path.exists(caminho + ".bloqueado")
+
+
+def test_desistencia_com_grave_e_devolucao_que_falha_registra_devolucao_falhou(cenario):
+    _, jira, banco, _ = cenario
+    jira.erro_transicao = True
+    _desistir(cenario, RevisarFalso(resultado_ok(saida([achado("grave")]))), devolver=True)
+    assert decisao_da_rodada(banco) == "devolucao_falhou" and jira.transicionados == []
+    assert "será devolvido" not in textos_dos_comentarios(jira)[-1]

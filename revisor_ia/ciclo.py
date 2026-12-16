@@ -187,13 +187,15 @@ class Ciclo:
                               sem_reprovacao: str) -> tuple[str, str | None]:
         """(resultado, destaque do aviso) de uma rodada que termina sem rodar as etapas que faltam. Sem reprovação
         gravada, nada é decidido e o resultado é `sem_reprovacao`. Com uma etapa gravada só, `fechar` não comenta:
-        o destaque do aviso diz o que acontece com o chamado."""
+        o destaque do aviso diz o que acontece com o chamado. Comentário público sem resultado deixa a rodada
+        aberta (o serviço fica bloqueado)."""
         if not gravados.reprovados():
             return sem_reprovacao, None
         try:
             resultado = decisao.fechar(self.jira, self.config, pendente.chave, gravados)
         except publicador.ComentarioPublico as publico:
-            self._encerrar(pendente, gravados.etapas(), publico.resultado or sem_reprovacao)
+            if publico.resultado:  # devolução que falhou com aviso público: a decisão existe
+                self._encerrar(pendente, gravados.etapas(), publico.resultado)
             raise
         if len(gravados) > 1 or resultado == Resultado.DEVOLUCAO_FALHOU:
             return resultado, None

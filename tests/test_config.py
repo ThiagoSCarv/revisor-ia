@@ -156,6 +156,16 @@ def test_numeros_do_teste_invalidos_usam_o_padrao():
     assert (config.banco_porta, config.timeout_teste_s, config.max_turns_teste) == (3306, 3600, 200)
 
 
+def test_porta_do_erp_qa_vem_do_ambiente():
+    assert carregar({"REVISOR_PORTA_ERP_QA": "8191"}).porta_erp_qa == 8191
+
+
+@pytest.mark.parametrize("valor", [None, "", "abc", "0", "-1"])
+def test_porta_do_erp_qa_ausente_ou_invalida_vale_8090(valor):
+    ambiente = {} if valor is None else {"REVISOR_PORTA_ERP_QA": valor}
+    assert carregar(ambiente).porta_erp_qa == 8090
+
+
 def test_credenciais_teste_tem_as_senhas_do_banco_e_das_contas():
     assert carregar(CREDENCIAIS_TESTE).credenciais_teste() == {
         "senha do banco": "senha-banco-1",

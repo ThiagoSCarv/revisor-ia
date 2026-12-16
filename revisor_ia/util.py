@@ -19,6 +19,13 @@ def commit_curto(commit: str) -> str:
     return commit[:TAMANHO_COMMIT_CURTO]
 
 
+def commit_da_base(base_incremento: str | None) -> str:
+    """Commit curto da base de uma revisão incremental; o modo incremental sempre traz a base (preparador.py)."""
+    if base_incremento is None:
+        raise ValueError("revisão incremental sem commit de base")
+    return commit_curto(base_incremento)
+
+
 def truncar(texto: str, limite: int = LIMITE_MENSAGEM_ERRO) -> str:
     return texto.strip()[:limite]
 

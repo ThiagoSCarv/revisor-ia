@@ -60,7 +60,7 @@ class ClienteJira:
         self.cabecalhos = {"Authorization": f"Basic {credencial}", "Accept": "application/json",
                            "Content-Type": "application/json"}
         self.abrir = abrir
-        self.tipos_de_projeto = {}
+        self.tipos_de_projeto: dict[str, bool] = {}
 
     def _requisitar(self, metodo: str, caminho: str, corpo=None, dados: bytes | None = None,
                     cabecalhos: dict | None = None):
@@ -116,10 +116,11 @@ class ClienteJira:
         return self.tipos_de_projeto[projeto]
 
     def comentar(self, chave: str, adf: dict, interno: bool = True) -> dict:
-        corpo = {"body": adf}
+        corpo: dict[str, object] = {"body": adf}
         if interno:
             corpo["properties"] = [{"key": "sd.public.comment", "value": {"internal": True}}]
-        return self._requisitar("POST", f"/rest/api/3/issue/{_chave(chave)}/comment", corpo)
+        comentario: dict = self._requisitar("POST", f"/rest/api/3/issue/{_chave(chave)}/comment", corpo)
+        return comentario
 
     def excluir_comentario(self, chave: str, id_comentario: str) -> None:
         self._requisitar("DELETE", f"/rest/api/3/issue/{_chave(chave)}/comment/{_chave(id_comentario)}")
@@ -133,12 +134,16 @@ class ClienteJira:
         corpo = (f'--{fronteira}\r\nContent-Disposition: form-data; name="file"; filename="{nome}"\r\n'
                  f"Content-Type: {tipo}\r\n\r\n").encode()
         corpo += dados + f"\r\n--{fronteira}--\r\n".encode("ascii")
-        return self._requisitar("POST", f"/rest/api/3/issue/{_chave(chave)}/attachments", dados=corpo,
-                                cabecalhos={"Content-Type": f"multipart/form-data; boundary={fronteira}",
-                                            "X-Atlassian-Token": "no-check"})
+        anexos: list[dict] = self._requisitar(
+            "POST", f"/rest/api/3/issue/{_chave(chave)}/attachments", dados=corpo,
+            cabecalhos={"Content-Type": f"multipart/form-data; boundary={fronteira}",
+                        "X-Atlassian-Token": "no-check"})
+        return anexos
 
     def transicoes(self, chave: str) -> list[dict]:
-        return self._requisitar("GET", f"/rest/api/3/issue/{_chave(chave)}/transitions").get("transitions", [])
+        resposta: dict = self._requisitar("GET", f"/rest/api/3/issue/{_chave(chave)}/transitions")
+        transicoes: list[dict] = resposta.get("transitions", [])
+        return transicoes
 
     def transicionar(self, chave: str, id_transicao: str) -> None:
         self._requisitar("POST", f"/rest/api/3/issue/{_chave(chave)}/transitions",

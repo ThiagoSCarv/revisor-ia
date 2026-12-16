@@ -4,7 +4,7 @@ from .config import LIMITE_DIFF_CARACTERES
 from .constantes import GRAVIDADES_VERIFICADAS, Modo
 from .modelos import Chamado, RevisaoAnterior
 from .preparador import Preparo
-from .util import bloco, commit_curto, neutralizar
+from .util import bloco, commit_da_base, neutralizar
 
 INSTRUCOES = """Você é o revisor de código deste repositório. Revise a mudança do chamado abaixo e devolva só o JSON pedido pelo schema.
 
@@ -70,7 +70,7 @@ def montar_prompt(chamado: Chamado, preparo: Preparo, anterior: RevisaoAnterior 
     partes = [INSTRUCOES]
     if preparo.modo == Modo.INCREMENTAL and anterior is not None:
         achados = [a for a in anterior.saida.get("achados", []) if a.get("gravidade") in GRAVIDADES_VERIFICADAS]
-        partes.append(INCREMENTAL.format(commit=commit_curto(preparo.base_incremento),
+        partes.append(INCREMENTAL.format(commit=commit_da_base(preparo.base_incremento),
                                          achados=neutralizar(json.dumps(achados, ensure_ascii=False, indent=1))))
     partes += _contexto_da_branch(chamado, preparo, limite)
     partes.append(bloco("diff", preparo.diff))

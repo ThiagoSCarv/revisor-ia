@@ -31,7 +31,7 @@ def _falhou(saida: dict, metricas: Metricas) -> ResultadoVerificacao:
 
 
 def aplicar_vereditos(saida: dict, alvos: list[int], verificacoes: list[dict]) -> tuple[dict, int, int]:
-    vereditos = {}
+    vereditos: dict[int, str] = {}
     for verificacao in verificacoes:
         indice, veredito = verificacao["indice"], verificacao["veredito"]
         vereditos[indice] = veredito if vereditos.get(indice, veredito) == veredito else "plausivel"

@@ -40,29 +40,36 @@ class Git:
         self.diretorio = diretorio
         self.ambiente = {**os.environ, "GIT_TERMINAL_PROMPT": "0", **(ambiente_extra or {})}
 
-    def _rodar(self, args, texto: bool = True):
-        opcoes = {"encoding": "utf-8", "errors": "replace"} if texto else {}
+    def _rodar_texto(self, args: tuple[str, ...]) -> subprocess.CompletedProcess[str]:
         try:
             return subprocess.run(["git", "-c", "core.quotePath=false", *args], cwd=self.diretorio,
-                                  env=self.ambiente, capture_output=True, timeout=TIMEOUT_GIT_S, **opcoes)
+                                  env=self.ambiente, capture_output=True, timeout=TIMEOUT_GIT_S,
+                                  encoding="utf-8", errors="replace")
         except subprocess.TimeoutExpired:
             raise ErroGit(f"git {' '.join(args[:2])} passou de {TIMEOUT_GIT_S} s") from None
 
-    def _exigir(self, args, texto: bool = True):
-        resultado = self._rodar(args, texto)
+    def _rodar_bytes(self, args: tuple[str, ...]) -> subprocess.CompletedProcess[bytes]:
+        try:
+            return subprocess.run(["git", "-c", "core.quotePath=false", *args], cwd=self.diretorio,
+                                  env=self.ambiente, capture_output=True, timeout=TIMEOUT_GIT_S)
+        except subprocess.TimeoutExpired:
+            raise ErroGit(f"git {' '.join(args[:2])} passou de {TIMEOUT_GIT_S} s") from None
+
+    def __call__(self, *args: str) -> str:
+        resultado = self._rodar_texto(args)
         if resultado.returncode != 0:
-            erro = resultado.stderr if texto else resultado.stderr.decode("utf-8", "replace")
+            raise ErroGit(f"git {' '.join(args[:2])} falhou: {truncar(resultado.stderr)}")
+        return resultado.stdout
+
+    def bytes(self, *args: str) -> bytes:
+        resultado = self._rodar_bytes(args)
+        if resultado.returncode != 0:
+            erro = resultado.stderr.decode("utf-8", "replace")
             raise ErroGit(f"git {' '.join(args[:2])} falhou: {truncar(erro)}")
         return resultado.stdout
 
-    def __call__(self, *args: str) -> str:
-        return self._exigir(args)
-
-    def bytes(self, *args: str) -> bytes:
-        return self._exigir(args, texto=False)
-
     def codigo(self, *args: str) -> int:
-        return self._rodar(args).returncode
+        return self._rodar_texto(args).returncode
 
 
 def eh_segredo(caminho: str, padroes: tuple[str, ...]) -> bool:
@@ -148,7 +155,7 @@ def escolher_branch(git: Git, chave: str) -> tuple[str, list[str]]:
 
 def arquivos_do_diff(git: Git, intervalo: str) -> list[ArquivoDiff]:
     estatistica = [e for e in git("diff", *OPCOES_DIFF, "--numstat", "-z", intervalo).split("\0") if e]
-    blocos = []
+    blocos: list[str] = []
     for bloco in re.split(r"(?m)^(?=diff --git )", git("diff", *OPCOES_DIFF, intervalo)):
         if not bloco:
             continue

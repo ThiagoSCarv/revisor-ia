@@ -3,13 +3,8 @@ import os
 from collections.abc import Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime
-
-try:
-    import fcntl
-    msvcrt = None
-except ImportError:  # Windows
-    fcntl = None
-    import msvcrt
+from importlib import import_module
+from types import ModuleType
 
 from . import decisao, preparador, publicador, vigia
 from .agente import ErroDocker, LimiteUso, remover_orfaos
@@ -32,30 +27,52 @@ MSG_BRANCH_AMBIGUA = ("Revisão não rodou: mais de uma branch aberta com a chav
                       "uma (apague ou mescle as outras) e mova o chamado de novo para teste.")
 
 
-def travar_fcntl(arquivo) -> bool:
+def _importar_opcional(nome: str) -> ModuleType | None:
     try:
-        fcntl.flock(arquivo, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return import_module(nome)
+    except ImportError:
+        return None
+
+
+fcntl = _importar_opcional("fcntl")  # Unix
+msvcrt = None if fcntl is not None else _importar_opcional("msvcrt")  # Windows
+
+
+def _modulo_da_plataforma(modulo: ModuleType | None, nome: str) -> ModuleType:
+    """Só a plataforma certa escolhe a função de trava (TRAVAR); o módulo ausente aqui é erro de uso."""
+    if modulo is None:
+        raise RuntimeError(f"{nome} indisponível nesta plataforma")
+    return modulo
+
+
+def travar_fcntl(arquivo) -> bool:
+    modulo = _modulo_da_plataforma(fcntl, "fcntl")
+    try:
+        modulo.flock(arquivo, modulo.LOCK_EX | modulo.LOCK_NB)
     except BlockingIOError:
         return False
     return True
 
 
 def destravar_fcntl(arquivo) -> None:
-    fcntl.flock(arquivo, fcntl.LOCK_UN)
+    modulo = _modulo_da_plataforma(fcntl, "fcntl")
+    modulo.flock(arquivo, modulo.LOCK_UN)
 
 
 def travar_msvcrt(arquivo) -> bool:
+    modulo = _modulo_da_plataforma(msvcrt, "msvcrt")
     arquivo.seek(0)
     try:
-        msvcrt.locking(arquivo.fileno(), msvcrt.LK_NBLCK, 1)
+        modulo.locking(arquivo.fileno(), modulo.LK_NBLCK, 1)
     except PermissionError:
         return False
     return True
 
 
 def destravar_msvcrt(arquivo) -> None:
+    modulo = _modulo_da_plataforma(msvcrt, "msvcrt")
     arquivo.seek(0)
-    msvcrt.locking(arquivo.fileno(), msvcrt.LK_UNLCK, 1)
+    modulo.locking(arquivo.fileno(), modulo.LK_UNLCK, 1)
 
 
 TRAVAR, DESTRAVAR = (travar_fcntl, destravar_fcntl) if fcntl is not None else (travar_msvcrt, destravar_msvcrt)
@@ -109,7 +126,7 @@ class Ciclo:
         inicio = self.agora()
         try:
             preparador.buscar(self.git)
-            primeira = None
+            primeira: Exception | None = None
             for pendente in vigia.pendentes(self.jira, self.banco, self.agora(), self.config.projeto,
                                            self.config.so_chaves):
                 try:

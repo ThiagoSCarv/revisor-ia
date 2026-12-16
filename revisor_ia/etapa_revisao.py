@@ -55,6 +55,8 @@ class EtapaRevisao:
                                        branch=preparo.branch, ignoradas=preparo.ignoradas,
                                        arquivos_fora=len(preparo.fora), sem_mudanca=preparo.vazio)
         if preparo.vazio:
+            if anterior is None:  # diff vazio sem revisão anterior: o ciclo encerra a rodada antes (DIFF_VAZIO)
+                raise ValueError("diff vazio sem revisão anterior: a rodada deveria ter terminado no ciclo")
             return self._publicar(rodada, contexto, anterior.saida)
         nome = f"{PREFIXO_AGENTE}{pendente.chave.lower()}-{int(time.time())}"
         try:

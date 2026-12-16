@@ -9,7 +9,7 @@ from .constantes import Gravidade, Modo, Resultado, SituacaoVerificacao
 from .credenciais import credencial_vazada
 from .jira import ErroJira
 from .modelos import Metricas
-from .util import achados_de, commit_curto
+from .util import achados_de, commit_curto, commit_da_base
 
 if TYPE_CHECKING:
     from .verificador import ResultadoVerificacao
@@ -62,7 +62,7 @@ class Contexto:
 
 def _cabecalho(ctx: Contexto) -> str:
     if ctx.modo == Modo.INCREMENTAL:
-        return f"{adf.prefixo(ctx.sombra)} · revisão incremental desde {commit_curto(ctx.base_incremento)}"
+        return f"{adf.prefixo(ctx.sombra)} · revisão incremental desde {commit_da_base(ctx.base_incremento)}"
     return f"{adf.prefixo(ctx.sombra)} · revisão completa"
 
 
@@ -195,7 +195,7 @@ def montar_comentario(ctx: Contexto, saida: dict, aviso_devolucao: str, limite: 
     graves = achados_de(saida, Gravidade.GRAVE)
     roteiro = [] if graves else saida["roteiro_qa"]
 
-    def documento(corrente, n_roteiro, avisos=(), minimo=False):
+    def documento(corrente: dict, n_roteiro: int, avisos: tuple[str, ...] = (), minimo: bool = False) -> dict:
         return adf.documento(_blocos(ctx, corrente, graves, roteiro[:n_roteiro], len(roteiro) - n_roteiro,
                                      aviso_devolucao, avisos, minimo))
 

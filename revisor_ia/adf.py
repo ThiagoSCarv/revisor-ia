@@ -5,7 +5,7 @@ PREFIXO_SOMBRA = "[revisão IA – teste]"
 
 
 def texto(conteudo: str, negrito: bool = False) -> dict:
-    no = {"type": "text", "text": conteudo}
+    no: dict[str, object] = {"type": "text", "text": conteudo}
     if negrito:
         no["marks"] = [{"type": "strong"}]
     return no

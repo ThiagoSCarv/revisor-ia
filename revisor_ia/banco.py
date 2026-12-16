@@ -154,6 +154,8 @@ class Banco:
                 (registro.chave, registro.data_transicao, registro.branch, registro.commit, registro.merge_base,
                  registro.modo, registro.resultado, saida_json, m.custo_usd, m.tokens_entrada, m.tokens_saida,
                  m.cache_leitura, m.cache_gravacao, m.passos, m.duracao_ms, agora_iso()))
+        if cursor.lastrowid is None:  # após um INSERT bem-sucedido o sqlite sempre informa o id
+            raise RuntimeError("sqlite não informou o id da revisão gravada")
         return cursor.lastrowid
 
     def registrar_limite(self, chave: str, mensagem: str) -> None:

@@ -112,8 +112,8 @@ def _alvo_da_devolucao(preparo: PreparoBanco, atual: str) -> str | None:
     passou dela. Quem garante que só linhas da branch saem é o `permitidas` do excluir_acima_de.
     """
     analise = preparo.analise
-    if _de_outra_branch(preparo):
-        inicio = preparo.versao_inicial
+    inicio = preparo.versao_inicial
+    if inicio is not None and _de_outra_branch(preparo):  # _de_outra_branch já exige a versão inicial
         return inicio if atual != inicio and (atual in analise.novas or acima_de(atual, inicio)) else None
     master = analise.versao_master
     return master if atual in analise.novas or acima_de(atual, master) else None
@@ -144,7 +144,7 @@ def _devolver(preparo: PreparoBanco, banco: BancoErp) -> None:
         _sem_versao_inicial(preparo, banco)
         return
     master = preparo.analise.versao_master
-    alvo = preparo.versao_inicial if _de_outra_branch(preparo) else master
+    alvo: str | None = preparo.versao_inicial if _de_outra_branch(preparo) else master
     try:
         atual = banco.versao_atual()
         alvo = _alvo_da_devolucao(preparo, atual)

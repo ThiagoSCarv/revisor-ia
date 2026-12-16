@@ -18,7 +18,7 @@ MSG_DESLIGADA = "Devolução automática desligada: o chamado não foi devolvido
 MSG_DECISAO_NO_FIM = "Devolução decidida ao fim da rodada, depois das outras etapas."
 MSG_DEVOLUCAO_FALHOU = f"Não consegui devolver o chamado para {STATUS_DEVOLUCAO}: devolva à mão."
 MSG_DECISAO = "Decisão da rodada: reprovado por {etapas}."
-NOMES_DAS_ETAPAS = {Etapa.REVISAO: "revisão de código", Etapa.TESTE_USUARIO: "teste de usuário"}
+NOMES_DAS_ETAPAS: dict[str, str] = {Etapa.REVISAO: "revisão de código", Etapa.TESTE_USUARIO: "teste de usuário"}
 
 log = logging.getLogger("revisor_ia")
 

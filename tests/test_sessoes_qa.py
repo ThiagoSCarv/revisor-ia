@@ -28,7 +28,7 @@ def alvo(tmp_path, vereditos=()):
     rodada = Rodada(PENDENTE, CHAMADO, PREPARO, None, (Etapa.REVISAO, Etapa.TESTE_USUARIO))
     for veredito in vereditos:
         rodada.vereditos.adicionar(veredito)
-    return AlvoDoTeste(rodada, RODADA, tmp_path)
+    return AlvoDoTeste(rodada, RODADA, tmp_path, PREPARO.head)
 
 
 def sessoes(executar=None, tester=None, mostrar=lambda: None):

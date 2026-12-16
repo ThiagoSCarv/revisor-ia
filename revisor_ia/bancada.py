@@ -105,10 +105,10 @@ class Bancada:
 
     def testar(self, rodada: Rodada) -> TesteDaRodada:
         nome = NomeDaRodada.da_pendente(rodada.pendente)
-        alvo = AlvoDoTeste(rodada, nome, criar_pasta(nome))
-        git, head = self.recursos.git, rodada.preparo.head
-        with preparador.worktree(git, head, locais().dir_worktree, self.config.arquivos_segredo):
-            analise = migracao.analisar(git, head)
+        alvo = AlvoDoTeste(rodada, nome, criar_pasta(nome), rodada.preparo.head)
+        git = self.recursos.git
+        with preparador.worktree(git, alvo.head, locais().dir_worktree, self.config.arquivos_segredo):
+            analise = migracao.analisar(git, alvo.head)
             idempotencia, metricas = self._sessoes().idempotencia(analise, nome)
             preparo, plano, desfecho = self._no_banco(alvo, analise, idempotencia)
         return concluir(alvo, preparo, plano, desfecho, metricas)
@@ -135,6 +135,6 @@ class Bancada:
             return erro
 
     def _no_ar(self, alvo: AlvoDoTeste, preparo: PreparoBanco) -> ExecucoesDoTeste:
-        with self.recursos.subir_erp(self.config, self.recursos.git, alvo.rodada.preparo.head, alvo.nome) as urls:
+        with self.recursos.subir_erp(self.config, self.recursos.git, alvo.head, alvo.nome) as urls:
             conferir(preparo, self.recursos.banco_erp)
             return self._sessoes().rodar_testers(alvo, urls.interna)

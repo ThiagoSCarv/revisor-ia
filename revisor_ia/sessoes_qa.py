@@ -43,10 +43,11 @@ class Executores:
 
 @dataclass(frozen=True)
 class AlvoDoTeste:
-    """A rodada em teste, o nome dela no Docker e a pasta que o tester monta em /rodada."""
+    """A rodada em teste, o nome dela no Docker, a pasta que o tester monta em /rodada e o commit da branch."""
     rodada: Rodada
     nome: NomeDaRodada
     pasta: Path
+    head: str
 
 
 @dataclass(frozen=True)

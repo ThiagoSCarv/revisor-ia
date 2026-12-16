@@ -1,8 +1,9 @@
 import threading
 
+from conftest import config_teste
+
 from revisor_ia import __main__ as principal
 from revisor_ia.config import CODIGO_CONFIGURACAO_INVALIDA, INTERVALO_CICLO_S, INTERVALO_INATIVO_S
-from conftest import config_teste
 
 
 class EventoFalso:

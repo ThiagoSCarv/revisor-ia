@@ -199,7 +199,7 @@ def test_recusadas_e_nao_anexadas_usam_o_nome_relativo_a_pasta(tmp_path):
     assert anexar_evidencias(jira, "PROJ-1", [_arquivo(tmp_path / "admin", "a.png")], pasta=tmp_path) == ["admin__a.png"]
 
 
-@pytest.mark.parametrize("relativo, esperado", [
+@pytest.mark.parametrize(("relativo", "esperado"), [
     ("admin/x.png", "admin__x.png"), ("admin\\x.png", "admin__x.png"), ("./x.png", "x.png"),
     ("admin//sub/./x.png", "admin__sub__x.png"), ("admin/../permissoes/x.png", "permissoes__x.png"),
 ])
@@ -207,7 +207,7 @@ def test_nome_da_evidencia_troca_a_barra_por_dois_sublinhados(relativo, esperado
     assert nome_da_evidencia(relativo) == esperado
 
 
-@pytest.mark.parametrize("devolver, sombra", [(True, False), (True, True), (False, False)])
+@pytest.mark.parametrize(("devolver", "sombra"), [(True, False), (True, True), (False, False)])
 def test_teste_que_reprova_publica_sem_transicionar(tmp_path, devolver, sombra):
     jira = FakeJira()
     assert publicar_teste_usuario(jira, config_qa(devolver=devolver), contexto(sombra=sombra), RELATORIO,
@@ -280,7 +280,7 @@ def _zip_com_deflate_corrompido(caminho):
 
 def test_zip_com_deflate_corrompido_nao_derruba_e_nao_vai(tmp_path):
     corrompido = _zip_com_deflate_corrompido(tmp_path / "trace.zip")
-    with pytest.raises(Exception) as erro, zipfile.ZipFile(corrompido) as arquivo:
+    with pytest.raises(Exception, match="invalid block type") as erro, zipfile.ZipFile(corrompido) as arquivo:
         arquivo.read("trace.trace")
     assert not isinstance(erro.value, zipfile.BadZipFile)
     ok = _arquivo(tmp_path, "a.png")

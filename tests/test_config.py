@@ -2,8 +2,15 @@ import os
 
 import pytest
 
-from revisor_ia.config import (ConfiguracaoInvalida, Locais, aplicar_arquivo_env, carregar, carregar_arquivo_env,
-                               criar_pastas, locais)
+from revisor_ia.config import (
+    ConfiguracaoInvalida,
+    Locais,
+    aplicar_arquivo_env,
+    carregar,
+    carregar_arquivo_env,
+    criar_pastas,
+    locais,
+)
 
 
 def test_ausente_vale_o_mais_seguro():

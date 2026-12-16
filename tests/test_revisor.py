@@ -1,6 +1,6 @@
 import pytest
-
 from conftest import ExecutarFalso, achado, config_teste, resultado_cli, saida
+
 from revisor_ia import revisor
 from revisor_ia.agente import ErroDocker, FalhaAgente, LimiteUso, TetoPassos
 

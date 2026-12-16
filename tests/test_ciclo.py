@@ -1,21 +1,31 @@
 import os
+from datetime import UTC
 
 import pytest
+from conftest import (
+    FakeJira,
+    RepoTeste,
+    RevisarFalso,
+    VerificarFalso,
+    achado,
+    config_teste,
+    historico,
+    saida,
+    textos_dos_comentarios,
+)
 
-from conftest import FakeJira, RepoTeste, RevisarFalso, VerificarFalso, achado, config_teste, \
-    historico, saida, textos_dos_comentarios
 from revisor_ia import ciclo as ciclo_modulo
+from revisor_ia.agente import ErroDocker, LimiteUso, TetoPassos
 from revisor_ia.banco import Banco
 from revisor_ia.ciclo import Ciclo, trava
 from revisor_ia.constantes import Etapa, Resultado
 from revisor_ia.decisao import MSG_DECISAO_NO_FIM
 from revisor_ia.etapa_revisao import EtapaRevisao
-from revisor_ia.rodada import Veredito
 from revisor_ia.jira import ErroJira
 from revisor_ia.modelos import Metricas
 from revisor_ia.publicador import ComentarioPublico, FalhaComentario
-from revisor_ia.agente import ErroDocker, LimiteUso, TetoPassos
 from revisor_ia.revisor import ResultadoRevisao
+from revisor_ia.rodada import Veredito
 from revisor_ia.verificador import ResultadoVerificacao
 
 D1 = "2026-12-14T10:00:00.000-0300"
@@ -206,7 +216,8 @@ def test_comentario_publico_bloqueia_o_servico_ate_apagarem_a_trava(cenario):
     with pytest.raises(ComentarioPublico):
         executor.executar()
     assert os.path.exists(caminho + ".bloqueado")
-    assert "PROJ-1" in open(caminho + ".bloqueado", encoding="utf-8").read()
+    with open(caminho + ".bloqueado", encoding="utf-8") as arquivo:
+        assert "PROJ-1" in arquivo.read()
     assert not banco.rodada_fechada("PROJ-1", D1) and banco.ultimo_ciclo_ok() is None
     executor.executar()
     assert jira.chamadas_comentar == 1 and len(revisar.prompts) == 1
@@ -245,9 +256,8 @@ def test_verificacao_que_refuta_o_grave_nao_devolve(cenario):
 
 def test_trava_impede_segunda_execucao(tmp_path):
     caminho = str(tmp_path / "trava")
-    with trava(caminho) as primeira:
-        with trava(caminho) as segunda:
-            assert (primeira, segunda) == (True, False)
+    with trava(caminho) as primeira, trava(caminho) as segunda:
+        assert (primeira, segunda) == (True, False)
 
 
 def dois_chamados(cenario):
@@ -336,8 +346,8 @@ def test_erro_repetido_avisa_no_chamado_quando_o_jira_deixa(cenario):
     for _ in range(2):
         with pytest.raises(FalhaComentario):
             executor.executar()
+    jira.falhas_comentario = {2}
     with pytest.raises(FalhaComentario):
-        jira.falhas_comentario = {2}
         executor.executar()
     assert "o mesmo erro se repetiu em 3 ciclos" in textos_dos_comentarios(jira)[0]
 
@@ -364,9 +374,9 @@ def test_worktree_removida_depois_de_excecao_no_revisar(cenario):
 
 
 def test_inicio_do_ciclo_e_tomado_antes_da_busca(cenario):
-    from datetime import datetime, timezone
+    from datetime import datetime
     _, _, banco, _ = cenario
-    t1, t2 = datetime(2026, 12, 14, 13, 0, tzinfo=timezone.utc), datetime(2026, 12, 14, 13, 5, tzinfo=timezone.utc)
+    t1, t2 = datetime(2026, 12, 14, 13, 0, tzinfo=UTC), datetime(2026, 12, 14, 13, 5, tzinfo=UTC)
     horas = [t1, t2]
     ciclo(cenario, RevisarFalso(resultado_ok()), agora=lambda: horas.pop(0) if len(horas) > 1 else horas[0]).executar()
     assert banco.ultimo_ciclo_ok() == t1
@@ -425,9 +435,9 @@ def test_comentario_publico_no_aviso_de_devolucao_falhou_bloqueia_e_marca_o_cham
 
 
 def test_janela_usa_o_horario_depois_do_fetch(cenario):
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
     repo, jira, banco, _ = cenario
-    t0 = datetime(2026, 12, 14, 13, 0, tzinfo=timezone.utc)
+    t0 = datetime(2026, 12, 14, 13, 0, tzinfo=UTC)
     banco.registrar_ciclo(t0, t0, True)
     relogio = [t0 + timedelta(minutes=5)]
 
@@ -479,9 +489,11 @@ def test_trava_segunda_vez_nao_obtem_no_windows(tmp_path, monkeypatch):
     falso = MsvcrtFalso()
     monkeypatch.setattr(ciclo_modulo, "msvcrt", falso)
     caminho = str(tmp_path / "trava")
-    with trava(caminho, ciclo_modulo.travar_msvcrt, ciclo_modulo.destravar_msvcrt) as primeira:
-        with trava(caminho, ciclo_modulo.travar_msvcrt, ciclo_modulo.destravar_msvcrt) as segunda:
-            assert (primeira, segunda) == (True, False)
+    with (
+        trava(caminho, ciclo_modulo.travar_msvcrt, ciclo_modulo.destravar_msvcrt) as primeira,
+        trava(caminho, ciclo_modulo.travar_msvcrt, ciclo_modulo.destravar_msvcrt) as segunda,
+    ):
+        assert (primeira, segunda) == (True, False)
     with trava(caminho, ciclo_modulo.travar_msvcrt, ciclo_modulo.destravar_msvcrt) as terceira:
         assert terceira is True
     assert all(tamanho == 1 and posicao == 0 for _, tamanho, posicao in falso.chamadas)
@@ -515,9 +527,11 @@ def test_trava_no_windows_so_trata_contencao_como_nao_obtida(tmp_path, monkeypat
             raise OSError(5, "Input/output error")
 
     monkeypatch.setattr(ciclo_modulo, "msvcrt", MsvcrtComErroDeDisco())
-    with pytest.raises(OSError, match="Input/output error"):
-        with trava(str(tmp_path / "trava"), ciclo_modulo.travar_msvcrt, ciclo_modulo.destravar_msvcrt):
-            pass
+    with (
+        pytest.raises(OSError, match="Input/output error"),
+        trava(str(tmp_path / "trava"), ciclo_modulo.travar_msvcrt, ciclo_modulo.destravar_msvcrt),
+    ):
+        pass
 
 
 # ---------- rodada com etapas independentes ----------

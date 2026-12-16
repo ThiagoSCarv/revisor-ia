@@ -1,10 +1,10 @@
 import pytest
-
 from conftest import ExecutarFalso, config_teste, resultado_cli
+
 from revisor_ia import migracao
+from revisor_ia.agente import FalhaAgente
 from revisor_ia.migracao import ARQUIVO_ATUALIZAR_ERP as ARQ
 from revisor_ia.preparador import ErroGit
-from revisor_ia.agente import FalhaAgente
 
 HEAD = "abc123"
 
@@ -53,7 +53,7 @@ def test_proxima_vira_o_digito():
     assert migracao.proxima("206.9") == "207.0"
 
 
-@pytest.mark.parametrize("versao, referencia, esperado", [
+@pytest.mark.parametrize(("versao", "referencia", "esperado"), [
     ("206.2", "206.1", True), ("207.0", "206.9", True), ("206.10", "206.9", True), ("206.1", "206.1", False),
     ("205.9", "206.1", False), ("", "206.1", False), ("abc", "206.1", False), ("206.2", "", False),
 ])

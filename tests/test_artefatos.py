@@ -70,7 +70,7 @@ VARIAVEIS_TESTE = {
 def test_exemplo_de_ambiente_traz_o_teste_de_usuario_desligado_e_sem_senha():
     valores = dict(linha.strip().split("=", 1) for linha in
                    (RAIZ / "revisor.env.exemplo").read_text(encoding="utf-8").splitlines() if "=" in linha)
-    assert VARIAVEIS_TESTE <= valores.keys()
+    assert valores.keys() >= VARIAVEIS_TESTE
     senhas = [nome for nome in valores if nome.endswith("_SENHA")]
     assert len(senhas) == 4 and all(valores[nome] == "" for nome in senhas)
     assert valores["REVISOR_TESTE_USUARIO"] == "false"

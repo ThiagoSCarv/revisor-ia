@@ -2,8 +2,8 @@ import os
 import subprocess
 
 import pytest
-
 from conftest import RepoTeste, _git
+
 from revisor_ia import preparador
 from revisor_ia.modelos import RevisaoAnterior
 
@@ -456,9 +456,8 @@ def test_worktree_usa_a_config_do_master_e_some_no_fim(tmp_path):
 def test_worktree_some_mesmo_com_erro(tmp_path):
     repo, preparo = branch_revisada(tmp_path)
     caminho = tmp_path / "wt"
-    with pytest.raises(RuntimeError):
-        with preparador.worktree(repo.git, preparo.head, str(caminho)):
-            raise RuntimeError("falhou no meio")
+    with pytest.raises(RuntimeError), preparador.worktree(repo.git, preparo.head, str(caminho)):
+        raise RuntimeError("falhou no meio")
     assert not caminho.exists()
     assert str(caminho) not in repo.git("worktree", "list")
 

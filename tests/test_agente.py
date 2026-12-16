@@ -2,6 +2,7 @@ import os
 import subprocess
 
 from conftest import config_teste
+
 from revisor_ia import agente
 from revisor_ia.revisor import SCHEMA_COMPACTO
 

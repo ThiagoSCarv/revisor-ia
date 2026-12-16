@@ -1,11 +1,12 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from conftest import achado, saida
+
 from revisor_ia.banco import RESULTADOS_BASE, Banco
 from revisor_ia.constantes import Resultado
 from revisor_ia.modelos import Metricas, RegistroRevisao
 
-AGORA = datetime(2026, 12, 14, 13, 0, tzinfo=timezone.utc)
+AGORA = datetime(2026, 12, 14, 13, 0, tzinfo=UTC)
 
 
 def test_ultimo_ciclo_ok_ignora_ciclo_com_erro():

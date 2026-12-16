@@ -104,7 +104,7 @@ def test_nome_do_anexo_sem_commit_usa_so_a_chave():
     assert jira.anexos[0][1] == "revisao-ia-PROJ-1.md"
 
 
-@pytest.mark.parametrize("devolver, sombra, aviso", [(False, False, "Devolução automática desligada"),
+@pytest.mark.parametrize(("devolver", "sombra", "aviso"), [(False, False, "Devolução automática desligada"),
                                                      (True, True, "Modo sombra")])
 def test_grave_nao_devolve_com_flag_desligada_ou_em_sombra(devolver, sombra, aviso):
     jira = FakeJira()

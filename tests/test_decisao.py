@@ -1,11 +1,11 @@
 import pytest
-
 from conftest import FakeJira, config_teste, textos_dos_comentarios
+
 from revisor_ia import decisao
 from revisor_ia.constantes import Etapa, Resultado
 from revisor_ia.decisao import fechar
-from revisor_ia.rodada import Veredito, Vereditos
 from revisor_ia.publicador import ComentarioPublico
+from revisor_ia.rodada import Veredito, Vereditos
 
 
 def revisao(reprova=False, completo=True):
@@ -38,7 +38,7 @@ def test_uma_etapa_so_reprova_e_devolve_sem_comentario_proprio():
     assert jira.transicionados == [("PROJ-1", "31")] and jira.comentarios == []
 
 
-@pytest.mark.parametrize("reprovam, nomes", [((True, False), "revisão de código"),
+@pytest.mark.parametrize(("reprovam", "nomes"), [((True, False), "revisão de código"),
                                              ((False, True), "teste de usuário"),
                                              ((True, True), "revisão de código e teste de usuário")])
 def test_varias_etapas_comentam_a_decisao_e_devolvem_uma_vez(reprovam, nomes):
@@ -50,7 +50,7 @@ def test_varias_etapas_comentam_a_decisao_e_devolvem_uma_vez(reprovam, nomes):
     assert jira.transicionados == [("PROJ-1", "31")]
 
 
-@pytest.mark.parametrize("devolver, sombra, aviso", [(False, False, decisao.MSG_DESLIGADA),
+@pytest.mark.parametrize(("devolver", "sombra", "aviso"), [(False, False, decisao.MSG_DESLIGADA),
                                                      (True, True, decisao.MSG_SOMBRA)])
 def test_reprovado_com_devolucao_desligada_ou_na_sombra_nao_transiciona(devolver, sombra, aviso):
     jira = FakeJira()
@@ -84,7 +84,7 @@ def test_aviso_de_devolucao_publico_sobe_com_o_resultado_devolucao_falhou():
     assert erro.value.resultado == Resultado.DEVOLUCAO_FALHOU
 
 
-@pytest.mark.parametrize("devolver, sombra, decide_agora, esperado", [
+@pytest.mark.parametrize(("devolver", "sombra", "decide_agora", "esperado"), [
     (True, False, True, decisao.MSG_SERA_DEVOLVIDO),
     (True, False, False, decisao.MSG_DECISAO_NO_FIM),
     (True, True, False, decisao.MSG_SOMBRA),

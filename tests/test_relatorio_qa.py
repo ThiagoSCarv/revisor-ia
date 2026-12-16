@@ -3,18 +3,26 @@ import os
 from pathlib import Path
 
 import pytest
+from conftest import achado, saida
 from jsonschema import Draft202012Validator
 
-from conftest import achado, saida
 from revisor_ia.banco_erp import LinhaVersao
+from revisor_ia.decisao import MSG_DECISAO_NO_FIM, MSG_DESLIGADA, MSG_SERA_DEVOLVIDO, MSG_SOMBRA
 from revisor_ia.jira import adf_para_texto
 from revisor_ia.migracao import AnaliseMigracao
 from revisor_ia.modelos import Metricas
 from revisor_ia.preparar_banco import MSG_BANCO_NAO_DEVOLVIDO, PreparoBanco
 from revisor_ia.publicador import Contexto
-from revisor_ia.decisao import MSG_DECISAO_NO_FIM, MSG_DESLIGADA, MSG_SERA_DEVOLVIDO, MSG_SOMBRA
-from revisor_ia.relatorio_qa import (VEREDITO_APROVADO, VEREDITO_INCOMPLETO, ResultadoTeste, evidencias_validas,
-                                     montar_comentario_qa, montar_relatorio, reprova, resultado_completo)
+from revisor_ia.relatorio_qa import (
+    VEREDITO_APROVADO,
+    VEREDITO_INCOMPLETO,
+    ResultadoTeste,
+    evidencias_validas,
+    montar_comentario_qa,
+    montar_relatorio,
+    reprova,
+    resultado_completo,
+)
 
 DEVOLVE = MSG_SERA_DEVOLVIDO
 

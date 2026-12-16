@@ -1,6 +1,7 @@
 import io
 
 from conftest import achado, saida
+
 from revisor_ia.banco import Banco, agora_iso
 from revisor_ia.config import CODIGO_CONFIGURACAO_INVALIDA
 from revisor_ia.modelos import Metricas, RegistroRevisao

@@ -165,7 +165,7 @@ def test_mcp_do_playwright_abre_o_navegador_visivel_e_grava_na_rodada():
     assert argumentos[argumentos.index("--storage-state") + 1] == ARQUIVO_DA_SESSAO
 
 
-def test_settings_do_tester_nao_libera_qualquer_comando():
+def test_settings_do_tester_libera_so_os_comandos_do_kit_e_nega_leitura_do_sistema_e_codigo_livre_no_mcp():
     dados = json_do_tester("settings-tester.json")
     assert dados["disableAllHooks"] is True
     permitidos = dados["permissions"]["allow"]
@@ -173,7 +173,10 @@ def test_settings_do_tester_nao_libera_qualquer_comando():
             f"Edit(/{DIR_RODADA_TESTER}/**)"} <= set(permitidos)
     assert [regra for regra in permitidos if regra in ("Bash", "Bash(*)", "Edit", "Write")] == []
     assert "Bash(*)" not in texto_do_tester("settings-tester.json")
-    assert {"Read(//proc/**)", "Read(//home/**)", "Read(//tmp/**)"} <= set(dados["permissions"]["deny"])
+    negados = set(dados["permissions"]["deny"])
+    assert {"Read(//proc/**)", "Read(//home/**)", "Read(//tmp/**)"} <= negados
+    # O @playwright/mcp 0.0.87 não tem opção para desligar esta ferramenta (é da capacidade "core", sempre ligada).
+    assert "mcp__playwright__browser_run_code_unsafe" in negados
 
 
 def rodar_node(*argumentos):

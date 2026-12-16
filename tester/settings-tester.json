@@ -12,7 +12,8 @@
     ],
     "deny": [
       "Read(//proc/**)", "Read(//sys/**)", "Read(//dev/**)", "Read(//etc/**)", "Read(//home/**)",
-      "Read(//root/**)", "Read(//tmp/**)", "Read(//var/**)", "Read(//run/**)"
+      "Read(//root/**)", "Read(//tmp/**)", "Read(//var/**)", "Read(//run/**)",
+      "mcp__playwright__browser_run_code_unsafe"
     ]
   }
 }

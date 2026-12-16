@@ -83,6 +83,7 @@ def test_remover_orfaos_apaga_agente_tester_erp_e_depois_as_redes(monkeypatch):
     monkeypatch.setenv("SEGREDO_QUALQUER", "x")
     docker = DockerFalso({("ps", "-aq", "--filter", "name=^revisor-agente-"): (0, "abc\ndef\n", ""),
                           ("ps", "-aq", "--filter", "name=^revisor-erp-"): (0, "e1\n", ""),
+                          ("ps", "-aq", "--filter", "name=^revisor-saida-"): (0, "s1\n", ""),
                           ("network", "ls"): (0, "r1 revisor-qa-proj-1-2026\n", "")})
     agente.remover_orfaos(docker)
     assert docker.linhas() == [
@@ -91,6 +92,8 @@ def test_remover_orfaos_apaga_agente_tester_erp_e_depois_as_redes(monkeypatch):
         ["docker", "ps", "-aq", "--filter", "name=^revisor-tester-"],
         ["docker", "ps", "-aq", "--filter", "name=^revisor-erp-"],
         ["docker", "rm", "-f", "e1"],
+        ["docker", "ps", "-aq", "--filter", "name=^revisor-saida-"],
+        ["docker", "rm", "-f", "s1"],
         ["docker", "network", "ls", "--format", "{{.ID}} {{.Name}}"],
         ["docker", "network", "rm", "r1"],
     ]
@@ -102,7 +105,7 @@ def test_remover_orfaos_so_apaga_o_que_comeca_com_o_prefixo():
     docker = DockerFalso({("network", "ls"): (0, "n1 outra-revisor-qa-y\nn2 revisor-qa-z\nn3 bridge\n", "")})
     agente.remover_orfaos(docker)
     filtros = [linha[-1] for linha in docker.linhas() if linha[1] == "ps"]
-    assert filtros == ["name=^revisor-agente-", "name=^revisor-tester-", "name=^revisor-erp-"]
+    assert filtros == ["name=^revisor-agente-", "name=^revisor-tester-", "name=^revisor-erp-", "name=^revisor-saida-"]
     assert [linha for linha in docker.linhas() if linha[1:3] == ["network", "rm"]] == [
         ["docker", "network", "rm", "n2"]]
 

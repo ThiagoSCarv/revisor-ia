@@ -53,18 +53,20 @@ Nada disso está ligado no ciclo ainda. Com `REVISOR_TESTE_USUARIO=false` (padr�
 | `relatorio_qa.py` | relatório final, comentário, veredito do teste, `reprova`, `resultado_completo` (teste incompleto não vira "Aprovado") |
 | `config.locais` + `.run/` | rodar pelo PyCharm (`REVISOR_DIR_BASE` absoluto, `revisor.env` em UTF-8, trava de processo único). Veja o README, seção "Rodar pelo PyCharm" |
 
-Planos: `docs/superpowers/plans/2026-12-15-teste-usuario-parte-a.md` (feito) e `...-parte-b.md` (a fazer).
+Planos: `docs/superpowers/plans/2026-12-15-teste-usuario-parte-a.md` (feito) e
+`docs/superpowers/plans/2026-12-16-teste-usuario-b4-bancada.md` (B4, feita). Spec da Parte B, com o estado de cada
+entrega: `docs/superpowers/specs/2026-12-16-teste-usuario-parte-b.md`.
 
-## Falta (Parte B): cerca de 2 a 3 dias
+## Parte B: B1–B4 feitas, faltam B5 e B6
 
-Está tudo em `docs/superpowers/plans/2026-12-15-teste-usuario-parte-b.md`:
+O plano original é `docs/superpowers/plans/2026-12-15-teste-usuario-parte-b.md`; a spec acima manda quando divergem:
 
 | Task | O que entrega |
 |---|---|
 | B1 | visor: cada `claude -p` numa janela de console (`stream-json` legível) |
 | B2 | prompts do planejador e dos testers, catálogos e kit do tester (Playwright visível, MCP sem `--headless`) |
 | B3 | ERP da branch em container (`127.0.0.1:8090`), com erro de infra separado de erro da branch |
-| B4 | rodar o planejador e os testers |
+| B4 | rodar o planejador e os testers (`bancada.py`, sem publicar): feita |
 | B5 | rodada completa ligada ao `Ciclo`, recuperação depois de um Stop ou crash, tabela `testes_usuario` |
 | B6 | `scripts/preparar-maquina.ps1`, checagem do ambiente ao iniciar, README |
 

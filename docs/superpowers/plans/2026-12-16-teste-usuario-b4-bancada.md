@@ -1923,3 +1923,10 @@ Anote o resultado no PR da B4. Se a tela não aparecer, o mais provável é o we
   ciclo seguinte, cujo `limpar_sobras` apaga `<dir_trabalho>/qa/`.
 - Montar `Bancada(config, recursos_padrao(config, git))` em `__main__.py` e incluir `Etapa.TESTE_USUARIO` em
   `etapas_padrao` quando `config.teste_usuario`.
+- Riscos apontados na revisão final da B4:
+  - juntar `log_do_erp.credenciais_do_maven(config.maven_settings)` aos alvos de `publicar_teste_usuario` e
+    `evidencias_publicaveis`; com `None`, não publicar;
+  - com `Infra`, publicar só `erro.aviso_banco`, nunca `str(erro)`, que traz o fim do log do ERP sem conferência;
+  - `LimiteUso` e `ErroDocker` perdem o `falha_ao_devolver` do banco: decidir se avisam no Jira;
+  - `ExecucoesDoTeste` não tem `__len__`: passar `list(...)` a `relatorio_qa`, ou dar `__len__` à coleção;
+  - com janelas, a porta 6080 ocupada vira `Infra` e derruba o teste inteiro.

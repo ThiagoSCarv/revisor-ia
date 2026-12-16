@@ -78,6 +78,26 @@ def comando_docker(config: Configuracao, nome: str, schema_compacto: str) -> lis
     ]
 
 
+def para_stream_json(comando: list[str]) -> list[str]:
+    """O mesmo comando com o fluxo de eventos no lugar do JSON único; o CLI só aceita `stream-json` com `--verbose`."""
+    posicao = comando.index("--output-format")
+    return [*comando[:posicao], "--output-format", "stream-json", "--verbose", *comando[posicao + 2:]]
+
+
+def nome_do_container(comando: list[str]) -> str:
+    return comando[comando.index("--name") + 1]
+
+
+def mensagem_de_timeout(segundos: int) -> str:
+    return f"agente passou de {segundos} s"
+
+
+def remover_container(nome: str, ambiente: dict[str, str]) -> None:
+    with contextlib.suppress(subprocess.TimeoutExpired, OSError):
+        subprocess.run(["docker", "rm", "-f", nome], capture_output=True, encoding="utf-8", env=ambiente,
+                       timeout=TIMEOUT_REMOCAO_S)
+
+
 def _ambiente_minimo() -> dict[str, str]:
     return {nome: valor for nome, valor in os.environ.items() if nome in VARIAVEIS_DO_DOCKER}
 
@@ -87,15 +107,13 @@ def ambiente_docker(config: Configuracao) -> dict[str, str]:
 
 
 def executar_docker(comando: list[str], prompt: str, ambiente: dict[str, str]):
-    nome = comando[comando.index("--name") + 1]
+    nome = nome_do_container(comando)
     try:
         resultado = subprocess.run(comando, input=prompt, capture_output=True, encoding="utf-8", errors="replace",
                                    env=ambiente, timeout=TIMEOUT_AGENTE_S)
     except subprocess.TimeoutExpired:
-        with contextlib.suppress(subprocess.TimeoutExpired, OSError):
-            subprocess.run(["docker", "rm", "-f", nome], capture_output=True, encoding="utf-8", env=ambiente,
-                           timeout=TIMEOUT_REMOCAO_S)
-        return None, "", f"agente passou de {TIMEOUT_AGENTE_S} s"
+        remover_container(nome, ambiente)
+        return None, "", mensagem_de_timeout(TIMEOUT_AGENTE_S)
     return resultado.returncode, resultado.stdout, resultado.stderr
 
 

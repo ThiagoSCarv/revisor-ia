@@ -1,3 +1,4 @@
+import contextlib
 from dataclasses import replace
 
 from revisor_ia.config import Configuracao
@@ -272,6 +273,32 @@ class DockerFalso:
     def resumo(self):
         """Os dois primeiros termos depois do "docker" de cada chamada, ex.: "network create", "rm -f"."""
         return [" ".join(linha[1:3]) for linha in self.linhas()]
+
+
+from revisor_ia.erp_qa import UrlsDoErp
+
+
+class SubirErpFalso:
+    """No lugar de `erp_qa.erp_no_ar`: grava as chamadas, diz se o ERP está no ar e, se pedido, roda `ao_subir`
+    (ex.: o ERP gravando uma versão no banco) e depois levanta `erro`."""
+
+    def __init__(self, erro=None, ao_subir=None):
+        self.erro = erro
+        self.ao_subir = ao_subir or (lambda: None)
+        self.chamadas = []
+        self.no_ar = False
+
+    @contextlib.contextmanager
+    def __call__(self, config, git, head, rodada):
+        self.chamadas.append((head, rodada))
+        self.ao_subir()
+        if self.erro:
+            raise self.erro
+        self.no_ar = True
+        try:
+            yield UrlsDoErp(interna="http://erp:8080", externa="http://127.0.0.1:8090")
+        finally:
+            self.no_ar = False
 
 
 class RevisarFalso:

@@ -97,12 +97,13 @@ def test_terminal_do_linux_passa_as_variaveis_da_tela(monkeypatch):
     for nome in ("DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"):
         monkeypatch.delenv(nome, raising=False)
     monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+    monkeypatch.setenv("XAUTHORITY", "/home/x/.Xauthority")
     abertos = []
     monkeypatch.setattr(janela.subprocess, "Popen", lambda argumentos, **opcoes: abertos.append((argumentos, opcoes)))
     janela.TerminalDoLinux(("/usr/bin/xterm", "-e")).abrir(["python", "-m", "revisor_ia.visor"], {"PATH": "/usr/bin"})
     argumentos, opcoes = abertos[0]
     assert argumentos == ["/usr/bin/xterm", "-e", "python", "-m", "revisor_ia.visor"]
-    assert opcoes["env"] == {"PATH": "/usr/bin", "WAYLAND_DISPLAY": "wayland-0"}
+    assert opcoes["env"] == {"PATH": "/usr/bin", "WAYLAND_DISPLAY": "wayland-0", "XAUTHORITY": "/home/x/.Xauthority"}
 
 
 def test_janela_roda_o_visor_com_o_titulo_o_prompt_e_o_comando_em_stream_json():

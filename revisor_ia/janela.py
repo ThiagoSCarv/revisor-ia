@@ -21,7 +21,7 @@ from .config import TIMEOUT_AGENTE_S
 log = logging.getLogger("revisor_ia")
 MSG_SEM_TERMINAL = ("REVISOR_JANELAS=true, mas não há tela ou terminal conhecido (konsole, kitty, alacritty, "
                     "xterm): as sessões rodam sem janela")
-CREATE_NEW_CONSOLE =0x00000010  # subprocess.CREATE_NEW_CONSOLE só existe no Python do Windows
+CREATE_NEW_CONSOLE = 0x00000010  # subprocess.CREATE_NEW_CONSOLE só existe no Python do Windows
 TIMEOUT_TASKKILL_S = 60
 RAIZ_DO_PACOTE = str(Path(__file__).resolve().parent.parent)  # cwd do visor: `-m revisor_ia.visor` acha o pacote
 # Só terminais que esperam a sessão acabar. O gnome-terminal (e o x-terminal-emulator do Debian, que costuma
@@ -30,7 +30,8 @@ TERMINAIS_LINUX = (("konsole", ("--nofork", "-e")), ("kitty", ()), ("alacritty",
 MSG_JANELA_FECHADA = "janela fechada sem resultado"
 MSG_SEM_RESULTADO = "a sessão terminou sem o evento result"
 VARIAVEIS_QUE_DIZEM_QUE_HA_TELA = ("DISPLAY", "WAYLAND_DISPLAY")
-VARIAVEIS_DA_TELA = ("DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")
+VARIAVEIS_DA_TELA = ("DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS",
+                       "XAUTHORITY")
 
 
 def _variaveis_da_tela() -> dict[str, str]:

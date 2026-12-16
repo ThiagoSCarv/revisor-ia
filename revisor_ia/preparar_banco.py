@@ -13,15 +13,15 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
-from .banco_erp import TABELA_VERSAO, BancoErp, LinhaVersao, SemLinhaDaMaster
+from .banco_erp import TABELA_VERSAO, BancoErp, LinhaVersao, SemLinhaDaMaster, VersaoAlheia
 from .migracao import AnaliseMigracao, acima_de
 
 log = logging.getLogger("revisor_ia")
 
 VERSAO_DESCONHECIDA = "desconhecida"
 SEM_RESET = "o banco não foi resetado para a versão da master antes de subir a branch"
-MSG_RESET_FALHOU = ("O reset do banco do ERP para a versão da master ({master}) falhou ({erro}), por isso o banco "
-                    "não foi resetado para a versão da master antes de subir a branch.")
+MSG_RESET_FALHOU = ("O reset do banco do ERP para a versão da master ({master}) falhou ({erro}), por isso "
+                    f"{SEM_RESET}.")
 
 MSG_BANCO_NAO_DEVOLVIDO = (
     "ATENÇÃO: o banco do ERP NÃO voltou para a versão da master ({master}); a versão atual dele é {atual}. "
@@ -34,6 +34,12 @@ MSG_BANCO_NAO_VOLTOU_AO_INICIO = (
     f"versão atual dele é {{atual}}. Corrija à mão: em {TABELA_VERSAO}, ache o maior ID_VERSAO_ERP das linhas com "
     "VERSAO = '{inicio}' e apague as linhas de ID_VERSAO_ERP maior que ele. Até isso ser feito, o ERP de outras "
     "branches sobe com as migrações desta."
+)
+MSG_VERSAO_ALHEIA = (
+    "ATENÇÃO: o banco do ERP NÃO foi devolvido para a versão {alvo}: durante a rodada apareceram em "
+    f"{TABELA_VERSAO} versões que não são desta branch ({{alheias}}), provavelmente de outro ERP ligado no mesmo "
+    "banco. Nada foi apagado. Corrija à mão: apague só as linhas acima da última com VERSAO = '{alvo}' que tenham "
+    "VERSAO desta branch ({novas}). Até isso ser feito, o ERP de outras branches sobe com as migrações desta."
 )
 
 
@@ -94,27 +100,19 @@ def _de_outra_branch(preparo: PreparoBanco) -> bool:
 def _alvo_da_devolucao(preparo: PreparoBanco, atual: str) -> str | None:
     """Versão até onde o fim apaga, ou None se não há o que apagar.
 
-    Banco que começou numa versão de outra branch volta só até ela (bloco desta que rodou por cima sai, a de outra
-    fica); nos outros casos volta à master, se a versão do fim for da branch.
+    Banco que começou numa versão de outra branch volta só até ela; nos outros casos volta à master, se o fim
+    passou dela. Quem garante que só linhas da branch saem é o `permitidas` do excluir_acima_de.
     """
+    analise = preparo.analise
     if _de_outra_branch(preparo):
         inicio = preparo.versao_inicial
-        return inicio if atual != inicio and (atual in preparo.analise.novas or acima_de(atual, inicio)) else None
-    return preparo.analise.versao_master if _da_rodada(preparo, atual) else None
-
-
-def _da_rodada(preparo: PreparoBanco, atual: str) -> bool:
-    """A versão do fim é da branch: uma das novas, ou acima da master num banco que começou na master ou abaixo."""
-    analise = preparo.analise
-    if atual in analise.novas:
-        return True
-    inicio = preparo.versao_inicial
-    return (acima_de(atual, analise.versao_master) and inicio is not None
-            and not acima_de(inicio, analise.versao_master))
+        return inicio if atual != inicio and (atual in analise.novas or acima_de(atual, inicio)) else None
+    master = analise.versao_master
+    return master if atual in analise.novas or acima_de(atual, master) else None
 
 
 def _devolver(preparo: PreparoBanco, banco: BancoErp) -> None:
-    """Decide pelo estado do fim: só apaga se o banco ficou numa versão da branch; nunca grava versão."""
+    """Decide pelo estado do fim: só apaga linhas de versões da branch (analise.novas); nunca grava versão."""
     master = preparo.analise.versao_master
     alvo = preparo.versao_inicial if _de_outra_branch(preparo) else master
     try:
@@ -125,9 +123,13 @@ def _devolver(preparo: PreparoBanco, banco: BancoErp) -> None:
                      atual or VERSAO_DESCONHECIDA)
             return
         preparo.devolucao_tentada = True
-        preparo.excluidas_depois = banco.excluir_acima_de(alvo)
+        preparo.excluidas_depois = banco.excluir_acima_de(alvo, permitidas=set(preparo.analise.novas))
         log.info("Banco do ERP devolvido à versão %s; linhas excluídas: %s", alvo,
                  _versoes(preparo.excluidas_depois))
+    except VersaoAlheia as erro:
+        preparo.falha_ao_devolver = MSG_VERSAO_ALHEIA.format(alvo=alvo, alheias=", ".join(erro.versoes),
+                                                             novas=", ".join(preparo.analise.novas))
+        log.warning("%s", preparo.falha_ao_devolver)
     except BaseException as erro:
         preparo.devolucao_tentada = True
         interrompido = not isinstance(erro, Exception)
@@ -171,7 +173,8 @@ def _ler_versao_inicial(preparo: PreparoBanco, banco: BancoErp) -> None:
 def _resetar(preparo: PreparoBanco, banco: BancoErp) -> None:
     """Erro no reset vira achado e a rodada segue sem ele; só Ctrl-C (BaseException) continua subindo.
 
-    O excluir_acima_de faz rollback ao falhar: depois de um reset que falhou, o banco está como estava.
+    O excluir_acima_de faz rollback ao falhar, mas um commit que cai no meio pode ter apagado: por isso a versão
+    é lida de novo (_ler_versao_inicial) em vez de presumir o banco intacto.
     """
     master = preparo.analise.versao_master
     falha = None
@@ -182,7 +185,7 @@ def _resetar(preparo: PreparoBanco, banco: BancoErp) -> None:
                  "resetado para a versão da master antes de subir a branch.")
     except Exception as erro:
         falha = MSG_RESET_FALHOU.format(master=master, erro=type(erro).__name__)
-    if falha:  # fora do except: o erro do reset não fica encadeado numa exceção do corpo do with
+    if falha:  # uma saída só para as duas falhas
         preparo.achados.append(falha)
         log.warning("%s", falha)
         return

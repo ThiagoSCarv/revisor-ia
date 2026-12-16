@@ -3,7 +3,7 @@ import logging
 import pytest
 
 from revisor_ia import migracao
-from revisor_ia.banco_erp import ExclusaoDivergente, LinhaVersao, SemLinhaDaMaster
+from revisor_ia.banco_erp import ExclusaoDivergente, LinhaVersao, SemLinhaDaMaster, VersaoAlheia
 from revisor_ia.migracao import AnaliseMigracao
 from revisor_ia.preparar_banco import MSG_BANCO_NAO_DEVOLVIDO, banco_preparado, conferir_versao
 from revisor_ia.relatorio_qa import montar_relatorio
@@ -26,6 +26,7 @@ class _BancoFalso:
         self.falhar_leitura = falhar_leitura
         self.exclusoes = 0
         self.leituras = 0
+        self.permitidas = []  # o `permitidas` recebido em cada chamada de excluir_acima_de
 
     def acrescentar(self, versao):
         self.linhas.append(LinhaVersao(self.linhas[-1].id + 1, versao, "2026-12-15"))
@@ -36,15 +37,20 @@ class _BancoFalso:
             raise ConnectionError("banco fora do ar")
         return self.linhas[-1].versao if self.linhas else ""
 
-    def excluir_acima_de(self, versao):
+    def excluir_acima_de(self, versao, permitidas=None):
         chamada = self.exclusoes
         self.exclusoes += 1
+        self.permitidas.append(permitidas)
         if chamada < len(self.erros) and self.erros[chamada] is not None:
             raise self.erros[chamada]
         ids = [linha.id for linha in self.linhas if linha.versao == versao]
         if not ids:
             raise SemLinhaDaMaster(f"Não há linha da versão {versao}")
         acima = [linha for linha in self.linhas if linha.id > max(ids)]
+        if permitidas is not None:
+            alheias = list(dict.fromkeys(linha.versao for linha in acima if linha.versao not in permitidas))
+            if alheias:
+                raise VersaoAlheia(alheias)
         self.linhas = [linha for linha in self.linhas if linha.id <= max(ids)]
         return acima
 
@@ -372,6 +378,45 @@ def test_ctrl_c_no_reset_propaga_sem_seguir():
         with banco_preparado(_analise(), banco, IDEMPOTENTE):
             pytest.fail("o corpo não pode rodar depois de Ctrl-C no reset")
     assert banco.exclusoes == 1 and banco.leituras == 0
+
+
+def test_devolucao_so_permite_as_versoes_novas_e_o_reset_nao_restringe():
+    banco = _BancoFalso(["206.1"])
+    with banco_preparado(_analise(), banco, IDEMPOTENTE):
+        banco.acrescentar("206.2")
+    assert banco.permitidas == [None, {"206.2", "206.3"}]
+
+
+def test_versao_de_outra_pessoa_durante_o_teste_nao_e_apagada():
+    banco = _BancoFalso(["206.1", "206.5"])  # 206.5 é de outra branch e sai no reset, como hoje
+    with banco_preparado(_analise(), banco, IDEMPOTENTE) as preparo:
+        assert preparo.resetou is True
+        banco.acrescentar("206.2")
+        banco.acrescentar("207.3")  # outro ERP ligado no mesmo banco migrou durante o teste
+    assert [linha.versao for linha in banco.linhas] == ["206.1", "206.2", "207.3"]
+    assert preparo.excluidas_depois == []
+    assert preparo.devolucao_tentada is True
+    assert "207.3" in preparo.falha_ao_devolver and "206.1" in preparo.falha_ao_devolver
+    assert "206.2, 206.3" in preparo.falha_ao_devolver
+
+
+def test_sem_reset_versao_de_outra_pessoa_durante_o_teste_nao_e_apagada():
+    banco = _BancoFalso(["206.1"])
+    with banco_preparado(_analise(), banco, NAO_IDEMPOTENTE) as preparo:
+        banco.acrescentar("206.2")
+        banco.acrescentar("207.3")
+    assert [linha.versao for linha in banco.linhas] == ["206.1", "206.2", "207.3"]
+    assert "207.3" in preparo.falha_ao_devolver
+
+
+def test_sobre_versao_de_outra_branch_versao_alheia_tambem_nao_e_apagada():
+    banco = _BancoFalso(["206.1", "206.5"])
+    with banco_preparado(_analise(novas=("206.6",), problema="sem equals da master"), banco, IDEMPOTENTE) as preparo:
+        assert preparo.versao_inicial == "206.5"
+        banco.acrescentar("206.6")
+        banco.acrescentar("207.3")
+    assert [linha.versao for linha in banco.linhas] == ["206.1", "206.5", "206.6", "207.3"]
+    assert "207.3" in preparo.falha_ao_devolver and "206.5" in preparo.falha_ao_devolver
 
 
 def test_conferir_versao_aponta_a_ultima_nova():

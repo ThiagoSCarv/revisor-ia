@@ -548,6 +548,42 @@ def test_teste_que_falha_deixa_a_rodada_aberta_e_a_revisao_nao_roda_de_novo(cena
     assert decisao_da_rodada(banco) == "ok" and len(jira.comentarios) == 1
 
 
+def _desistir(cenario, revisar, **config):
+    etapa = EtapaTesteFalsa(erro=RuntimeError("host 10.0.0.1 recusou"))
+    executor = ciclo(cenario, revisar, etapas=(Etapa.REVISAO, Etapa.TESTE_USUARIO), testar_usuario=etapa, **config)
+    for _ in range(3):
+        with pytest.raises(RuntimeError):
+            executor.executar()
+    return executor
+
+
+def test_teste_que_nunca_termina_com_grave_na_revisao_devolve_na_ultima_tentativa(cenario):
+    _, jira, banco, _ = cenario
+    revisar = RevisarFalso(resultado_ok(saida([achado("grave")])))
+    executor = _desistir(cenario, revisar, devolver=True)
+    assert jira.transicionados == [("PROJ-1", "31")] and decisao_da_rodada(banco) == "devolvido"
+    aviso = textos_dos_comentarios(jira)[-1]
+    assert "RuntimeError" in aviso and "10.0.0.1" not in aviso and "será devolvido" in aviso
+    assert len(revisar.prompts) == 1
+    executor.executar()
+    assert len(jira.transicionados) == 1 and len(revisar.prompts) == 1
+
+
+def test_teste_que_nunca_termina_sem_grave_fecha_sem_devolver(cenario):
+    _, jira, banco, _ = cenario
+    _desistir(cenario, RevisarFalso(resultado_ok()), devolver=True)
+    assert jira.transicionados == [] and decisao_da_rodada(banco) == "erro_repetido"
+    assert "A rodada não terminou" in textos_dos_comentarios(jira)[-1]
+    assert banco.ultima_revisao_base("PROJ-1").resultado == "ok"
+
+
+def test_teste_que_nunca_termina_com_grave_na_sombra_nao_devolve(cenario):
+    _, jira, banco, _ = cenario
+    _desistir(cenario, RevisarFalso(resultado_ok(saida([achado("grave")]))), devolver=True, sombra=True)
+    assert jira.transicionados == [] and decisao_da_rodada(banco) == "grave_sem_devolucao"
+    assert "Modo sombra" in textos_dos_comentarios(jira)[-1]
+
+
 def test_etapa_sem_executor_falha_a_rodada_sem_publicar(cenario):
     _, jira, banco, _ = cenario
     revisar = RevisarFalso(resultado_ok())

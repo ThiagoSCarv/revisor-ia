@@ -27,6 +27,8 @@ MSG_DIFF_VAZIO = "Revisão não rodou: diff vazio."
 MSG_SO_FORA_DA_REVISAO = " O diff só tinha arquivos que não entram na revisão: {arquivos}."
 MSG_ERRO_REPETIDO = (f"Revisão não rodou: o mesmo erro se repetiu em {TENTATIVAS_POR_CHAMADO} ciclos; veja o log do "
                      "serviço.")
+MSG_RODADA_NAO_TERMINOU = (f"A rodada não terminou: o mesmo erro ({{erro}}) se repetiu em {TENTATIVAS_POR_CHAMADO} "
+                           "ciclos; veja o log do serviço. A decisão fica com as etapas que terminaram.")
 ERROS_GLOBAIS = (LimiteUso, publicador.ComentarioPublico, ErroDocker)
 MSG_BRANCH_AMBIGUA = ("Revisão não rodou: mais de uma branch aberta com a chave do chamado ({branches}). Deixe só "
                       "uma (apague ou mescle as outras) e mova o chamado de novo para teste.")
@@ -88,7 +90,10 @@ class Ciclo:
     def __init__(self, config, banco, jira, git, revisar=revisar, verificar=verificar,
                  agora=agora_utc, caminho_worktree=None, arquivo_bloqueio=None,
                  remover_orfaos=remover_orfaos, classificar=etapas_padrao, testar_usuario=None):
-        """`testar_usuario`: a etapa de teste de usuário (recebe a `Rodada`, devolve um `Veredito`)."""
+        """Uma etapa é um chamável que recebe a `Rodada` e devolve um `Veredito`, publicando o que achou e gravando o
+        próprio resultado, sem transicionar. Se expõe `gravado(pendente)`, a rodada retomada aproveita o que ela já
+        gravou e a desistência na última tentativa decide com esse veredito.
+        `classificar(config, chamado, preparo)` escolhe as etapas; `testar_usuario` é a etapa de teste."""
         lugar = locais()
         self.config = config
         self.banco = banco
@@ -151,15 +156,37 @@ class Ciclo:
         tentativas = self.banco.contar_tentativa(pendente.chave, pendente.data_transicao, type(erro).__name__)
         if tentativas < TENTATIVAS_POR_CHAMADO:
             return
-        self._encerrar(pendente, (), Resultado.ERRO_REPETIDO)
+        gravados = self._gravados(pendente)
+        etapas = tuple(v.etapa for v in gravados)
+        mensagem, destaque, resultado = MSG_ERRO_REPETIDO, None, Resultado.ERRO_REPETIDO
+        if gravados:
+            # A rodada desiste, mas o que as etapas que terminaram decidiram vale: uma revisão com grave devolve.
+            mensagem = MSG_RODADA_NAO_TERMINOU.format(erro=type(erro).__name__)
+            if any(v.reprova for v in gravados):
+                try:
+                    resultado = decisao.fechar(self.jira, self.config, pendente.chave, self.config.sombra, gravados)
+                except publicador.ComentarioPublico as publico:
+                    self._encerrar(pendente, etapas, publico.resultado or Resultado.ERRO_REPETIDO)
+                    self._bloquear(pendente, publico)
+                    raise
+                if len(gravados) == 1 and resultado != Resultado.DEVOLUCAO_FALHOU:
+                    destaque = decisao.aviso_de_devolucao(self.config, self.config.sombra, True)
+        # Ordem: decidir, gravar e só então comentar; um aviso público bloqueia com a rodada já fechada.
+        self._encerrar(pendente, etapas, resultado)
         try:
             publicador.comentar(self.jira, pendente.chave,
-                                publicador.comentario_aviso(self.config.sombra, MSG_ERRO_REPETIDO))
+                                publicador.comentario_aviso(self.config.sombra, mensagem, destaque))
         except publicador.FalhaComentario:
             log.warning("aviso de erro repetido de %s não saiu", pendente.chave)
         except publicador.ComentarioPublico as publico:
             self._bloquear(pendente, publico)
             raise
+
+    def _gravados(self, pendente: vigia.Pendente) -> list:
+        """Vereditos das etapas que já terminaram nesta rodada; cada etapa expõe `gravado(pendente)`."""
+        gravados = (executor.gravado(pendente) for executor in self.executores.values()
+                    if hasattr(executor, "gravado"))
+        return [veredito for veredito in gravados if veredito]
 
     def processar(self, pendente: vigia.Pendente) -> None:
         chamado = self.jira.chamado(pendente.chave)

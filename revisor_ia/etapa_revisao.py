@@ -39,11 +39,16 @@ class EtapaRevisao:
         self.verificar = verificar
         self.caminho_worktree = caminho_worktree or locais().dir_worktree
 
+    def gravado(self, pendente) -> Veredito | None:
+        """O veredito da revisão já gravada nesta rodada (retomada depois de erro numa etapa seguinte)."""
+        gravada = self.banco.revisao_da_rodada(pendente.chave, pendente.data_transicao)
+        return veredito_de(*gravada) if gravada else None
+
     def __call__(self, rodada: Rodada) -> Veredito:
         pendente, preparo, anterior = rodada.pendente, rodada.preparo, rodada.anterior
-        gravada = self.banco.revisao_da_rodada(pendente.chave, pendente.data_transicao)
-        if gravada:  # rodada retomada: a revisão já foi publicada
-            return veredito_de(*gravada)
+        gravado = self.gravado(pendente)
+        if gravado:  # rodada retomada: a revisão já foi publicada
+            return gravado
         contexto = publicador.Contexto(chave=pendente.chave, sombra=self.config.sombra, modo=preparo.modo,
                                        base_incremento=preparo.base_incremento, commit=preparo.head,
                                        branch=preparo.branch, ignoradas=preparo.ignoradas,

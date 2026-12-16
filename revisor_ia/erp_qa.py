@@ -70,8 +70,11 @@ class ErpNaoSubiu(FalhaDoErp):
 
 
 def classificar_falha(log: str) -> type[FalhaDoErp]:
-    """`Infra` quando o log tem sinal de rede, dependência ou disco; senão, a culpa é da branch."""
+    """`Infra` quando o log está vazio (o Docker não o entregou) ou tem sinal de rede, dependência ou disco; senão,
+    a culpa é da branch."""
     minusculo = log.lower()
+    if not minusculo.strip():
+        return Infra
     if any(sinal in minusculo for sinal in SINAIS_DE_INFRA):
         return Infra
     return ErpNaoSubiu
@@ -197,15 +200,23 @@ class Docker:
             return self._executar(linha, ambiente_minimo())
         return None
 
+    def inspecionar(self, nome: str, formato: str) -> str:
+        """A saída do `docker inspect -f`; vazia se o Docker não respondeu ou não achou o container."""
+        return self._saida(["docker", "inspect", "-f", formato, nome]).strip()
+
     def vivo(self, nome: str) -> bool:
-        resultado = self.tentar(["docker", "inspect", "-f", "{{.State.Running}}", nome])
-        return resultado is not None and resultado.stdout.strip() == "true"
+        """Só um "false" do Docker para a espera: um `inspect` que falhou não é container morto."""
+        return self.inspecionar(nome, "{{.State.Running}}") != "false"
 
     def fim_do_log(self, nome: str) -> str:
-        resultado = self.tentar(["docker", "logs", "--tail", str(LINHAS_DO_LOG), nome])
-        if resultado is None:
+        """O fim do log (saída e erro do container); vazio se o `docker logs` falhou."""
+        return self._saida(["docker", "logs", "--tail", str(LINHAS_DO_LOG), nome], com_erro=True)
+
+    def _saida(self, linha: list[str], com_erro: bool = False) -> str:
+        resultado = self.tentar(linha)
+        if resultado is None or resultado.returncode != 0:
             return ""
-        return f"{resultado.stdout}{resultado.stderr}"
+        return resultado.stdout + (resultado.stderr if com_erro else "")
 
     def _executar(self, linha: list[str], ambiente: dict[str, str]) -> subprocess.CompletedProcess[str]:
         try:

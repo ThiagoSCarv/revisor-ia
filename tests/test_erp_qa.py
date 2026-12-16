@@ -38,9 +38,14 @@ def test_sinal_de_infra_no_log_e_infra(sinal):
     assert erp_qa.classificar_falha(f"linha antes\n{sinal}\nlinha depois") is erp_qa.Infra
 
 
-@pytest.mark.parametrize("log", ["[ERROR] COMPILATION ERROR :\n[ERROR] A.java:[3,5] cannot find symbol", ""])
-def test_sem_sinal_de_infra_a_culpa_e_da_branch(log):
+def test_sem_sinal_de_infra_a_culpa_e_da_branch():
+    log = "[ERROR] COMPILATION ERROR :\n[ERROR] A.java:[3,5] cannot find symbol"
     assert erp_qa.classificar_falha(log) is erp_qa.ErpNaoSubiu
+
+
+@pytest.mark.parametrize("log", ["", "  \n"])
+def test_log_vazio_nao_e_culpa_da_branch(log):
+    assert erp_qa.classificar_falha(log) is erp_qa.Infra
 
 
 def test_falha_guarda_o_log_inteiro_e_mostra_so_o_fim():
@@ -208,18 +213,28 @@ def test_tentar_engole_a_falha_do_docker():
     assert docker.tentar(["docker", "rm", "-f", "x"]) is None
 
 
-@pytest.mark.parametrize(("resposta", "esperado"), [((0, "true\n", ""), True), ((0, "false\n", ""), False),
-                                                    ((1, "", "No such object"), False)])
+@pytest.mark.parametrize(("resposta", "esperado"), [((0, "true\n", ""), True), ((0, "false\n", ""), False)])
 def test_vivo_le_o_estado_do_container(resposta, esperado):
     docker = DockerFalso({("inspect",): resposta})
     assert erp_qa.Docker(docker).vivo("c") is esperado
     assert docker.linhas() == [["docker", "inspect", "-f", "{{.State.Running}}", "c"]]
 
 
+@pytest.mark.parametrize("resposta", [(1, "", "Cannot connect to the Docker daemon"), (0, "", ""),
+                                      subprocess.TimeoutExpired("docker", 120), FileNotFoundError("docker")])
+def test_inspect_que_falha_nao_termina_a_espera_como_container_morto(resposta):
+    assert erp_qa.Docker(DockerFalso({("inspect",): resposta})).vivo("c") is True
+
+
 def test_fim_do_log_junta_a_saida_e_o_erro_do_container():
     docker = DockerFalso({("logs",): (0, "linha 1\n", "[ERROR] BUILD FAILURE\n")})
     assert erp_qa.Docker(docker).fim_do_log("c") == "linha 1\n[ERROR] BUILD FAILURE\n"
     assert docker.linhas() == [["docker", "logs", "--tail", "200", "c"]]
+
+
+def test_docker_logs_que_falha_devolve_log_vazio():
+    docker = DockerFalso({("logs",): (1, "", "Error response from daemon: No such container: c")})
+    assert erp_qa.Docker(docker).fim_do_log("c") == ""
 
 
 def test_docker_roda_com_o_ambiente_minimo_e_timeout(monkeypatch):

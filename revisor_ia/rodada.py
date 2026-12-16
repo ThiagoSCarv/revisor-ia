@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Protocol
 
+from .constantes import ResultadoRevisao, ResultadoTeste
 from .modelos import Chamado, RevisaoAnterior
 from .preparador import Preparo
 from .vigia import Pendente
@@ -17,7 +18,7 @@ class Veredito:
     """O que uma etapa decidiu. `resultado` é o da etapa (gravado por ela); `completo` falso quando ela não chegou
     a um resultado (falha, teto de passos, credencial na saída): sem reprovação, a rodada fica INCOMPLETO."""
     etapa: str
-    resultado: str
+    resultado: ResultadoRevisao | ResultadoTeste
     reprova: bool
     completo: bool = True
     saida: dict | None = None

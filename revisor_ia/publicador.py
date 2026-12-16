@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 from . import adf
 from .config import LIMITE_COMENTARIO_JSON, Configuracao
-from .constantes import Gravidade, Modo, Resultado, SituacaoVerificacao
+from .constantes import Decisao, Gravidade, Modo, ResultadoRevisao, SituacaoVerificacao
 from .credenciais import credencial_vazada
 from .jira import ErroJira
 from .modelos import Metricas
@@ -30,7 +30,7 @@ class FalhaComentario(Exception):
 
 
 class ComentarioPublico(Exception):
-    def __init__(self, mensagem: str, resultado: str | None = None):
+    def __init__(self, mensagem: str, resultado: Decisao | None = None):
         super().__init__(mensagem)
         self.resultado = resultado
 
@@ -252,16 +252,17 @@ def anexar(jira, chave: str, nome: str, conteudo: str) -> None:
         jira.anexar(chave, nome, conteudo)
 
 
-def publicar_revisao(jira, config: Configuracao, ctx: Contexto, saida: dict, aviso_devolucao: str) -> str:
+def publicar_revisao(jira, config: Configuracao, ctx: Contexto, saida: dict,
+                     aviso_devolucao: str) -> ResultadoRevisao:
     """Publica o resultado da revisão (anexo e comentário), sem transicionar: quem devolve é `decisao.fechar`.
 
     Devolve CREDENCIAL (nada publicado além do aviso), GRAVE ou OK."""
     vazada = credencial_vazada(saida, config.credenciais())
     if vazada:
         comentar(jira, ctx.chave, comentario_aviso(ctx.sombra, MSG_CREDENCIAL.format(nome=vazada)))
-        return Resultado.CREDENCIAL
+        return ResultadoRevisao.CREDENCIAL
     conteudo = montar_anexo(ctx, saida)
     if conteudo:
         anexar(jira, ctx.chave, nome_do_anexo(ctx), conteudo)
     comentar(jira, ctx.chave, montar_comentario(ctx, saida, aviso_devolucao))
-    return Resultado.GRAVE if achados_de(saida, Gravidade.GRAVE) else Resultado.OK
+    return ResultadoRevisao.GRAVE if achados_de(saida, Gravidade.GRAVE) else ResultadoRevisao.OK

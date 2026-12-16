@@ -34,7 +34,7 @@ Rodada = um chamado + a data em que ele entrou em teste. `__main__.py` monta os 
 | Precisa de | Arquivo |
 |---|---|
 | variável de ambiente, status do Jira, modelo padrão | `config.py` |
-| enums (`Etapa`, `Resultado`, `Gravidade`, `Modo`) e limites fixos | `constantes.py` |
+| enums (`Etapa`, `ResultadoRevisao`, `ResultadoTeste`, `ResultadoCalibragem`, `Decisao`, `Gravidade`, `Modo`) e limites fixos | `constantes.py` |
 | dataclasses compartilhadas (`Chamado`, `Metricas`, `RevisaoAnterior`) | `modelos.py` |
 | SQLite: revisões, rodadas, achados, janela do vigia | `banco.py` |
 | blocos ADF dos comentários | `adf.py` |

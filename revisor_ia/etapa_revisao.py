@@ -9,7 +9,7 @@ import time
 from . import preparador, publicador
 from .agente import FalhaAgente, LimiteUso, TetoPassos
 from .config import LIMITE_DIFF_CARACTERES, PREFIXO_AGENTE, TENTATIVAS_AGENTE, locais
-from .constantes import Etapa, Resultado
+from .constantes import Etapa, ResultadoRevisao
 from .decisao import aviso_de_devolucao
 from .modelos import Metricas, RegistroRevisao
 from .prompt import montar_prompt
@@ -22,12 +22,12 @@ log = logging.getLogger("revisor_ia")
 MSG_FALHA = ("Revisão falhou: o agente não devolveu um resultado válido em {tentativas} tentativas. O chamado segue "
              "sem revisão.")
 MSG_TETO = "Revisão não concluiu: teto de passos atingido ({passos} passos, custo equivalente US$ {custo:.2f})."
-COMPLETOS = (Resultado.OK, Resultado.GRAVE)
+COMPLETOS = (ResultadoRevisao.OK, ResultadoRevisao.GRAVE)
 
 
-def veredito_de(resultado: str, saida: dict | None) -> Veredito:
-    return Veredito(Etapa.REVISAO, resultado, reprova=resultado == Resultado.GRAVE, completo=resultado in COMPLETOS,
-                    saida=saida)
+def veredito_de(resultado: ResultadoRevisao, saida: dict | None) -> Veredito:
+    return Veredito(Etapa.REVISAO, resultado, reprova=resultado == ResultadoRevisao.GRAVE,
+                    completo=resultado in COMPLETOS, saida=saida)
 
 
 class EtapaRevisao:
@@ -43,7 +43,10 @@ class EtapaRevisao:
     def gravado(self, pendente) -> Veredito | None:
         """O veredito da revisão já gravada nesta rodada (retomada depois de erro numa etapa seguinte)."""
         gravada = self.banco.revisao_da_rodada(pendente.chave, pendente.data_transicao)
-        return veredito_de(*gravada) if gravada else None
+        if gravada is None:
+            return None
+        resultado, saida = gravada
+        return veredito_de(ResultadoRevisao(resultado), saida)
 
     def __call__(self, rodada: Rodada) -> Veredito:
         pendente, preparo, anterior = rodada.pendente, rodada.preparo, rodada.anterior
@@ -70,10 +73,10 @@ class EtapaRevisao:
             raise
         except TetoPassos as erro:
             mensagem = MSG_TETO.format(passos=erro.metricas.passos, custo=erro.metricas.custo_usd)
-            return self._avisar(rodada, Resultado.TETO_PASSOS, mensagem, erro.metricas)
+            return self._avisar(rodada, ResultadoRevisao.TETO_PASSOS, mensagem, erro.metricas)
         except FalhaAgente as erro:
             log.warning("revisão de %s falhou: %s", pendente.chave, erro)
-            return self._avisar(rodada, Resultado.FALHA, MSG_FALHA.format(tentativas=TENTATIVAS_AGENTE),
+            return self._avisar(rodada, ResultadoRevisao.FALHA, MSG_FALHA.format(tentativas=TENTATIVAS_AGENTE),
                                 erro.metricas)
         contexto.aplicar_verificacao(resultado.metricas, verificacao)
         return self._publicar(rodada, contexto, verificacao.saida)
@@ -81,11 +84,11 @@ class EtapaRevisao:
     def _publicar(self, rodada: Rodada, contexto, saida) -> Veredito:
         aviso = aviso_de_devolucao(self.config, rodada.decide_agora)
         resultado = publicador.publicar_revisao(self.jira, self.config, contexto, saida, aviso)
-        guardada = None if resultado == Resultado.CREDENCIAL else saida
+        guardada = None if resultado == ResultadoRevisao.CREDENCIAL else saida
         self._registrar(rodada, resultado, guardada, contexto.metricas)
         return veredito_de(resultado, guardada)
 
-    def _avisar(self, rodada: Rodada, resultado, mensagem, metricas) -> Veredito:
+    def _avisar(self, rodada: Rodada, resultado: ResultadoRevisao, mensagem, metricas) -> Veredito:
         publicador.comentar(self.jira, rodada.pendente.chave,
                             publicador.comentario_aviso(self.config.sombra, mensagem))
         self._registrar(rodada, resultado, None, metricas)

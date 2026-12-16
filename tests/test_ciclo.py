@@ -18,7 +18,7 @@ from revisor_ia import ciclo as ciclo_modulo
 from revisor_ia.agente import ErroDocker, LimiteUso, TetoPassos
 from revisor_ia.banco import Banco
 from revisor_ia.ciclo import Ciclo, trava
-from revisor_ia.constantes import Etapa, Resultado
+from revisor_ia.constantes import Etapa, ResultadoTeste
 from revisor_ia.decisao import MSG_DECISAO_NO_FIM
 from revisor_ia.etapa_revisao import EtapaRevisao
 from revisor_ia.jira import ErroJira
@@ -72,7 +72,7 @@ class EtapaTesteFalsa:
         self.rodadas.append((rodada.decide_agora, list(rodada.vereditos)))
         if self.erro:
             raise self.erro
-        resultado = Resultado.TESTE_REPROVADO if self.reprova else Resultado.TESTE_OK
+        resultado = ResultadoTeste.TESTE_REPROVADO if self.reprova else ResultadoTeste.TESTE_OK
         return Veredito(Etapa.TESTE_USUARIO, resultado, self.reprova, self.completo)
 
     def gravado(self, pendente):
@@ -656,7 +656,7 @@ def test_decisao_com_gravados_que_sai_publica_deixa_a_rodada_aberta_e_bloqueia(c
                      devolver=True)
     with pytest.raises(RuntimeError):
         executor.executar()
-    testar.veredito_gravado = Veredito(Etapa.TESTE_USUARIO, Resultado.TESTE_REPROVADO, reprova=True)
+    testar.veredito_gravado = Veredito(Etapa.TESTE_USUARIO, ResultadoTeste.TESTE_REPROVADO, reprova=True)
 
     def sem_branch(*_args, **_opcoes):
         raise preparador.BranchNaoEncontrada()

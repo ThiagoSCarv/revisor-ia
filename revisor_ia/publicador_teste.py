@@ -6,7 +6,7 @@ from pathlib import Path
 
 from . import adf
 from .config import Configuracao
-from .constantes import Resultado
+from .constantes import ResultadoTeste
 from .credenciais import alvos_da_conferencia, procurar_credencial, textos
 from .publicador import Contexto, FalhaComentario, anexar, comentar, comentario_aviso, recusa_vira_falha_comentario
 
@@ -164,7 +164,7 @@ def evidencias_publicaveis(caminhos: list[Path], credenciais: dict[str, str], ex
 
 def publicar_teste_usuario(jira, config: Configuracao, ctx: Contexto, relatorio: str, comentario: dict,
                            evidencias: list[Path], reprova: bool, *, completo: bool, aviso_banco: str | None,
-                           pasta: Path) -> str:
+                           pasta: Path) -> ResultadoTeste:
     """Publica o teste de usuário (evidências, relatório e comentário), sem transicionar: quem devolve é
     `decisao.fechar`. Devolve CREDENCIAL, TESTE_REPROVADO (se `reprova`), TESTE_OK ou TESTE_INCOMPLETO.
 
@@ -187,7 +187,7 @@ def publicar_teste_usuario(jira, config: Configuracao, ctx: Contexto, relatorio:
         ordem = [nome for nome, _ in alvos]
         vazada = min(achadas, key=ordem.index)
         comentar(jira, ctx.chave, comentario_aviso(ctx.sombra, MSG_CREDENCIAL_TESTE.format(nome=vazada), aviso_banco))
-        return Resultado.CREDENCIAL
+        return ResultadoTeste.CREDENCIAL
     # Evidências antes do relatório: uma recusada não deixa o relatório anexado sem o comentário que o explica.
     nao_anexadas = anexar_evidencias(jira, ctx.chave, [caminho for caminho, _ in legiveis], pasta=pasta)
     anexar(jira, ctx.chave, nome_do_relatorio_qa(ctx.chave), relatorio)
@@ -196,5 +196,5 @@ def publicar_teste_usuario(jira, config: Configuracao, ctx: Contexto, relatorio:
             MSG_EVIDENCIAS_RECUSADAS.format(nomes=", ".join(nao_anexadas))))]}
     comentar(jira, ctx.chave, comentario)
     if reprova:
-        return Resultado.TESTE_REPROVADO
-    return Resultado.TESTE_OK if completo else Resultado.TESTE_INCOMPLETO
+        return ResultadoTeste.TESTE_REPROVADO
+    return ResultadoTeste.TESTE_OK if completo else ResultadoTeste.TESTE_INCOMPLETO

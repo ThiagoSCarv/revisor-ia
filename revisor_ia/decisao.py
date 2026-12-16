@@ -7,7 +7,7 @@
 import logging
 
 from .config import STATUS_DEVOLUCAO, Configuracao
-from .constantes import Etapa, Resultado
+from .constantes import Decisao, Etapa
 from .jira import ErroJira
 from .publicador import ComentarioPublico, FalhaComentario, comentar, comentario_aviso
 from .rodada import Veredito, Vereditos
@@ -49,18 +49,18 @@ def devolver(jira, chave: str) -> None:
     raise TransicaoInexistente(f"{chave} não tem transição para {STATUS_DEVOLUCAO}")
 
 
-def _devolver_ou_avisar(jira, config: Configuracao, chave: str) -> str:
+def _devolver_ou_avisar(jira, config: Configuracao, chave: str) -> Decisao:
     try:
         devolver(jira, chave)
-        return Resultado.DEVOLVIDO
+        return Decisao.DEVOLVIDO
     except (ErroJira, TransicaoInexistente):
         try:
             comentar(jira, chave, comentario_aviso(config.sombra, MSG_DEVOLUCAO_FALHOU))
         except (FalhaComentario, ErroJira):
             pass
         except ComentarioPublico as erro:
-            raise ComentarioPublico(str(erro), Resultado.DEVOLUCAO_FALHOU) from None
-        return Resultado.DEVOLUCAO_FALHOU
+            raise ComentarioPublico(str(erro), Decisao.DEVOLUCAO_FALHOU) from None
+        return Decisao.DEVOLUCAO_FALHOU
 
 
 def _comentar_decisao(jira, config: Configuracao, chave: str, reprovam: list[Veredito]) -> None:
@@ -74,14 +74,14 @@ def _comentar_decisao(jira, config: Configuracao, chave: str, reprovam: list[Ver
         log.warning("comentário da decisão de %s não saiu: %s", chave, erro)
 
 
-def fechar(jira, config: Configuracao, chave: str, vereditos: Vereditos) -> str:
-    """Resultado da rodada. Com mais de uma etapa, a reprovação ganha um comentário próprio com a decisão (os das
+def fechar(jira, config: Configuracao, chave: str, vereditos: Vereditos) -> Decisao:
+    """Decisão da rodada. Com mais de uma etapa, a reprovação ganha um comentário próprio com a decisão (os das
     etapas disseram `MSG_DECISAO_NO_FIM`); com uma só, o comentário da etapa já disse o que acontece."""
     reprovam = vereditos.reprovados()
     if not reprovam:
-        return Resultado.OK if vereditos.completos() else Resultado.INCOMPLETO
+        return Decisao.OK if vereditos.completos() else Decisao.INCOMPLETO
     if len(vereditos) > 1:
         _comentar_decisao(jira, config, chave, reprovam)
     if not devolucao_ligada(config):
-        return Resultado.REPROVADO_SEM_DEVOLUCAO
+        return Decisao.REPROVADO_SEM_DEVOLUCAO
     return _devolver_ou_avisar(jira, config, chave)

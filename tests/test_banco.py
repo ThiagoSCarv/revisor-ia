@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from conftest import achado, saida
 
 from revisor_ia.banco import RESULTADOS_BASE, Banco
-from revisor_ia.constantes import Resultado
+from revisor_ia.constantes import Decisao, ResultadoRevisao
 from revisor_ia.modelos import Metricas, RegistroRevisao
 
 AGORA = datetime(2026, 12, 14, 13, 0, tzinfo=UTC)
@@ -152,5 +152,5 @@ def test_graves_repetidos_do_mesmo_chamado_aparecem_uma_vez_pela_revisao_mais_an
 
 
 def test_grave_e_os_resultados_antigos_com_saida_contam_como_revisao_base():
-    assert {Resultado.OK, Resultado.GRAVE, Resultado.DEVOLVIDO, Resultado.REPROVADO_SEM_DEVOLUCAO,
-            Resultado.DEVOLUCAO_FALHOU} == set(RESULTADOS_BASE)
+    assert {ResultadoRevisao.OK, ResultadoRevisao.GRAVE, Decisao.DEVOLVIDO, Decisao.REPROVADO_SEM_DEVOLUCAO,
+            Decisao.DEVOLUCAO_FALHOU} == set(RESULTADOS_BASE)

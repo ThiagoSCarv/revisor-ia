@@ -2,13 +2,13 @@ import json
 import sqlite3
 from datetime import UTC, datetime
 
-from .constantes import Gravidade, Modo, Resultado
+from .constantes import Decisao, Gravidade, Modo, ResultadoRevisao
 from .modelos import RegistroRevisao, RevisaoAnterior
 
-MODO_CALIBRAGEM = Modo.CALIBRAGEM
-# OK e GRAVE são o que a revisão grava desde que a decisão saiu dela; os outros três, das linhas anteriores.
-RESULTADOS_BASE = (Resultado.OK, Resultado.GRAVE, Resultado.DEVOLVIDO, Resultado.REPROVADO_SEM_DEVOLUCAO,
-                   Resultado.DEVOLUCAO_FALHOU)
+# OK e GRAVE são o que a revisão grava desde que a decisão saiu dela; os outros três são decisões, que as linhas
+# gravadas antes das rodadas guardavam em `revisoes.resultado`.
+RESULTADOS_BASE = (ResultadoRevisao.OK, ResultadoRevisao.GRAVE, Decisao.DEVOLVIDO, Decisao.REPROVADO_SEM_DEVOLUCAO,
+                   Decisao.DEVOLUCAO_FALHOU)
 VERSAO_DO_ESQUEMA = 1
 # Antes das rodadas, a linha em revisoes já tirava o chamado da fila: cada uma vira uma rodada fechada, uma vez só,
 # no vocabulário de hoje: sem resultado da revisão é INCOMPLETO, e quem parou antes da revisão não tem etapa.
@@ -119,7 +119,7 @@ class Banco:
                                  (chave, data_transicao)).fetchone()
         return linha is not None
 
-    def registrar_rodada(self, chave: str, data_transicao: str, etapas: tuple[str, ...], decisao: str) -> None:
+    def registrar_rodada(self, chave: str, data_transicao: str, etapas: tuple[str, ...], decisao: Decisao) -> None:
         with self.con:
             self.con.execute("INSERT INTO rodadas (chave, data_transicao, etapas, decisao, criado_em) "
                              "VALUES (?, ?, ?, ?, ?)", (chave, data_transicao, ",".join(etapas), decisao, agora_iso()))
@@ -186,7 +186,7 @@ class Banco:
                       for linha in self.con.execute("SELECT revisao_id, indice, certo FROM avaliacoes")}
         linhas = self.con.execute(
             "SELECT id, chave, saida_json FROM revisoes "
-            "WHERE saida_json IS NOT NULL AND COALESCE(modo, '') != ? ORDER BY id", (MODO_CALIBRAGEM,)).fetchall()
+            "WHERE saida_json IS NOT NULL AND COALESCE(modo, '') != ? ORDER BY id", (Modo.CALIBRAGEM,)).fetchall()
         graves, vistos = [], set()
         for linha in linhas:
             for indice, achado in enumerate(json.loads(linha["saida_json"])["achados"]):
@@ -201,15 +201,15 @@ class Banco:
         filtro = f"{ano_mes}%"
         resultados = {linha["resultado"]: linha["n"] for linha in self.con.execute(
             "SELECT resultado, COUNT(*) AS n FROM revisoes WHERE criado_em LIKE ? AND COALESCE(modo, '') != ? "
-            "GROUP BY resultado", (filtro, MODO_CALIBRAGEM))}
+            "GROUP BY resultado", (filtro, Modo.CALIBRAGEM))}
         somas = self.con.execute(
             "SELECT COALESCE(SUM(custo_usd), 0) AS custo, COALESCE(SUM(tokens_entrada), 0) AS entrada, "
             "COALESCE(SUM(tokens_saida), 0) AS saida, COALESCE(SUM(tokens_cache_leitura), 0) AS cache_leitura, "
             "COALESCE(SUM(tokens_cache_gravacao), 0) AS cache_gravacao FROM revisoes "
-            "WHERE criado_em LIKE ? AND COALESCE(modo, '') != ?", (filtro, MODO_CALIBRAGEM)).fetchone()
+            "WHERE criado_em LIKE ? AND COALESCE(modo, '') != ?", (filtro, Modo.CALIBRAGEM)).fetchone()
         calibragem = self.con.execute(
             "SELECT COUNT(*) AS total, COALESCE(SUM(custo_usd), 0) AS custo FROM revisoes "
-            "WHERE criado_em LIKE ? AND modo = ?", (filtro, MODO_CALIBRAGEM)).fetchone()
+            "WHERE criado_em LIKE ? AND modo = ?", (filtro, Modo.CALIBRAGEM)).fetchone()
         limites = self.con.execute("SELECT COUNT(*) FROM limites WHERE quando LIKE ?", (filtro,)).fetchone()[0]
         decisoes = {linha["decisao"]: linha["n"] for linha in self.con.execute(
             "SELECT decisao, COUNT(*) AS n FROM rodadas WHERE criado_em LIKE ? GROUP BY decisao", (filtro,))}

@@ -13,7 +13,7 @@ from conftest import (
 from revisor_ia import etapa_revisao, preparador
 from revisor_ia.agente import FalhaAgente
 from revisor_ia.banco import Banco
-from revisor_ia.constantes import Etapa, Resultado
+from revisor_ia.constantes import Etapa, ResultadoRevisao
 from revisor_ia.etapa_revisao import EtapaRevisao
 from revisor_ia.modelos import Metricas, RegistroRevisao
 from revisor_ia.rodada import Rodada
@@ -47,7 +47,7 @@ def test_falha_do_agente_publica_aviso_e_grava_falha_sem_saida(cenario):
     revisar = RevisarFalso(FalhaAgente("saída inválida", Metricas(passos=3)))
     etapa, rodada = montar(cenario, revisar)
     veredito = etapa(rodada)
-    assert veredito.resultado == Resultado.FALHA
+    assert veredito.resultado == ResultadoRevisao.FALHA
     assert not veredito.reprova and not veredito.completo
     comentarios = textos_dos_comentarios(jira)
     assert len(comentarios) == 1 and etapa_revisao.MSG_FALHA[:20] in comentarios[0]

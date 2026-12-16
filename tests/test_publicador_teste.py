@@ -7,7 +7,7 @@ import pytest
 from conftest import FakeJira, config_teste, contexto, textos_dos_comentarios
 
 from revisor_ia import publicador_teste
-from revisor_ia.constantes import Resultado
+from revisor_ia.constantes import ResultadoTeste
 from revisor_ia.jira import ErroJira, adf_para_texto
 from revisor_ia.preparar_banco import MSG_BANCO_NAO_DEVOLVIDO
 from revisor_ia.publicador import ComentarioPublico, comentario_aviso
@@ -31,7 +31,7 @@ def test_senha_com_aspas_e_barra_dentro_do_trace_json_so_avisa(tmp_path):
     jira = FakeJira()
     assert publicar_teste_usuario(jira, config_teste(qa_persona_senha=SENHA_COM_ESCAPE), contexto(), RELATORIO,
                                   comentario_qa(), [trace], False, completo=True, aviso_banco=None,
-                                  pasta=tmp_path) == Resultado.CREDENCIAL
+                                  pasta=tmp_path) == ResultadoTeste.CREDENCIAL
     assert jira.anexos == []
 
 
@@ -129,7 +129,7 @@ def test_teste_aprovado_anexa_relatorio_e_evidencias_e_comenta(tmp_path):
     print_ = _arquivo(tmp_path, "falhou.png")
     resultado = publicar_teste_usuario(jira, config_qa(), contexto(), RELATORIO, comentario_qa(), [print_], False,
                                        completo=True, aviso_banco=None, pasta=tmp_path)
-    assert resultado == Resultado.TESTE_OK
+    assert resultado == ResultadoTeste.TESTE_OK
     assert jira.anexos == [("PROJ-1", "falhou.png", "image/png", 10), ("PROJ-1", "relatorio-qa-PROJ-1.md", RELATORIO)]
     assert jira.eventos == ["anexo", "anexo", "comentario"]
     assert "Teste de usuário: aprovado." in textos_dos_comentarios(jira)[0]
@@ -141,7 +141,7 @@ def test_evidencia_recusada_pelo_jira_nao_derruba_a_publicacao_e_vai_no_comentar
     evidencias = [_arquivo(tmp_path, "a.png"), _arquivo(tmp_path, "b.png"), _arquivo(tmp_path, "c.webm")]
     resultado = publicar_teste_usuario(jira, config_qa(), contexto(), RELATORIO, comentario_qa(), evidencias, False,
                                        completo=True, aviso_banco=None, pasta=tmp_path)
-    assert resultado == Resultado.TESTE_OK
+    assert resultado == ResultadoTeste.TESTE_OK
     assert [anexo[1] for anexo in jira.anexos] == ["b.png", "relatorio-qa-PROJ-1.md"]
     [texto] = textos_dos_comentarios(jira)
     assert "Teste de usuário: aprovado." in texto
@@ -153,7 +153,7 @@ def test_senha_no_nome_da_evidencia_so_avisa(tmp_path):
     jira = FakeJira()
     assert publicar_teste_usuario(jira, config_qa(), contexto(), RELATORIO, comentario_qa(),
                                   [_arquivo(tmp_path, "persona-123.png")], False, completo=True,
-                                  aviso_banco=None, pasta=tmp_path) == Resultado.CREDENCIAL
+                                  aviso_banco=None, pasta=tmp_path) == ResultadoTeste.CREDENCIAL
     assert jira.anexos == []
 
 
@@ -183,7 +183,7 @@ def test_evidencia_fora_da_pasta_da_rodada_nem_e_lida_nem_anexada(tmp_path):
     jira = FakeJira()
     assert publicar_teste_usuario(jira, config_qa(), contexto(), RELATORIO, comentario_qa(),
                                   [fora, rodada / ".." / "segredo.md", ok], False, completo=True, aviso_banco=None,
-                                  pasta=rodada) == Resultado.TESTE_OK
+                                  pasta=rodada) == ResultadoTeste.TESTE_OK
     assert [anexo[1] for anexo in jira.anexos] == ["a.png", "relatorio-qa-PROJ-1.md"]
 
 
@@ -212,7 +212,7 @@ def test_teste_que_reprova_publica_sem_transicionar(tmp_path, devolver, sombra):
     jira = FakeJira()
     assert publicar_teste_usuario(jira, config_qa(devolver=devolver), contexto(sombra=sombra), RELATORIO,
                                   comentario_qa(), [], True, completo=True, aviso_banco=None,
-                                  pasta=tmp_path) == Resultado.TESTE_REPROVADO
+                                  pasta=tmp_path) == ResultadoTeste.TESTE_REPROVADO
     assert jira.transicionados == []
     assert len(jira.comentarios) == 1
 
@@ -221,7 +221,7 @@ def test_senha_da_persona_no_relatorio_so_avisa(tmp_path):
     jira = FakeJira()
     resultado = publicar_teste_usuario(jira, config_qa(), contexto(), RELATORIO + "login com persona-123\n",
                                        comentario_qa(), [_arquivo(tmp_path, "a.png")], True, completo=True, aviso_banco=None, pasta=tmp_path)
-    assert resultado == Resultado.CREDENCIAL
+    assert resultado == ResultadoTeste.CREDENCIAL
     assert jira.anexos == [] and jira.transicionados == []
     [texto] = textos_dos_comentarios(jira)
     assert "senha da persona de teste" in texto and "persona-123" not in texto
@@ -231,7 +231,7 @@ def test_credencial_com_banco_nao_devolvido_poe_o_aviso_do_banco_no_comentario(t
     jira = FakeJira()
     aviso = MSG_BANCO_NAO_DEVOLVIDO.format(master="206.1", atual="206.3")
     assert publicar_teste_usuario(jira, config_qa(), contexto(), RELATORIO + "persona-123", comentario_qa(), [],
-                                  True, completo=True, aviso_banco=aviso, pasta=tmp_path) == Resultado.CREDENCIAL
+                                  True, completo=True, aviso_banco=aviso, pasta=tmp_path) == ResultadoTeste.CREDENCIAL
     [texto] = textos_dos_comentarios(jira)
     assert "senha da persona de teste" in texto and "persona-123" not in texto
     assert texto.index("senha da persona de teste") < texto.index(aviso)
@@ -241,7 +241,7 @@ def test_credencial_com_banco_nao_devolvido_poe_o_aviso_do_banco_no_comentario(t
 def test_token_do_jira_no_comentario_so_avisa(tmp_path):
     jira = FakeJira()
     assert publicar_teste_usuario(jira, config_qa(), contexto(), RELATORIO, comentario_qa("vi jira-segredo-456"),
-                                  [], False, completo=True, aviso_banco=None, pasta=tmp_path) == Resultado.CREDENCIAL
+                                  [], False, completo=True, aviso_banco=None, pasta=tmp_path) == ResultadoTeste.CREDENCIAL
     assert jira.anexos == []
     assert "jira-segredo-456" not in textos_dos_comentarios(jira)[0]
 
@@ -255,7 +255,7 @@ def test_senha_dentro_de_evidencia_de_texto_ou_zip_so_avisa(tmp_path):
     for evidencia in (md, trace):
         jira = FakeJira()
         assert publicar_teste_usuario(jira, config_qa(), contexto(), RELATORIO, comentario_qa(), [evidencia],
-                                      False, completo=True, aviso_banco=None, pasta=tmp_path) == Resultado.CREDENCIAL
+                                      False, completo=True, aviso_banco=None, pasta=tmp_path) == ResultadoTeste.CREDENCIAL
         assert jira.anexos == []
 
 
@@ -286,7 +286,7 @@ def test_zip_com_deflate_corrompido_nao_derruba_e_nao_vai(tmp_path):
     ok = _arquivo(tmp_path, "a.png")
     jira = FakeJira()
     assert publicar_teste_usuario(jira, config_qa(), contexto(), RELATORIO, comentario_qa(), [corrompido, ok],
-                                  False, completo=True, aviso_banco=None, pasta=tmp_path) == Resultado.TESTE_OK
+                                  False, completo=True, aviso_banco=None, pasta=tmp_path) == ResultadoTeste.TESTE_OK
     assert [anexo[1] for anexo in jira.anexos] == ["a.png", "relatorio-qa-PROJ-1.md"]
 
 
@@ -295,7 +295,7 @@ def test_md_ilegivel_nao_vai_sem_ser_conferido(tmp_path):
     ilegivel.mkdir()
     jira = FakeJira()
     assert publicar_teste_usuario(jira, config_qa(), contexto(), RELATORIO, comentario_qa(), [ilegivel],
-                                  False, completo=True, aviso_banco=None, pasta=tmp_path) == Resultado.TESTE_OK
+                                  False, completo=True, aviso_banco=None, pasta=tmp_path) == ResultadoTeste.TESTE_OK
     assert [anexo[1] for anexo in jira.anexos] == ["relatorio-qa-PROJ-1.md"]
 
 
@@ -369,7 +369,7 @@ def test_senha_no_trace_e_achada_sem_ler_print_nem_video_do_zip(tmp_path, monkey
     lidos.clear()
     jira = FakeJira()
     assert publicar_teste_usuario(jira, config, contexto(), RELATORIO, comentario_qa(), [trace], False,
-                                  completo=True, aviso_banco=None, pasta=tmp_path) == Resultado.CREDENCIAL
+                                  completo=True, aviso_banco=None, pasta=tmp_path) == ResultadoTeste.CREDENCIAL
     assert lidos == ["trace.trace"]
     assert jira.anexos == []
 
@@ -421,7 +421,7 @@ def test_senha_em_uma_de_duas_evidencias_descarta_a_publicacao(tmp_path):
         arquivo.writestr("trace.trace", '{"method":"fill","params":{"value":"admin-456"}}')
     jira = FakeJira()
     assert publicar_teste_usuario(jira, config_qa(), contexto(), RELATORIO, comentario_qa(), [limpo, vazou], False,
-                                  completo=True, aviso_banco=None, pasta=tmp_path) == Resultado.CREDENCIAL
+                                  completo=True, aviso_banco=None, pasta=tmp_path) == ResultadoTeste.CREDENCIAL
     assert jira.anexos == []
     [texto] = textos_dos_comentarios(jira)
     assert "admin-456" not in texto
@@ -445,14 +445,14 @@ def test_credencial_reportada_segue_a_ordem_das_credenciais(tmp_path):
 def test_teste_incompleto_sem_devolucao_nao_e_ok(tmp_path):
     jira = FakeJira()
     assert publicar_teste_usuario(jira, config_qa(), contexto(), RELATORIO, comentario_qa(), [], False,
-                                  completo=False, aviso_banco=None, pasta=tmp_path) == Resultado.TESTE_INCOMPLETO
+                                  completo=False, aviso_banco=None, pasta=tmp_path) == ResultadoTeste.TESTE_INCOMPLETO
     assert len(jira.comentarios) == 1 and jira.transicionados == []
 
 
 def test_teste_incompleto_que_reprova_continua_reprovado(tmp_path):
     jira = FakeJira()
     assert publicar_teste_usuario(jira, config_qa(devolver=True), contexto(), RELATORIO, comentario_qa(), [], True,
-                                  completo=False, aviso_banco=None, pasta=tmp_path) == Resultado.TESTE_REPROVADO
+                                  completo=False, aviso_banco=None, pasta=tmp_path) == ResultadoTeste.TESTE_REPROVADO
 
 
 def test_completo_e_obrigatorio_e_so_por_nome(tmp_path):

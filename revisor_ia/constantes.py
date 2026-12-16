@@ -26,27 +26,50 @@ class Etapa(StrEnum):
     TESTE_USUARIO = "teste_usuario"
 
 
-class Resultado(StrEnum):
+# Resultados e decisões. Os valores ficam gravados no banco: mude o nome do membro, nunca o valor.
+
+class ResultadoRevisao(StrEnum):
+    """O que a etapa de revisão grava em `revisoes.resultado`."""
     OK = "ok"
     GRAVE = "grave"
+    CREDENCIAL = "credencial"
+    TETO_PASSOS = "teto_passos"
+    FALHA = "falha"
+
+
+class ResultadoCalibragem(StrEnum):
+    """O que `calibrar.py` grava em `revisoes.resultado` (modo calibragem) e no JSON da calibragem."""
+    CALIBRAGEM = "calibragem"
+    PARCIAL = "parcial"
+    DIFF_VAZIO = "diff_vazio"
+    CREDENCIAL = "credencial"
+    TETO_PASSOS = "teto_passos"
+    FALHA = "falha"
+
+
+class ResultadoTeste(StrEnum):
+    """O que a etapa de teste de usuário publica e devolve no veredito."""
+    TESTE_OK = "teste_ok"
+    TESTE_REPROVADO = "teste_reprovado"
+    TESTE_INCOMPLETO = "teste_incompleto"
+    CREDENCIAL = "credencial"
+
+
+class Decisao(StrEnum):
+    """O que `rodadas.decisao` guarda: como a rodada terminou."""
+    OK = "ok"
+    INCOMPLETO = "incompleto"
     DEVOLVIDO = "devolvido"
     # O nome antigo do valor fica no banco; vale para reprovação de qualquer etapa sem devolução.
     REPROVADO_SEM_DEVOLUCAO = "grave_sem_devolucao"
     DEVOLUCAO_FALHOU = "devolucao_falhou"
-    INCOMPLETO = "incompleto"
-    CREDENCIAL = "credencial"
     SEM_BRANCH = "sem_branch"
     DIFF_VAZIO = "diff_vazio"
-    TETO_PASSOS = "teto_passos"
-    FALHA = "falha"
-    ERRO_REPETIDO = "erro_repetido"
-    CALIBRAGEM = "calibragem"
-    PARCIAL = "parcial"
     BRANCH_AMBIGUA = "branch_ambigua"
-    TESTE_OK = "teste_ok"
-    TESTE_REPROVADO = "teste_reprovado"
-    TESTE_INCOMPLETO = "teste_incompleto"
+    ERRO_REPETIDO = "erro_repetido"
 
+
+# Verificação da revisão, achados e casos do teste de usuário.
 
 class SituacaoVerificacao(StrEnum):
     OK = "ok"

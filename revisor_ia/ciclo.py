@@ -9,7 +9,7 @@ from types import ModuleType
 from . import decisao, preparador, publicador, vigia
 from .agente import ErroDocker, LimiteUso, remover_orfaos
 from .config import TENTATIVAS_POR_CHAMADO, locais
-from .constantes import Etapa, Modo, Resultado
+from .constantes import Decisao, Etapa, Modo
 from .jira import ErroJira
 from .rodada import ExecutorDeEtapa, Rodada, Vereditos
 
@@ -175,7 +175,7 @@ class Ciclo:
         reabre a rodada)."""
         gravados = self._gravados(pendente)
         mensagem = MSG_RODADA_NAO_TERMINOU.format(erro=nome_do_erro) if gravados else MSG_ERRO_REPETIDO
-        resultado, destaque = self._decidir_com_gravados(pendente, gravados, Resultado.ERRO_REPETIDO)
+        resultado, destaque = self._decidir_com_gravados(pendente, gravados, Decisao.ERRO_REPETIDO)
         self._encerrar(pendente, gravados.etapas(), resultado)
         try:
             publicador.comentar(self.jira, pendente.chave,
@@ -184,7 +184,7 @@ class Ciclo:
             log.warning("aviso de erro repetido de %s não saiu", pendente.chave)
 
     def _decidir_com_gravados(self, pendente: vigia.Pendente, gravados: Vereditos,
-                              sem_reprovacao: str) -> tuple[str, str | None]:
+                              sem_reprovacao: Decisao) -> tuple[Decisao, str | None]:
         """(resultado, destaque do aviso) de uma rodada que termina sem rodar as etapas que faltam. Sem reprovação
         gravada, nada é decidido e o resultado é `sem_reprovacao`. Com uma etapa gravada só, `fechar` não comenta:
         o destaque do aviso diz o que acontece com o chamado. Comentário público sem resultado deixa a rodada
@@ -197,7 +197,7 @@ class Ciclo:
             if publico.resultado:  # devolução que falhou com aviso público: a decisão existe
                 self._encerrar(pendente, gravados.etapas(), publico.resultado)
             raise
-        if len(gravados) > 1 or resultado == Resultado.DEVOLUCAO_FALHOU:
+        if len(gravados) > 1 or resultado == Decisao.DEVOLUCAO_FALHOU:
             return resultado, None
         return resultado, decisao.aviso_de_devolucao(self.config, True)
 
@@ -213,17 +213,17 @@ class Ciclo:
             preparo = preparador.preparar(self.git, pendente.chave, anterior,
                                          segredos=self.config.arquivos_segredo)
         except preparador.BranchNaoEncontrada:
-            self._avisar(pendente, Resultado.SEM_BRANCH, MSG_SEM_BRANCH.format(chave=pendente.chave))
+            self._avisar(pendente, Decisao.SEM_BRANCH, MSG_SEM_BRANCH.format(chave=pendente.chave))
             return
         except preparador.BranchAmbigua as erro:
-            self._avisar(pendente, Resultado.BRANCH_AMBIGUA,
+            self._avisar(pendente, Decisao.BRANCH_AMBIGUA,
                          MSG_BRANCH_AMBIGUA.format(branches=", ".join(erro.branches)))
             return
         if preparo.vazio and preparo.modo == Modo.COMPLETA:
             mensagem = MSG_DIFF_VAZIO
             if preparo.removidos:
                 mensagem += MSG_SO_FORA_DA_REVISAO.format(arquivos=", ".join(preparo.removidos))
-            self._avisar(pendente, Resultado.DIFF_VAZIO, mensagem)
+            self._avisar(pendente, Decisao.DIFF_VAZIO, mensagem)
             return
         etapas = tuple(self.classificar(self.config, chamado, preparo))
         faltando = [etapa for etapa in etapas if etapa not in self.executores]
@@ -240,7 +240,7 @@ class Ciclo:
             raise
         self._encerrar(pendente, etapas, resultado)
 
-    def _avisar(self, pendente, resultado, mensagem) -> None:
+    def _avisar(self, pendente, resultado: Decisao, mensagem) -> None:
         """A rodada termina antes de rodar etapa nova (sem branch, diff vazio...). Numa retomada, o que as etapas já
         gravaram ainda decide: um grave gravado devolve o chamado."""
         gravados = self._gravados(pendente)
@@ -249,6 +249,6 @@ class Ciclo:
                             publicador.comentario_aviso(self.config.sombra, mensagem, destaque))
         self._encerrar(pendente, gravados.etapas(), resultado)
 
-    def _encerrar(self, pendente, etapas, resultado) -> None:
+    def _encerrar(self, pendente, etapas, resultado: Decisao) -> None:
         self.banco.registrar_rodada(pendente.chave, pendente.data_transicao, etapas, resultado)
         log.info("%s: %s", pendente.chave, resultado)

@@ -6,7 +6,7 @@ from conftest import FakeJira, achado, config_teste, contexto, saida, textos_dos
 
 from revisor_ia import decisao
 from revisor_ia.config import STATUS_DEVOLUCAO
-from revisor_ia.constantes import Etapa, Resultado, SituacaoVerificacao
+from revisor_ia.constantes import Etapa, ResultadoRevisao, SituacaoVerificacao
 from revisor_ia.jira import ErroJira, adf_para_texto
 from revisor_ia.modelos import Metricas
 from revisor_ia.publicador import ComentarioPublico, FalhaComentario, montar_comentario, publicar_revisao
@@ -19,7 +19,7 @@ DEVOLVE = decisao.MSG_SERA_DEVOLVIDO
 def rodada_so_de_revisao(jira, config, ctx, resposta):
     """Como o ciclo faz numa rodada só de revisão: publica e, se a revisão reprovar, a decisão fecha."""
     resultado = publicar_revisao(jira, config, ctx, resposta, decisao.aviso_de_devolucao(config, True))
-    veredito = Veredito(Etapa.REVISAO, resultado, reprova=resultado == Resultado.GRAVE)
+    veredito = Veredito(Etapa.REVISAO, resultado, reprova=resultado == ResultadoRevisao.GRAVE)
     return decisao.fechar(jira, config, ctx.chave, Vereditos([veredito])) if veredito.reprova else resultado
 
 
@@ -416,14 +416,14 @@ def test_publicar_revisao_nunca_transiciona():
     jira = FakeJira()
     config = config_teste(devolver=True)
     r = publicar_revisao(jira, config, contexto(), saida([achado(gravidade="grave")]), DEVOLVE)
-    assert r == Resultado.GRAVE
+    assert r == ResultadoRevisao.GRAVE
     assert jira.transicionados == []
     assert DEVOLVE in textos_dos_comentarios(jira)[-1]
 
 
 def test_publicar_revisao_sem_grave_e_ok_e_nao_mostra_o_aviso():
     jira = FakeJira()
-    assert publicar_revisao(jira, config_teste(), contexto(), saida(), "AVISO-X") == Resultado.OK
+    assert publicar_revisao(jira, config_teste(), contexto(), saida(), "AVISO-X") == ResultadoRevisao.OK
     assert "AVISO-X" not in textos_dos_comentarios(jira)[-1]
 
 

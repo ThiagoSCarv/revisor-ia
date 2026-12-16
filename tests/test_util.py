@@ -1,4 +1,4 @@
-from revisor_ia.constantes import Gravidade, Resultado
+from revisor_ia.constantes import Decisao, Gravidade
 from revisor_ia.util import achados_de, commit_curto, truncar
 
 
@@ -17,4 +17,4 @@ def test_achados_de_filtra_pela_gravidade():
 
 
 def test_enums_valem_como_texto():
-    assert Resultado.OK == "ok" and f"{Gravidade.MEDIO}" == "medio"
+    assert Decisao.OK == "ok" and f"{Gravidade.MEDIO}" == "medio"

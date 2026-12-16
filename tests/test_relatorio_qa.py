@@ -17,6 +17,7 @@ from revisor_ia.relatorio_qa import (
     VEREDITO_APROVADO,
     VEREDITO_INCOMPLETO,
     ExecucaoDoTester,
+    ExecucoesDoTeste,
     evidencias_validas,
     montar_comentario_qa,
     montar_relatorio,
@@ -356,3 +357,21 @@ def test_symlink_dentro_da_pasta_apontando_para_fora_e_descartado(tmp_path):
     (pasta / "ok.png").write_bytes(b"x")
     resultado = saida_teste([achado_teste(evidencias=["link.png", "ok.png"])])
     assert evidencias_validas([rodada(saida_tester=resultado)], pasta) == [(pasta / "ok.png").resolve()]
+
+
+def test_execucoes_do_teste_reprovam_com_achado_alto_de_qualquer_tester():
+    execucoes = ExecucoesDoTeste([rodada("admin", saida_teste()),
+                                  rodada("permissoes", saida_teste([achado_teste("alta")]))])
+    assert execucoes.reprova() and execucoes.completo()
+
+
+def test_execucoes_do_teste_sem_saida_de_um_tester_nao_estao_completas():
+    execucoes = ExecucoesDoTeste([rodada("admin", saida_teste()), rodada("permissoes", None, falha="não rodou")])
+    assert not execucoes.reprova() and not execucoes.completo()
+    assert [teste.papel for teste in execucoes] == ["admin", "permissoes"]
+
+
+def test_execucoes_do_teste_dao_as_evidencias_de_dentro_da_pasta(tmp_path):
+    (tmp_path / "a.png").write_bytes(b"png")
+    execucoes = ExecucoesDoTeste([rodada("admin", saida_teste([achado_teste("alta", evidencias=["a.png"])]))])
+    assert execucoes.evidencias(tmp_path) == [(tmp_path / "a.png").resolve()]

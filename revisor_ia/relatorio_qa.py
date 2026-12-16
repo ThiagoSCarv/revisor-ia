@@ -6,8 +6,8 @@ comentário traz o veredito do teste, a contagem por gravidade, os achados mais 
 a devolução é `decisao.fechar`.
 """
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import adf
@@ -75,6 +75,24 @@ def evidencias_validas(testes: list[ExecucaoDoTester], pasta: Path) -> list[Path
             if dentro and caminho not in validas:
                 validas.append(caminho)
     return validas
+
+
+@dataclass
+class ExecucoesDoTeste:
+    """As sessões do teste de usuário da rodada (os testers, ou o ERP que não subiu), na ordem em que rodaram."""
+    itens: list[ExecucaoDoTester] = field(default_factory=list)
+
+    def reprova(self) -> bool:
+        return reprova(self.itens)
+
+    def completo(self) -> bool:
+        return resultado_completo(self.itens)
+
+    def evidencias(self, pasta: Path) -> list[Path]:
+        return evidencias_validas(self.itens, pasta)
+
+    def __iter__(self) -> Iterator[ExecucaoDoTester]:
+        return iter(self.itens)
 
 
 def _achados_ordenados(testes: list[ExecucaoDoTester]) -> list[tuple[str, dict]]:

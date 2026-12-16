@@ -25,8 +25,13 @@ from .constantes import LIMITE_MENSAGEM_ERRO
 from .preparador import ErroGit, Git, limpar_worktree
 from .vigia import Pendente
 
-SINAIS_DE_INFRA = ("Could not resolve dependencies", "Could not transfer artifact", "Connection refused",
-                   "UnknownHostException", "No space left on device")
+# Comparados sem diferenciar maiúsculas: Maven, npm, rede, disco e o banco do ERP, nada que a branch controle.
+SINAIS_DE_INFRA = tuple(sinal.lower() for sinal in (
+    "Could not resolve dependencies", "Could not transfer artifact", "Connection refused", "UnknownHostException",
+    "No space left on device", "ENOTFOUND", "EAI_AGAIN", "ETIMEDOUT", "ECONNRESET", "ECONNREFUSED", "ENOSPC",
+    "failed, reason:", "Communications link failure", "connect timed out", "NoRouteToHostException",
+    "Access denied for user",
+))
 PADRAO_RODADA = re.compile(r"[a-z0-9][a-z0-9-]*")
 DIGITOS_DA_DATA = 14  # AAAAMMDDhhmmss
 APELIDO_NA_REDE = "erp"
@@ -66,7 +71,8 @@ class ErpNaoSubiu(FalhaDoErp):
 
 def classificar_falha(log: str) -> type[FalhaDoErp]:
     """`Infra` quando o log tem sinal de rede, dependência ou disco; senão, a culpa é da branch."""
-    if any(sinal in log for sinal in SINAIS_DE_INFRA):
+    minusculo = log.lower()
+    if any(sinal in minusculo for sinal in SINAIS_DE_INFRA):
         return Infra
     return ErpNaoSubiu
 

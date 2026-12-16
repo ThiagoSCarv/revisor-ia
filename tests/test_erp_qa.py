@@ -22,6 +22,17 @@ CONFIG_ERP = config_teste(banco_host="192.0.2.10", banco_schema="erp", banco_usu
     "Caused by: java.net.ConnectException: Connection refused",
     "Caused by: java.net.UnknownHostException: artifactory.interno",
     "npm ERR! nospc ENOSPC: No space left on device, write",
+    "npm ERR! code ENOSPC\nnpm ERR! syscall write\nnpm ERR! ENOSPC: no space left on device, write",
+    "npm ERR! request to https://registry.npmjs.org/x failed, reason: getaddrinfo ENOTFOUND registry.npmjs.org",
+    "npm ERR! errno EAI_AGAIN",
+    "npm ERR! code ETIMEDOUT",
+    "npm ERR! network read ECONNRESET",
+    "Error: connect ECONNREFUSED 10.0.0.5:443",
+    "com.mysql.cj.jdbc.exceptions.CommunicationsException: Communications link failure",
+    "java.net.SocketTimeoutException: Connect timed out",
+    "Caused by: java.net.NoRouteToHostException: No route to host",
+    "java.sql.SQLException: Access denied for user 'orq'@'10.0.0.9' (using password: YES)",
+    "caused by: java.net.connectexception: CONNECTION REFUSED",
 ])
 def test_sinal_de_infra_no_log_e_infra(sinal):
     assert erp_qa.classificar_falha(f"linha antes\n{sinal}\nlinha depois") is erp_qa.Infra

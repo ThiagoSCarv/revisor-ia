@@ -188,10 +188,19 @@ def test_porta_do_erp_qa_vem_do_ambiente():
     assert carregar({"REVISOR_PORTA_ERP_QA": "8191"}).porta_erp_qa == 8191
 
 
-@pytest.mark.parametrize("valor", [None, "", "abc", "0", "-1"])
+@pytest.mark.parametrize("valor", [None, "", "abc", "0", "-1", "65536", "99999"])
 def test_porta_do_erp_qa_ausente_ou_invalida_vale_8090(valor):
     ambiente = {} if valor is None else {"REVISOR_PORTA_ERP_QA": valor}
     assert carregar(ambiente).porta_erp_qa == 8090
+
+
+@pytest.mark.parametrize(("valor", "esperado"), [("1", 1), ("65535", 65535), ("65536", 3306), ("70000", 3306)])
+def test_porta_do_banco_fora_de_1_a_65535_vale_o_padrao(valor, esperado):
+    assert carregar({"REVISOR_BANCO_PORTA": valor}).banco_porta == esperado
+
+
+def test_porta_do_erp_qa_no_limite_vale():
+    assert carregar({"REVISOR_PORTA_ERP_QA": "65535"}).porta_erp_qa == 65535
 
 
 def test_credenciais_teste_tem_as_senhas_do_banco_e_das_contas():

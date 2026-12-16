@@ -35,6 +35,7 @@ TIMEOUT_AGENTE_S = 1800
 IMAGEM_AGENTE = "revisor-ia-agente:fase1"
 IMAGEM_ERP_QA = "revisor-ia-erp-qa:fase1"
 PORTA_ERP_QA_PADRAO = 8090
+PORTA_MAXIMA = 65535
 VOLUME_TRABALHO = "revisor-trabalho"
 DIR_CLONE = "/repo"
 DIR_WORKTREE = "/trabalho/wt"
@@ -251,6 +252,12 @@ def _inteiro_positivo(ambiente, nome: str, padrao: int) -> int:
     return valor if valor > 0 else padrao
 
 
+def _porta(ambiente, nome: str, padrao: int) -> int:
+    """Uma porta TCP de 1 a 65535; fora disso, ou ausente, o padrão."""
+    valor = _inteiro_positivo(ambiente, nome, padrao)
+    return valor if valor <= PORTA_MAXIMA else padrao
+
+
 def _chaves(ambiente, nome: str) -> tuple[str, ...]:
     chaves = tuple(parte.strip().upper() for parte in _valor(ambiente, nome).split(",") if parte.strip())
     invalidas = [chave for chave in chaves if not PADRAO_CHAVE.fullmatch(chave)]
@@ -293,7 +300,7 @@ def carregar(ambiente=None) -> Configuracao:
         arquivos_segredo=_arquivos_segredo(amb),
         teste_usuario=_so_true_liga(amb, "REVISOR_TESTE_USUARIO"),
         banco_host=_valor(amb, "REVISOR_BANCO_HOST"),
-        banco_porta=_inteiro_positivo(amb, "REVISOR_BANCO_PORTA", BANCO_PORTA_PADRAO),
+        banco_porta=_porta(amb, "REVISOR_BANCO_PORTA", BANCO_PORTA_PADRAO),
         banco_schema=_valor(amb, "REVISOR_BANCO_SCHEMA"),
         banco_usuario=_valor(amb, "REVISOR_BANCO_USUARIO"),
         banco_senha=_valor(amb, "REVISOR_BANCO_SENHA"),
@@ -306,5 +313,5 @@ def carregar(ambiente=None) -> Configuracao:
         maven_settings=_valor(amb, "REVISOR_MAVEN_SETTINGS"),
         timeout_teste_s=_inteiro_positivo(amb, "REVISOR_TIMEOUT_TESTE_S", TIMEOUT_TESTE_S_PADRAO),
         max_turns_teste=_inteiro_positivo(amb, "REVISOR_MAX_TURNS_TESTE", MAX_TURNS_TESTE_PADRAO),
-        porta_erp_qa=_inteiro_positivo(amb, "REVISOR_PORTA_ERP_QA", PORTA_ERP_QA_PADRAO),
+        porta_erp_qa=_porta(amb, "REVISOR_PORTA_ERP_QA", PORTA_ERP_QA_PADRAO),
     )

@@ -1,9 +1,15 @@
 import json
+import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from revisor_ia.config import DIR_RODADA_TESTER
+from revisor_ia.prompts_qa import ARQUIVO_DA_SESSAO
+
 RAIZ = Path(__file__).resolve().parents[1]
 CREDENCIAIS = {"CLAUDE_CODE_OAUTH_TOKEN", "REVISOR_JIRA_TOKEN", "REVISOR_BITBUCKET_TOKEN"}
+TESTER = RAIZ / "tester"
+VERSAO_EXATA = re.compile(r"\d+\.\d+\.\d+")
 
 
 def test_compose_fixa_o_nome_dos_volumes_e_nao_monta_disco_do_host():
@@ -111,3 +117,52 @@ def test_exemplo_de_ambiente_traz_os_catalogos_vazios_e_a_porta_do_novnc():
                    (RAIZ / "revisor.env.exemplo").read_text(encoding="utf-8").splitlines()
                    if "=" in linha and not linha.lstrip().startswith("#"))
     assert valores["REVISOR_DIR_CATALOGOS"] == "" and valores["REVISOR_PORTA_NOVNC"] == "6080"
+
+
+def texto_do_tester(nome):
+    return (TESTER / nome).read_text(encoding="utf-8")
+
+
+def json_do_tester(nome):
+    return json.loads(texto_do_tester(nome))
+
+
+def test_kit_do_tester_fixa_versoes_exatas():
+    dependencias = json_do_tester("package.json")["dependencies"]
+    assert set(dependencias) == {"@playwright/test", "@playwright/mcp", "mysql2"}
+    assert all(VERSAO_EXATA.fullmatch(versao) for versao in dependencias.values())
+
+
+def test_lock_do_tester_casa_com_o_package_json():
+    lock = json_do_tester("package-lock.json")["packages"]
+    dependencias = json_do_tester("package.json")["dependencies"]
+    assert lock[""]["dependencies"] == dependencias
+    assert {nome: lock[f"node_modules/{nome}"]["version"] for nome in dependencias} == dependencias
+
+
+def test_playwright_do_tester_roda_visivel_e_guarda_as_evidencias():
+    texto = texto_do_tester("playwright.config.ts")
+    for trecho in ("headless: false", "video: 'retain-on-failure'", "screenshot: 'on'", "trace: 'retain-on-failure'",
+                   "baseURL: process.env.QA_ERP_URL", "process.env.QA_PASTA_RODADA", "workers: 1", "open: 'never'"):
+        assert trecho in texto
+    assert "headless: true" not in texto
+
+
+def test_mcp_do_playwright_abre_o_navegador_visivel_e_grava_na_rodada():
+    servidor = json_do_tester("mcp-playwright.json")["mcpServers"]["playwright"]
+    argumentos = servidor["args"]
+    assert "--headless" not in argumentos and "PLAYWRIGHT_MCP_HEADLESS" not in servidor.get("env", {})
+    assert servidor["command"] == "/opt/tester/node_modules/.bin/playwright-mcp"
+    assert argumentos[argumentos.index("--output-dir") + 1].startswith(f"{DIR_RODADA_TESTER}/")
+    assert argumentos[argumentos.index("--storage-state") + 1] == ARQUIVO_DA_SESSAO
+
+
+def test_settings_do_tester_nao_libera_qualquer_comando():
+    dados = json_do_tester("settings-tester.json")
+    assert dados["disableAllHooks"] is True
+    permitidos = dados["permissions"]["allow"]
+    assert {"Bash(npx playwright test:*)", "Bash(node consultar.mjs:*)", "mcp__playwright__*", "Read",
+            f"Edit(/{DIR_RODADA_TESTER}/**)"} <= set(permitidos)
+    assert [regra for regra in permitidos if regra in ("Bash", "Bash(*)", "Edit", "Write")] == []
+    assert "Bash(*)" not in texto_do_tester("settings-tester.json")
+    assert {"Read(//proc/**)", "Read(//home/**)", "Read(//tmp/**)"} <= set(dados["permissions"]["deny"])

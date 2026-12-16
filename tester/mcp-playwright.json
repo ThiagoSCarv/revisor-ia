@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "playwright": {
+      "command": "/opt/tester/node_modules/.bin/playwright-mcp",
+      "args": [
+        "--browser", "chromium",
+        "--isolated",
+        "--storage-state", "/tmp/sessao.json",
+        "--output-dir", "/rodada/mcp",
+        "--viewport-size", "1600x900"
+      ]
+    }
+  }
+}

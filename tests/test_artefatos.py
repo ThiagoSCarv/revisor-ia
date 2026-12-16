@@ -15,6 +15,7 @@ RAIZ = Path(__file__).resolve().parents[1]
 CREDENCIAIS = {"CLAUDE_CODE_OAUTH_TOKEN", "REVISOR_JIRA_TOKEN", "REVISOR_BITBUCKET_TOKEN"}
 TESTER = RAIZ / "tester"
 VERSAO_EXATA = re.compile(r"\d+\.\d+\.\d+")
+SENHA_COM_VALOR = re.compile(r"\b[A-Z_]*(SENHA|PASSWORD|TOKEN)[A-Z_]*\s*=\s*['\"]?[^\s'\"$]")
 NODE = shutil.which("node")
 precisa_do_node = pytest.mark.skipif(NODE is None, reason="node não está instalado nesta máquina")
 
@@ -204,3 +205,45 @@ def test_consultar_recusa_escrita_sem_abrir_conexao():
     resultado = rodar_node(str(TESTER / "consultar.mjs"), "DELETE FROM CF_PERMISSAO_ATRIBUICAO")
     assert resultado.returncode == 2 and resultado.stdout == ""
     assert "consulta recusada: só SELECT, WITH, SHOW, EXPLAIN" in resultado.stderr
+
+
+def test_imagem_do_tester_usa_a_base_do_playwright_da_mesma_versao():
+    base = re.search(r"^FROM mcr\.microsoft\.com/playwright:v(\d+\.\d+\.\d+)-noble$", texto_do_tester("Dockerfile"),
+                     re.MULTILINE)
+    assert base is not None
+    assert base.group(1) == json_do_tester("package.json")["dependencies"]["@playwright/test"]
+
+
+def test_imagem_do_tester_fixa_o_claude_e_roda_sem_root():
+    texto = texto_do_tester("Dockerfile")
+    assert "ARG CLAUDE_CODE_VERSAO" in texto and 'test -n "$CLAUDE_CODE_VERSAO"' in texto
+    assert '"@anthropic-ai/claude-code@${CLAUDE_CODE_VERSAO}"' in texto
+    assert "useradd --uid 10001" in texto and "USER 10001" in texto
+    assert "npm ci --ignore-scripts" in texto
+    assert 'ENTRYPOINT ["/opt/tester/entrypoint.sh"]' in texto
+
+
+def test_vnc_do_tester_e_so_de_olhar_e_so_no_localhost_do_container():
+    texto = texto_do_tester("subir-tela.sh")
+    [linha] = [linha for linha in texto.splitlines() if linha.startswith("x11vnc ")]
+    assert {"-viewonly", "-localhost"} <= set(linha.split())
+    assert "Xvfb :99 " in texto and "websockify --web /usr/share/novnc 6080 localhost:5900" in texto
+    assert texto.rstrip().endswith('exec "$@"')
+    assert texto_do_tester("entrypoint.sh").rstrip().endswith('exec /opt/tester/subir-tela.sh claude "$@"')
+
+
+def test_entrypoint_cria_a_sessao_vazia_que_o_mcp_carrega():
+    texto = texto_do_tester("entrypoint.sh")
+    assert f"printf '{{\"cookies\":[],\"origins\":[]}}' >{ARQUIVO_DA_SESSAO}" in texto
+
+
+def test_scripts_do_tester_saem_com_fim_de_linha_lf():
+    assert "*.sh text eol=lf" in texto_do_tester(".gitattributes").splitlines()
+    assert [nome for nome in ("subir-tela.sh", "entrypoint.sh") if b"\r" in (TESTER / nome).read_bytes()] == []
+
+
+def test_kit_do_tester_nao_tem_senha_com_valor():
+    assert SENHA_COM_VALOR.search("QA_SENHA=abc123")
+    arquivos = [arquivo for arquivo in TESTER.iterdir() if arquivo.is_file()]
+    assert [arquivo.name for arquivo in arquivos if SENHA_COM_VALOR.search(arquivo.read_text(encoding="utf-8"))] == []
+    assert "password: process.env.QA_BANCO_SENHA" in texto_do_tester("consultar.mjs")

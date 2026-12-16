@@ -44,6 +44,8 @@ em modo só de olhar.
 | B-D7 | Windows e Linux. A janela é `CREATE_NEW_CONSOLE` no Windows. No Linux com `DISPLAY` ou `WAYLAND_DISPLAY`, é o primeiro de `konsole --nofork`, `kitty`, `alacritty` e `xterm`: só terminais que esperam a sessão acabar (o `x-terminal-emulator` não existe no CachyOS e, no Debian, costuma ser o `gnome-terminal`, que devolve na hora). Sem tela ou sem terminal, roda sem janela e loga um aviso. O preparo da máquina é só `scripts/preparar-maquina.ps1`; no Linux, o README lista os mesmos comandos. | O Thiago testa de ponta a ponta no Linux antes de mandar para o Cauã. |
 | B-D8 | Nenhum valor novo de enum. `Infra` é exceção. `ErpNaoSubiu` vira achado bloqueante, com resultado `ResultadoTeste.TESTE_REPROVADO`. | Com as etapas desacopladas, a tentativa é contada por `Ciclo._falha_local` e a desistência por `Ciclo._desistir`. `Resultado.INFRA` e `ERP_NAO_SUBIU`, do plano antigo, não são necessários. |
 
+| B-D9 | **Saída de rede restrita para o tester.** A rede da rodada `revisor-qa-<rodada>` é `--internal` (sem saída). Um container de saída por rodada, `revisor-saida-<rodada>` (imagem `revisor-ia-saida-qa`: tinyproxy + socat), fica na rede `bridge` e na rede da rodada com o apelido `saida`: o tinyproxy libera só `CONNECT api.anthropic.com:443`, e o socat encaminha `saida:3306` para o MySQL de `REVISOR_BANCO_HOST:REVISOR_BANCO_PORTA`. O tester fica só na rede da rodada, com `HTTPS_PROXY=http://saida:8888`, `NO_PROXY=erp,localhost,127.0.0.1` e `QA_BANCO_HOST=saida`. O ERP sobe na `bridge` (precisa do Artifactory, do npm e do banco, e é ali que a porta é publicada) e entra na rede da rodada com o apelido `erp`. | O tester executa código Node (o `.spec.ts` que escreve; o MCP), e esse código lê `process.env`, onde está o `CLAUDE_CODE_OAUTH_TOKEN`. Sem saída livre, um chamado hostil não consegue mandar o token, a senha da persona ou o usuário de leitura para fora. O navegador do tester não tem saída nenhuma. |
+
 ### Variáveis novas
 
 | Variável | Padrão | Regra |
@@ -185,12 +187,23 @@ também quando a revisão deu `FALHA` ou `TETO_PASSOS`: uma etapa não depende d
   imagem base.
 - A porta é publicada só em `127.0.0.1` (`--publish 127.0.0.1:<porta>:8080`).
 - O log do ERP (`ErpNaoSubiu.log`) é texto da branch: passa por `util.neutralizar` e pela conferência de
-  credenciais antes de virar achado (B4/B5).
+  credenciais antes de virar achado (B4/B5). A conferência inclui o `<username>` e o `<password>` de cada
+  `<server>` do `settings.xml`: um `pom.xml` hostil pode imprimir o token no log e falhar de propósito.
+- Na dúvida entre culpa da branch e infraestrutura, é `Infra` (não devolve): teto esgotado com o container vivo,
+  OOM, Docker que não responde e log vazio são `Infra`. Dependência inexistente declarada pela branch
+  (`Could not resolve dependencies`) também cai em `Infra` e termina em desistência, não em reprovação: risco
+  aceito.
 
 ### Riscos aceitos
 
-1. **Sem isolamento de rede**, como no revisor. Uma injeção de prompt no chamado pode vazar o login da persona e
-   o usuário de leitura do MySQL. As duas são credenciais de dev e teste.
+1. **Conluio entre a branch e o chamado.** O tester só sai pelo container de saída (B-D9), mas alcança o ERP, que
+   roda a branch e tem saída livre. Uma branch hostil que escute numa porta e repasse para fora, combinada com
+   um chamado hostil que mande o tester enviar o token a essa porta, vaza o token. Exige controlar o código da
+   branch (um dev da casa). O revisor, que não executa código, continua com saída livre, como hoje.
+1b. **O tester executa código no container** (o `.spec.ts` que escreve e o MCP do Playwright).
+   `settings-tester.json` sem `Bash(*)` e com `deny` de leitura é só para o modelo não tentar; a barreira é o
+   container (uid 10001, `--cap-drop ALL`, sem socket do Docker, sem tokens do Jira e do Bitbucket) mais a saída
+   restrita. `browser_run_code_unsafe` fica bloqueada mesmo assim.
 2. **A branch roda no container do ERP, como root, com a senha de escrita do `.137`,** que o `AtualizarErp`
    precisa. É o mesmo que acontece quando um dev sobe a branch. O `-e NOME` só tira a senha da linha de comando
    do host: ela continua visível em `docker inspect` e dentro do container.

@@ -1,19 +1,16 @@
 """Fechamento de uma rodada: junta os vereditos das etapas que rodaram e decide se o chamado volta.
 
-É o único lugar que transiciona o chamado no Jira. Cada etapa só publica o que achou e devolve um `Veredito`;
-assim cada uma roda sozinha, e o classificador escolhe quais entram na rodada.
+É o único lugar que transiciona o chamado no Jira. Cada etapa só publica o que achou e devolve um `Veredito`
+(`rodada.py`); assim cada uma roda sozinha, e o classificador escolhe quais entram na rodada.
 """
 
 import logging
-from dataclasses import dataclass, field
 
 from .config import STATUS_DEVOLUCAO, Configuracao
 from .constantes import Etapa, Resultado
 from .jira import ErroJira
-from .modelos import Chamado, RevisaoAnterior
-from .preparador import Preparo
 from .publicador import ComentarioPublico, FalhaComentario, comentar, comentario_aviso
-from .vigia import Pendente
+from .rodada import Veredito, Vereditos
 
 MSG_SERA_DEVOLVIDO = f"O chamado será devolvido para {STATUS_DEVOLUCAO}."
 MSG_SOMBRA = "Modo sombra: o chamado não foi devolvido."
@@ -28,37 +25,6 @@ log = logging.getLogger("revisor_ia")
 
 class TransicaoInexistente(Exception):
     pass
-
-
-@dataclass(frozen=True)
-class Veredito:
-    """O que uma etapa decidiu. `resultado` é o da etapa (gravado por ela); `completo` falso quando ela não chegou
-    a um resultado (falha, teto de passos, credencial na saída): sem reprovação, a rodada fica INCOMPLETO."""
-    etapa: str
-    resultado: str
-    reprova: bool
-    completo: bool = True
-    saida: dict | None = None
-
-
-@dataclass
-class Rodada:
-    """O que toda etapa recebe. `etapas` é a escolha do classificador; `vereditos` guarda os das etapas que já
-    rodaram nesta rodada (uma etapa pode usá-los como contexto, nunca como pré-requisito)."""
-    pendente: Pendente
-    chamado: Chamado
-    preparo: Preparo
-    anterior: RevisaoAnterior | None
-    etapas: tuple[str, ...]
-    vereditos: list[Veredito] = field(default_factory=list)
-
-    @property
-    def decide_agora(self) -> bool:
-        """Só uma etapa na rodada: o comentário dela já diz o que acontece com o chamado."""
-        return len(self.etapas) == 1
-
-    def veredito(self, etapa: str) -> Veredito | None:
-        return next((v for v in self.vereditos if v.etapa == etapa), None)
 
 
 def devolucao_ligada(config: Configuracao) -> bool:
@@ -108,12 +74,12 @@ def _comentar_decisao(jira, config: Configuracao, chave: str, reprovam: list[Ver
         log.warning("comentário da decisão de %s não saiu: %s", chave, erro)
 
 
-def fechar(jira, config: Configuracao, chave: str, vereditos: list[Veredito]) -> str:
+def fechar(jira, config: Configuracao, chave: str, vereditos: Vereditos) -> str:
     """Resultado da rodada. Com mais de uma etapa, a reprovação ganha um comentário próprio com a decisão (os das
     etapas disseram `MSG_DECISAO_NO_FIM`); com uma só, o comentário da etapa já disse o que acontece."""
-    reprovam = [v for v in vereditos if v.reprova]
+    reprovam = vereditos.reprovados()
     if not reprovam:
-        return Resultado.OK if all(v.completo for v in vereditos) else Resultado.INCOMPLETO
+        return Resultado.OK if vereditos.completos() else Resultado.INCOMPLETO
     if len(vereditos) > 1:
         _comentar_decisao(jira, config, chave, reprovam)
     if not devolucao_ligada(config):

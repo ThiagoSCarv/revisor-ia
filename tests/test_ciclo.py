@@ -8,7 +8,8 @@ from revisor_ia import ciclo as ciclo_modulo
 from revisor_ia.banco import Banco
 from revisor_ia.ciclo import Ciclo, trava
 from revisor_ia.constantes import Etapa, Resultado
-from revisor_ia.decisao import MSG_DECISAO_NO_FIM, Veredito
+from revisor_ia.decisao import MSG_DECISAO_NO_FIM
+from revisor_ia.rodada import Veredito
 from revisor_ia.jira import ErroJira
 from revisor_ia.modelos import Metricas
 from revisor_ia.publicador import ComentarioPublico, FalhaComentario
@@ -58,6 +59,9 @@ class EtapaTesteFalsa:
             raise self.erro
         resultado = Resultado.TESTE_REPROVADO if self.reprova else Resultado.TESTE_OK
         return Veredito(Etapa.TESTE_USUARIO, resultado, self.reprova, self.completo)
+
+    def gravado(self, pendente):
+        return None
 
 
 def decisao_da_rodada(banco, chave="PROJ-1"):

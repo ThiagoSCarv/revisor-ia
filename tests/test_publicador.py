@@ -13,6 +13,7 @@ from revisor_ia.constantes import Etapa, Resultado
 from revisor_ia.jira import ErroJira, adf_para_texto
 from revisor_ia.modelos import Metricas
 from revisor_ia.preparar_banco import MSG_BANCO_NAO_DEVOLVIDO
+from revisor_ia.rodada import Veredito, Vereditos
 from revisor_ia.publicador import (LIMITE_ANEXO_BYTES, ComentarioPublico, Contexto, FalhaComentario, anexar_evidencias,
                                    comentario_aviso, credencial_vazada, montar_comentario, separar_evidencias,
                                    evidencias_publicaveis, nome_da_evidencia, publicar_revisao,
@@ -31,8 +32,8 @@ def contexto(**campos):
 def rodada_so_de_revisao(jira, config, ctx, resposta):
     """Como o ciclo faz numa rodada só de revisão: publica e, se a revisão reprovar, a decisão fecha."""
     resultado = publicar_revisao(jira, config, ctx, resposta, decisao.aviso_de_devolucao(config, True))
-    veredito = decisao.Veredito(Etapa.REVISAO, resultado, reprova=resultado == Resultado.GRAVE)
-    return decisao.fechar(jira, config, ctx.chave, [veredito]) if veredito.reprova else resultado
+    veredito = Veredito(Etapa.REVISAO, resultado, reprova=resultado == Resultado.GRAVE)
+    return decisao.fechar(jira, config, ctx.chave, Vereditos([veredito])) if veredito.reprova else resultado
 
 
 def test_sem_grave_comenta_roteiro_e_regressao_e_anexa_os_achados():

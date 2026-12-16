@@ -10,10 +10,11 @@ from . import preparador, publicador
 from .agente import FalhaAgente, LimiteUso, TetoPassos
 from .config import LIMITE_DIFF_CARACTERES, PREFIXO_AGENTE, TENTATIVAS_AGENTE, locais
 from .constantes import Etapa, Resultado
-from .decisao import Rodada, Veredito, aviso_de_devolucao
+from .decisao import aviso_de_devolucao
 from .modelos import Metricas, RegistroRevisao
 from .prompt import montar_prompt
 from .revisor import revisar
+from .rodada import Rodada, Veredito
 from .verificador import verificar
 
 log = logging.getLogger("revisor_ia")

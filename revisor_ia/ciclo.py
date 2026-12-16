@@ -14,10 +14,10 @@ from . import decisao, preparador, publicador, vigia
 from .agente import ErroDocker, LimiteUso, remover_orfaos
 from .config import TENTATIVAS_POR_CHAMADO, locais
 from .constantes import Etapa, Modo, Resultado
-from .decisao import Rodada
 from .etapa_revisao import EtapaRevisao
 from .jira import ErroJira
 from .revisor import revisar
+from .rodada import Rodada, Vereditos
 from .verificador import verificar
 
 log = logging.getLogger("revisor_ia")
@@ -182,11 +182,10 @@ class Ciclo:
             self._bloquear(pendente, publico)
             raise
 
-    def _gravados(self, pendente: vigia.Pendente) -> list:
-        """Vereditos das etapas que já terminaram nesta rodada; cada etapa expõe `gravado(pendente)`."""
-        gravados = (executor.gravado(pendente) for executor in self.executores.values()
-                    if hasattr(executor, "gravado"))
-        return [veredito for veredito in gravados if veredito]
+    def _gravados(self, pendente: vigia.Pendente) -> Vereditos:
+        """Vereditos das etapas que já terminaram nesta rodada."""
+        gravados = (executor.gravado(pendente) for executor in self.executores.values())
+        return Vereditos([veredito for veredito in gravados if veredito])
 
     def processar(self, pendente: vigia.Pendente) -> None:
         chamado = self.jira.chamado(pendente.chave)
@@ -213,7 +212,7 @@ class Ciclo:
             raise ValueError(f"etapa sem executor no ciclo: {', '.join(faltando)}")
         rodada = Rodada(pendente, chamado, preparo, anterior, etapas)
         for etapa in etapas:
-            rodada.vereditos.append(self.executores[etapa](rodada))
+            rodada.vereditos.adicionar(self.executores[etapa](rodada))
         try:
             resultado = decisao.fechar(self.jira, self.config, pendente.chave, rodada.vereditos)
         except publicador.ComentarioPublico as erro:

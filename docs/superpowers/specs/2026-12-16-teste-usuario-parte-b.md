@@ -50,8 +50,8 @@ em modo só de olhar.
 |---|---|---|
 | `REVISOR_JANELAS` | desligado | só `true` liga |
 | `REVISOR_PORTA_ERP_QA` | 8090 | inteiro positivo |
-| `REVISOR_PORTA_NOVNC` | 6080 | inteiro positivo |
-| `REVISOR_DIR_CATALOGOS` | — | obrigatória com o teste ligado; caminho absoluto de pasta existente |
+| `REVISOR_PORTA_NOVNC` | 6080 | inteiro positivo; inválido cai no padrão, como as outras portas |
+| `REVISOR_DIR_CATALOGOS` | — | obrigatória com o teste ligado e `REVISOR_ATIVO=true`; caminho absoluto de pasta existente. Conferida por `Configuracao.exigir_catalogos()`, logo depois de `exigir_credenciais_teste()` |
 
 ## 3. Componentes
 
@@ -72,8 +72,26 @@ Conteúdo fixo do kit do tester:
 - `mcp-playwright.json`: `@playwright/mcp` **sem** `--headless`, com saída na pasta da rodada.
 - `settings-tester.json`: `disableAllHooks: true`. Permite `Bash(npx playwright test:*)`,
   `Bash(node consultar.mjs:*)`, `mcp__playwright__*` e `Read`/`Write`/`Edit`. Sem `Bash(*)`.
-- `consultar.mjs`: recusa o que não começar por `SELECT`, `WITH`, `SHOW` ou `EXPLAIN`; usa `QA_BANCO_*`;
-  devolve no máximo 200 linhas.
+- `consultar.mjs`: recusa o que não começar por `SELECT`, `WITH`, `SHOW` ou `EXPLAIN` e o que começar por `/*!`
+  ou `/*+`; um comando só, transação `READ ONLY`, `MAX_EXECUTION_TIME` de 30 s, TLS obrigatório; usa
+  `QA_BANCO_*`; devolve no máximo 200 linhas. A trava de verdade é o usuário só de leitura (no MySQL 8, `WITH`
+  pode preceder `UPDATE`/`DELETE`).
+- Layout no container: kit em `/opt/tester` (pasta de trabalho da sessão, porque as permissões de
+  `npx playwright test` e `node consultar.mjs` dependem dela), `NODE_PATH=/opt/tester/node_modules`, rodada em
+  `/rodada`, catálogos em `/catalogos`. `subir-tela.sh` sobe Xvfb, x11vnc (`-localhost -viewonly`) e websockify,
+  com logs em `/tmp`; `entrypoint.sh` cria a sessão vazia e chama o `claude`.
+- Login do MCP: o MCP nunca recebe a senha. O tester escreve `entrar.spec.ts`, que faz o login por
+  `process.env` e grava a sessão em `/tmp/sessao.json`; o MCP roda com `--isolated --storage-state` nesse arquivo.
+- Evidências: cada caso roda com `--output=/rodada/resultados/<id>` (o Playwright apaga o `outputDir` a cada
+  execução) e o relatório HTML com `open: 'never'`.
+- `settings-tester.json`: escrita liberada só por `Edit(//rodada/**)`; `deny` de leitura em `/proc`, `/home`,
+  `/tmp` e pastas do sistema.
+- Versões fixas em 16/12: `@playwright/test` 1.66.0, imagem `mcr.microsoft.com/playwright:v1.66.0-noble`,
+  `@playwright/mcp` 0.0.87 (mesmo Chromium, revisão 1259), `mysql2` 3.27.0. Pacotes do apt (xvfb, x11vnc,
+  novnc, websockify) sem versão fixa.
+- `schema_planejador.json` tem também `perguntas`, que alimenta a seção "Perguntas sem gabarito" do
+  `relatorio_qa`; o `plano_md` termina com `## Permissões`. As tags `<preparo_do_banco>` e `<revisao_de_codigo>`
+  entram em `util.TAGS_DO_PROMPT`.
 - Prompts: admin faz a Fase 1 como admin e a Fase 2 editando o perfil **"TESTE - CAUÃ PERMISSÕES"** pela tela,
   com print e `consultar` em `CF_PERMISSAO_ATRIBUICAO`. Permissões entra como a persona e lê
   `permissoes-aplicadas.md`. Todos têm `Nunca altere um expect para o teste passar.` e só leem a senha por
@@ -190,8 +208,8 @@ também quando a revisão deu `FALHA` ou `TETO_PASSOS`: uma etapa não depende d
   - `headless: false` no `playwright.config.ts`;
   - `mcp-playwright.json` sem `--headless`;
   - `settings-tester.json` sem `Bash(*)`;
-  - `view_only=1` na URL do noVNC;
-  - portas publicadas só em `127.0.0.1`;
+  - `view_only=1` na URL do noVNC (B4, junto com `comando_tester`);
+  - portas publicadas só em `127.0.0.1` (B3 para o ERP, B4 para o tester);
   - nenhuma senha com valor na linha de comando, nem no `preparar-maquina.ps1`.
 - Com `REVISOR_TESTE_USUARIO=false`, a suíte atual passa sem mudança.
 - O primeiro teste real é o passo do Cauã, descrito no critério de pronto.
@@ -220,3 +238,7 @@ B1, B2 e B3 não dependem uma da outra e podem ir para sub-agentes em paralelo.
    `br.com.controlese.jetty.StartApp`, a porta 8080 e o `/wicket` como sinal de pronto; o build
    (`-Dskip.angular.build`, `npm run build:prod`, plugin de git no `pom.xml`, `.npmrc` com token); 6 GB de
    memória; fuso (`-Duser.timezone`).
+5. Os títulos das seções do relatório do "DESIGN §8": até chegarem, os prompts usam Resumo, Casos, Achados e
+   Dados não limpos (`prompts_qa.SECOES_DO_RELATORIO`, tirados do `schema_tester.json`).
+6. Confirmar que o perfil "TESTE - CAUÃ PERMISSÕES" existe no banco de dev e que os uuids das permissões aparecem
+   no código da branch, como o prompt do planejador supõe.

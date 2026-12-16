@@ -102,9 +102,16 @@ class ExecutarEmJanela:
         visor = [sys.executable, "-m", "revisor_ia.visor", nome, str(arquivo_prompt), str(arquivo_saida),
                  "--", *para_stream_json(comando)]
         processo = self.terminal.abrir(visor, ambiente)
-        if not self._terminou(processo):
-            return self._expirou(processo, nome, ambiente)
-        return ler_saida(arquivo_saida)
+        try:
+            return self._desfecho(processo, arquivo_saida)
+        finally:
+            remover_container(nome, ambiente)  # janela fechada à mão deixa o container vivo; `rm -f` é inofensivo
+
+    def _desfecho(self, processo, arquivo_saida: Path) -> tuple[int | None, str, str]:
+        if self._terminou(processo):
+            return ler_saida(arquivo_saida)
+        self.terminal.encerrar(processo)
+        return None, "", mensagem_de_timeout(self.timeout_s)
 
     def _terminou(self, processo) -> bool:
         try:
@@ -112,11 +119,6 @@ class ExecutarEmJanela:
         except subprocess.TimeoutExpired:
             return False
         return True
-
-    def _expirou(self, processo, nome: str, ambiente: dict[str, str]) -> tuple[None, str, str]:
-        self.terminal.encerrar(processo)
-        remover_container(nome, ambiente)
-        return None, "", mensagem_de_timeout(self.timeout_s)
 
 
 def executor_de(config, terminal_encontrado=terminal_disponivel):

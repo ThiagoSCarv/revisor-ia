@@ -14,6 +14,14 @@ RESULTADO = {"type": "result", "subtype": "success", "num_turns": 3, "total_cost
 POSICAO_PROMPT, POSICAO_SAIDA = 4, 5  # [python, -m, revisor_ia.visor, titulo, prompt, saida, --, comando...]
 
 
+@pytest.fixture(autouse=True)
+def removidos(monkeypatch):
+    """Troca o `docker rm -f` por um falso que grava os nomes dos containers removidos."""
+    nomes = []
+    monkeypatch.setattr(janela, "remover_container", lambda nome, ambiente: nomes.append(nome))
+    return nomes
+
+
 class ProcessoFalso:
     def __init__(self, demora):
         self.demora = demora
@@ -114,8 +122,9 @@ def test_janela_devolve_o_result_como_o_stdout_do_modo_sem_janela():
     assert codigo == 0 and estruturada == {"ok": True} and metricas.passos == 3
 
 
-def test_janela_fechada_a_mao_vira_falha_do_agente_sem_travar():
+def test_janela_fechada_a_mao_vira_falha_do_agente_sem_travar_e_remove_o_container(removidos):
     assert executar(TerminalFalso(fim=None)) == (None, "", janela.MSG_JANELA_FECHADA)
+    assert removidos == ["revisor-agente-x-t1"]
 
 
 def test_sessao_sem_result_devolve_o_codigo_e_o_erro_do_visor():
@@ -128,9 +137,7 @@ def test_sessao_sem_result_e_sem_erro_diz_que_faltou_o_result():
     assert executar(terminal) == (0, "", janela.MSG_SEM_RESULTADO)
 
 
-def test_timeout_encerra_a_janela_e_remove_o_container(monkeypatch):
-    removidos = []
-    monkeypatch.setattr(janela, "remover_container", lambda nome, ambiente: removidos.append(nome))
+def test_timeout_encerra_a_janela_e_remove_o_container(removidos):
     terminal = TerminalFalso(demora=True)
     codigo, saida_padrao, saida_erro = executar(terminal, timeout_s=60)
     assert codigo is None and saida_padrao == "" and saida_erro == agente.mensagem_de_timeout(60)

@@ -14,7 +14,8 @@ from . import adf
 from .constantes import GRAVIDADES_QUE_DEVOLVEM, GravidadeTeste, StatusCaso
 from .modelos import Metricas
 from .preparar_banco import PreparoBanco
-from .publicador import GRAVIDADES_DO_ANEXO, Contexto, nome_da_evidencia, nome_do_relatorio_qa
+from .publicador import GRAVIDADES_DO_ANEXO, Contexto
+from .publicador_teste import nome_da_evidencia, nome_do_relatorio_qa
 from .util import achados_de, commit_curto
 
 MAX_ACHADOS_NO_COMENTARIO = 5

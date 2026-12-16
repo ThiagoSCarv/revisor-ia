@@ -12,7 +12,7 @@ from .config import (CODIGO_CONFIGURACAO_INVALIDA, CODIGO_LOTE_COM_FALHA, FORMAT
 from .jira import ClienteJira, ErroJira
 from .modelos import Metricas, RegistroRevisao
 from .prompt import montar_prompt
-from .publicador import credencial_vazada
+from .credenciais import credencial_vazada
 from .agente import ErroDocker, FalhaAgente, LimiteUso, TetoPassos, remover_orfaos
 from .revisor import revisar
 from .verificador import verificar

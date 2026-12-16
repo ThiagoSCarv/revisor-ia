@@ -44,7 +44,8 @@ Nada disso está ligado no ciclo ainda. Com `REVISOR_TESTE_USUARIO=false` (padr�
 
 | Módulo | O que faz |
 |---|---|
-| `publicador.py` | publica sem transicionar; anexo binário com limite de 20 MB; evidência só de dentro da pasta da rodada; `publicar_teste_usuario`; varredura de vazamento ampliada (zip do trace, senha escapada em JSON/HTML) |
+| `publicador_teste.py` | publica sem transicionar; anexo binário com limite de 20 MB; evidência só de dentro da pasta da rodada; `publicar_teste_usuario` |
+| `credenciais.py` | varredura de vazamento ampliada (zip do trace, senha escapada em JSON/HTML) |
 | `config.py` | 15 variáveis novas do teste (banco, contas de teste, Maven). Senha de teste com menos de 6 caracteres é recusada na partida, porque daria falso positivo de vazamento |
 | `banco_erp.py` | `BancoErp` (PyMySQL ≥ 1.2, TLS obrigatório): ler a versão, listar e apagar acima de uma versão, com rollback se apagar um número de linhas diferente do listado |
 | `migracao.py` | blocos novos da branch em relação à master, colisão de número com a master e checagem de idempotência (o `claude -p` usa o `schema_migracao.json`) |

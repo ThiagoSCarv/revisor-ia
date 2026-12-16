@@ -11,6 +11,20 @@ def comando(nome="revisor-agente-x"):
     return agente.comando_docker(config_teste(), nome, SCHEMA_COMPACTO)
 
 
+def test_para_stream_json_troca_o_formato_e_acrescenta_verbose():
+    original = comando()
+    linha = agente.para_stream_json(original)
+    texto = " ".join(linha)
+    assert "--output-format stream-json --verbose" in texto
+    assert "--output-format json" not in texto
+    assert len(linha) == len(original) + 1
+    assert " ".join(original).count("--output-format json") == 1
+
+
+def test_nome_do_container_sai_do_comando():
+    assert agente.nome_do_container(comando("revisor-agente-PROJ-1-t2")) == "revisor-agente-PROJ-1-t2"
+
+
 def test_comando_docker_isola_o_agente():
     linha = comando()
     texto = " ".join(linha)

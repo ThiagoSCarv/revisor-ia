@@ -4,6 +4,7 @@ from conftest import config_teste
 
 from revisor_ia import __main__ as principal
 from revisor_ia.config import CODIGO_CONFIGURACAO_INVALIDA, INTERVALO_CICLO_S, INTERVALO_INATIVO_S
+from revisor_ia.constantes import Etapa
 
 
 class EventoFalso:
@@ -152,3 +153,11 @@ def test_main_com_arquivo_fora_de_utf8_devolve_2(tmp_path, monkeypatch):
     _arquivo_de_ambiente(tmp_path, monkeypatch, "")
     (tmp_path / "revisor.env").write_bytes("REVISOR_PROJETO=MÁQUINA\n".encode("latin-1"))
     assert principal.main() == CODIGO_CONFIGURACAO_INVALIDA
+
+
+def test_revisao_e_verificacao_usam_o_executor_escolhido(monkeypatch):
+    executor = object()
+    monkeypatch.setattr(principal, "executor_de", lambda config: executor)
+    etapa = principal.executores(config_teste(), None, None, None)[Etapa.REVISAO]
+    assert etapa.revisar.keywords == {"executar": executor}
+    assert etapa.verificar.keywords == {"executar": executor}

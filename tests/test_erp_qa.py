@@ -1,4 +1,7 @@
+import http.client
 import os
+from dataclasses import dataclass
+from urllib.error import HTTPError, URLError
 
 import pytest
 from conftest import config_teste
@@ -49,3 +52,91 @@ def test_urls_do_erp_dentro_da_rede_e_no_host():
     assert erp_qa.urls_do_erp(config_teste()) == erp_qa.UrlsDoErp(interna="http://erp:8080",
                                                                    externa="http://127.0.0.1:8090")
     assert erp_qa.urls_do_erp(config_teste(porta_erp_qa=8191)).externa == "http://127.0.0.1:8191"
+
+
+URL = "http://127.0.0.1:8090/wicket"
+
+
+class RelogioFalso:
+    """Tempo de mentira: `dormir` só avança o `agora`."""
+
+    def __init__(self):
+        self.agora = 0.0
+        self.dormidas = []
+
+    def relogio(self):
+        return erp_qa.Relogio(agora=lambda: self.agora, dormir=self._dormir)
+
+    def _dormir(self, segundos):
+        self.dormidas.append(segundos)
+        self.agora += segundos
+
+
+@dataclass
+class RespostaFalsa:
+    status: int
+    fechada: bool = False
+
+    def close(self):
+        self.fechada = True
+
+
+class AbrirFalso:
+    """No lugar do `urlopen`: cada chamada usa a próxima resposta (status ou exceção); a última se repete."""
+
+    def __init__(self, *respostas):
+        self.respostas = list(respostas)
+        self.pedidos = []
+        self.abertas = []
+
+    def __call__(self, url, timeout):
+        self.pedidos.append((url, timeout))
+        resposta = self.respostas.pop(0) if len(self.respostas) > 1 else self.respostas[0]
+        if isinstance(resposta, BaseException):
+            raise resposta
+        self.abertas.append(RespostaFalsa(resposta))
+        return self.abertas[-1]
+
+
+def test_pronto_quando_o_wicket_responde_200():
+    tempo, abrir = RelogioFalso(), AbrirFalso(URLError("recusada"), URLError("recusada"), 200)
+    assert erp_qa.aguardar_pronto(URL, 600, abrir=abrir, relogio=tempo.relogio())
+    assert abrir.pedidos == [(URL, 5)] * 3
+    assert tempo.dormidas == [5, 5]
+
+
+def test_sem_resposta_ate_o_teto_nao_fica_pronto():
+    tempo, abrir = RelogioFalso(), AbrirFalso(URLError("recusada"))
+    assert not erp_qa.aguardar_pronto(URL, 600, abrir=abrir, relogio=tempo.relogio())
+    assert tempo.agora == 600 and len(abrir.pedidos) == 120
+
+
+def test_container_morto_para_a_espera_na_hora():
+    tempo, abrir = RelogioFalso(), AbrirFalso(200)
+    assert not erp_qa.aguardar_pronto(URL, 600, vivo=lambda: False, abrir=abrir, relogio=tempo.relogio())
+    assert abrir.pedidos == [] and tempo.dormidas == []
+
+
+def test_container_que_morre_no_meio_para_a_espera():
+    estados = iter([True, True, False])
+    tempo, abrir = RelogioFalso(), AbrirFalso(URLError("recusada"))
+    assert not erp_qa.aguardar_pronto(URL, 600, vivo=lambda: next(estados), abrir=abrir, relogio=tempo.relogio())
+    assert len(abrir.pedidos) == 2 and tempo.agora == 10
+
+
+@pytest.mark.parametrize("resposta", [
+    HTTPError(URL, 503, "Service Unavailable", {}, None),
+    URLError("conexão recusada"),
+    ConnectionResetError("reiniciada"),
+    http.client.RemoteDisconnected("fechou sem responder"),
+    TimeoutError("timed out"),
+    204,
+])
+def test_so_200_conta_como_pronto(resposta):
+    assert not erp_qa.responde_200(URL, AbrirFalso(resposta))
+
+
+def test_200_conta_como_pronto_e_fecha_a_resposta():
+    abrir = AbrirFalso(200)
+    assert erp_qa.responde_200(URL, abrir)
+    assert abrir.abertas[0].fechada

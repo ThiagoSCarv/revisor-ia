@@ -7,9 +7,15 @@ comando. O que `erp_no_ar` cria some no fim, mesmo com erro; o que sobrar de um 
 apaga no começo do ciclo seguinte.
 """
 
+import http.client
 import os
 import re
+import time
+import urllib.request
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from http import HTTPStatus
+from typing import Any
 
 from .config import PREFIXO_ERP, PREFIXO_REDE, Configuracao
 from .constantes import LIMITE_MENSAGEM_ERRO
@@ -21,6 +27,12 @@ PADRAO_RODADA = re.compile(r"[a-z0-9][a-z0-9-]*")
 DIGITOS_DA_DATA = 14  # AAAAMMDDhhmmss
 APELIDO_NA_REDE = "erp"
 PORTA_INTERNA = 8080
+TETO_BOOT_S = 600
+INTERVALO_PRONTO_S = 5
+TIMEOUT_PEDIDO_S = 5
+CAMINHO_PRONTO = "/wicket"
+# Sem proxy: um HTTP_PROXY da máquina mandaria o pedido a 127.0.0.1 para o proxy.
+ABRIR_SEM_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
 
 
 class FalhaDoErp(Exception):
@@ -79,3 +91,42 @@ class UrlsDoErp:
 def urls_do_erp(config: Configuracao) -> UrlsDoErp:
     return UrlsDoErp(interna=f"http://{APELIDO_NA_REDE}:{PORTA_INTERNA}",
                      externa=f"http://127.0.0.1:{config.porta_erp_qa}")
+
+
+@dataclass(frozen=True)
+class Relogio:
+    """O tempo da espera; os testes trocam por um que não espera de verdade."""
+    agora: Callable[[], float] = time.monotonic
+    dormir: Callable[[float], None] = time.sleep
+
+
+RELOGIO_REAL = Relogio()
+
+
+def _status(url: str, abrir: Callable[..., Any]) -> int:
+    resposta = abrir(url, timeout=TIMEOUT_PEDIDO_S)
+    resposta.close()
+    return int(resposta.status)
+
+
+def responde_200(url: str, abrir: Callable[..., Any] = ABRIR_SEM_PROXY) -> bool:
+    """Só 200 conta: 404, 503 do Jetty subindo, conexão recusada ou fechada e timeout são "ainda não"."""
+    try:
+        return _status(url, abrir) == HTTPStatus.OK
+    except (OSError, http.client.HTTPException):
+        return False
+
+
+def _tentativas(limite: float, vivo: Callable[[], bool], relogio: Relogio) -> Iterator[None]:
+    """Uma vez por tentativa, enquanto há tempo e o container vive; dorme entre uma tentativa e a seguinte."""
+    while relogio.agora() < limite and vivo():
+        yield
+        relogio.dormir(INTERVALO_PRONTO_S)
+
+
+def aguardar_pronto(url: str, teto_s: int, vivo: Callable[[], bool] = lambda: True,
+                    abrir: Callable[..., Any] = ABRIR_SEM_PROXY, relogio: Relogio = RELOGIO_REAL) -> bool:
+    """Espera `url` responder 200 por até `teto_s` segundos. Para na hora se `vivo()` ficar falso: um build que
+    quebrou não espera o teto."""
+    limite = relogio.agora() + teto_s
+    return any(responde_200(url, abrir) for _ in _tentativas(limite, vivo, relogio))

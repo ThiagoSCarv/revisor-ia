@@ -4,13 +4,14 @@ pronto.
 O container roda a imagem `revisor-ia-erp-qa` (`erp-qa/`): copia a fonte, montada só para leitura, compila e sobe
 o Jetty. A senha de escrita do banco chega por `-e NOME`, com o valor no ambiente do `docker` e nunca na linha de
 comando. O que `erp_no_ar` cria some no fim, mesmo com erro; o que sobrar de um crash, `agente.remover_orfaos`
-apaga no começo do ciclo seguinte.
+(containers e rede) e `limpar_sobras` (worktrees em `qa/`) apagam no começo do ciclo seguinte.
 """
 
 import contextlib
 import http.client
 import os
 import re
+import shutil
 import subprocess
 import time
 import urllib.request
@@ -33,6 +34,7 @@ SINAIS_DE_INFRA = tuple(sinal.lower() for sinal in (
     "Access denied for user",
 ))
 PADRAO_RODADA = re.compile(r"[a-z0-9][a-z0-9-]*")
+PASTA_QA = "qa"  # <dir_trabalho>/qa/<rodada>/: as worktrees do teste de usuário de uma rodada
 DIGITOS_DA_DATA = 14  # AAAAMMDDhhmmss
 APELIDO_NA_REDE = "erp"
 PORTA_INTERNA = 8080
@@ -136,7 +138,7 @@ class NomeDaRodada:
         return f"{PREFIXO_REDE}{self.valor}"
 
     def pasta_do_erp(self, dir_trabalho: str) -> str:
-        return os.path.join(dir_trabalho, "qa", self.valor, "erp")
+        return os.path.join(dir_trabalho, PASTA_QA, self.valor, "erp")
 
 
 @dataclass(frozen=True)
@@ -280,9 +282,35 @@ def _limpar(docker: Docker, git: Git, rodada: NomeDaRodada, pasta: str) -> None:
     """Container, worktree e rede, nessa ordem (a rede só sai sem container ligado). Nunca levanta, para não
     esconder o erro de quem chamou."""
     docker.tentar(["docker", "rm", "-f", rodada.container()])
+    _remover_worktree(git, pasta)
+    with contextlib.suppress(OSError):  # a pasta da rodada, se ficou vazia
+        os.rmdir(os.path.dirname(pasta))
+    docker.tentar(["docker", "network", "rm", rodada.rede()])
+
+
+def _remover_worktree(git: Git, pasta: str) -> None:
     with contextlib.suppress(ErroGit):
         limpar_worktree(git, pasta)
-    docker.tentar(["docker", "network", "rm", rodada.rede()])
+
+
+def _subpastas(pasta: str) -> list[str]:
+    if not os.path.isdir(pasta):
+        return []
+    return [os.path.join(pasta, nome) for nome in sorted(os.listdir(pasta))]
+
+
+def _limpar_pasta_da_rodada(git: Git, pasta: str) -> None:
+    for worktree in _subpastas(pasta):
+        _remover_worktree(git, worktree)
+    shutil.rmtree(pasta, ignore_errors=True)
+
+
+def limpar_sobras(git: Git) -> None:
+    """Apaga as worktrees e as pastas que rodadas interrompidas deixaram em `<dir_trabalho>/qa/`. Roda no começo
+    do ciclo, sob a trava e depois de `agente.remover_orfaos`: não há rodada no ar nem container montando a pasta.
+    Nunca levanta."""
+    for pasta in _subpastas(os.path.join(locais().dir_trabalho, PASTA_QA)):
+        _limpar_pasta_da_rodada(git, pasta)
 
 
 def _esperar_pronto(config: Configuracao, rodada: NomeDaRodada, docker: Docker, esperar) -> UrlsDoErp:

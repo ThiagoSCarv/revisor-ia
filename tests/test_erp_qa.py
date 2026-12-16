@@ -398,6 +398,31 @@ def test_sobra_de_rodada_interrompida_e_limpa_antes_de_subir(tmp_path, monkeypat
     assert not pasta_do_erp(tmp_path).exists()
 
 
+def test_fim_da_rodada_apaga_tambem_a_pasta_da_rodada(tmp_path, monkeypatch):
+    repo, head = repo_com_branch(tmp_path, monkeypatch)
+    with subir(repo, head, DockerFalso(), EsperarFalso()):
+        pass
+    assert not pasta_do_erp(tmp_path).parent.exists()
+    assert (tmp_path / "base" / "trabalho" / "qa").exists()
+
+
+def test_limpar_sobras_remove_worktrees_e_pastas_das_rodadas_interrompidas(tmp_path, monkeypatch):
+    repo, head = repo_com_branch(tmp_path, monkeypatch)
+    qa = tmp_path / "base" / "trabalho" / "qa"
+    repo.git("worktree", "add", "--detach", str(qa / "proj-1-1" / "erp"), head)
+    repo.git("worktree", "add", "--detach", str(qa / "proj-2-2" / "tester"), head)
+    (qa / "proj-3-3" / "erp").mkdir(parents=True)  # pasta solta, sem worktree registrada
+    erp_qa.limpar_sobras(repo.git)
+    assert list(qa.iterdir()) == []
+    assert "qa" not in repo.git("worktree", "list")
+
+
+def test_limpar_sobras_sem_pasta_qa_nao_faz_nada(tmp_path, monkeypatch):
+    repo, _ = repo_com_branch(tmp_path, monkeypatch)
+    erp_qa.limpar_sobras(repo.git)
+    assert not (tmp_path / "base" / "trabalho" / "qa").exists()
+
+
 def test_sem_revisor_dir_base_sobe_infra_sem_chamar_o_docker(tmp_path):
     repo = RepoTeste(tmp_path)
     docker = DockerFalso()

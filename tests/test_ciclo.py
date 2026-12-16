@@ -367,6 +367,16 @@ def test_ciclo_ativo_remove_orfaos_antes_de_revisar(cenario):
     assert chamadas == [1]
 
 
+def test_ciclo_ativo_limpa_a_worktree_do_erp_de_rodada_interrompida(cenario, tmp_path, monkeypatch):
+    monkeypatch.setenv("REVISOR_DIR_BASE", str(tmp_path / "base"))
+    repo = cenario[0]
+    sobra = tmp_path / "base" / "trabalho" / "qa" / "proj-1-20261214100000"
+    repo.git("worktree", "add", "--detach", str(sobra / "erp"), repo.head("master"))
+    ciclo(cenario, RevisarFalso(resultado_ok())).executar()
+    assert not sobra.exists()
+    assert str(sobra) not in repo.git("worktree", "list")
+
+
 def test_worktree_removida_depois_de_excecao_no_revisar(cenario):
     _, _, _, caminho = cenario
     with pytest.raises(RuntimeError):

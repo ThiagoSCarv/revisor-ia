@@ -1,7 +1,12 @@
 import json
+import os
 import re
+import shutil
+import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+import pytest
 
 from revisor_ia.config import DIR_RODADA_TESTER
 from revisor_ia.prompts_qa import ARQUIVO_DA_SESSAO
@@ -10,6 +15,8 @@ RAIZ = Path(__file__).resolve().parents[1]
 CREDENCIAIS = {"CLAUDE_CODE_OAUTH_TOKEN", "REVISOR_JIRA_TOKEN", "REVISOR_BITBUCKET_TOKEN"}
 TESTER = RAIZ / "tester"
 VERSAO_EXATA = re.compile(r"\d+\.\d+\.\d+")
+NODE = shutil.which("node")
+precisa_do_node = pytest.mark.skipif(NODE is None, reason="node não está instalado nesta máquina")
 
 
 def test_compose_fixa_o_nome_dos_volumes_e_nao_monta_disco_do_host():
@@ -166,3 +173,34 @@ def test_settings_do_tester_nao_libera_qualquer_comando():
     assert [regra for regra in permitidos if regra in ("Bash", "Bash(*)", "Edit", "Write")] == []
     assert "Bash(*)" not in texto_do_tester("settings-tester.json")
     assert {"Read(//proc/**)", "Read(//home/**)", "Read(//tmp/**)"} <= set(dados["permissions"]["deny"])
+
+
+def rodar_node(*argumentos):
+    return subprocess.run([NODE, *argumentos], capture_output=True, encoding="utf-8", timeout=60,
+                          env={"PATH": os.environ.get("PATH", "")})
+
+
+@precisa_do_node
+def test_consultar_aceita_so_leitura_depois_de_espacos_e_comentarios():
+    consultas = ["  select 1", "-- c\n/* x */\n# y\nWITH a AS (SELECT 1) SELECT * FROM a", "show tables",
+                 "EXPLAIN SELECT 1", "DELETE FROM CF_PERMISSAO_ATRIBUICAO", "/*!50000 DELETE FROM CF_X */ SELECT 1",
+                 "/* sem fim SELECT 1", "-- SELECT 1", "", "selected"]
+    script = (f"import {{ permitida }} from '{(TESTER / 'consultar.mjs').as_uri()}';"
+              "console.log(JSON.stringify(JSON.parse(process.argv[1]).map(permitida)));")
+    resultado = rodar_node("--input-type=module", "-e", script, "--", json.dumps(consultas))
+    assert json.loads(resultado.stdout) == [True] * 4 + [False] * 6
+
+
+@precisa_do_node
+def test_consultar_devolve_no_maximo_200_linhas():
+    script = (f"import {{ formatar }} from '{(TESTER / 'consultar.mjs').as_uri()}';"
+              "console.log(formatar(Array.from({ length: 205 }, (_, i) => ({ i }))));")
+    linhas = rodar_node("--input-type=module", "-e", script).stdout.strip().rsplit("\n", 1)
+    assert len(json.loads(linhas[0])) == 200 and linhas[1] == "(5 linhas a mais foram cortadas)"
+
+
+@precisa_do_node
+def test_consultar_recusa_escrita_sem_abrir_conexao():
+    resultado = rodar_node(str(TESTER / "consultar.mjs"), "DELETE FROM CF_PERMISSAO_ATRIBUICAO")
+    assert resultado.returncode == 2 and resultado.stdout == ""
+    assert "consulta recusada: só SELECT, WITH, SHOW, EXPLAIN" in resultado.stderr

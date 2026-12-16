@@ -125,10 +125,19 @@ def test_imagem_do_erp_fixa_maven_e_node_e_nao_leva_credencial():
 def test_subir_do_erp_monta_os_d_dentro_do_container_sem_imprimir_o_ambiente():
     texto = (RAIZ / "erp-qa/subir.sh").read_text(encoding="utf-8")
     for trecho in ("set -euo pipefail", "-Dfile.encoding=UTF-8", "RODAR_SCHEDULE=false",
-                   "AMBIENTE_DESENVOLVIMENTO=true", '-DDB_PASS="$DB_PASS"', "br.com.controlese.jetty.StartApp",
-                   "--exclude=.git"):
+                   "AMBIENTE_DESENVOLVIMENTO=true", "br.com.controlese.jetty.StartApp", "--exclude=.git"):
         assert trecho in texto, trecho
     assert "set -x" not in texto and "echo" not in texto and "printenv" not in texto
+
+
+def test_senha_do_banco_vai_ao_java_por_argfile_e_nunca_na_linha_de_comando():
+    texto = (RAIZ / "erp-qa/subir.sh").read_text(encoding="utf-8")
+    comando_java = texto[texto.index("exec java"):]
+    assert re.search(r'exec java @"?\$ARGFILE"?', comando_java)
+    assert "DB_PASS" not in comando_java and "DB_USER" not in comando_java and "DB_URL" not in comando_java
+    assert "umask 077" in texto and "mktemp /tmp/" in texto
+    assert "JAVA_TOOL_OPTIONS" not in texto and "JDK_JAVA_OPTIONS" not in texto
+    assert "-DDB_PASS=%s" in texto  # gravado no argfile pelo printf, um builtin que não vira processo
 
 
 def test_settings_xml_nunca_vai_para_a_fonte_do_erp():

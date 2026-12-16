@@ -196,6 +196,19 @@ def test_executar_uma_vez_sem_saida_mostra_o_erro_da_execucao():
         agente.executar_uma_vez(ExecutarFalso((None, "", "agente passou de 3600 s")), comando(), "p", {}, VALIDADOR)
 
 
+def test_comando_docker_monta_os_catalogos_so_para_leitura_quando_pedido():
+    linha = agente.comando_docker(config_teste(), "revisor-agente-x", SCHEMA_COMPACTO, catalogos="/srv/catalogos")
+    assert "-v /srv/catalogos:/catalogos:ro" in " ".join(linha)
+    assert "/catalogos" not in " ".join(comando())
+
+
+def test_executar_agente_leva_os_catalogos_ao_comando():
+    executar = ExecutarFalso(resultado_cli())
+    agente.executar_agente(config_teste(), "p", "revisor-agente-x", SCHEMA_COMPACTO, VALIDADOR, executar,
+                           catalogos="/srv/catalogos")
+    assert "/srv/catalogos:/catalogos:ro" in " ".join(executar.chamadas[0][0])
+
+
 def test_executar_uma_vez_com_imagem_ausente_e_erro_docker():
     with pytest.raises(agente.ErroDocker):
         agente.executar_uma_vez(ExecutarFalso((125, "", "Unable to find image")), comando(), "p", {}, VALIDADOR)

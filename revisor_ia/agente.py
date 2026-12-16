@@ -11,6 +11,7 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 
 from .config import (
+    DIR_CATALOGOS_AGENTE,
     DIR_TRABALHO_AGENTE,
     DIR_WORKTREE_AGENTE,
     IMAGEM_AGENTE,
@@ -86,13 +87,20 @@ def carregar_schema(nome: str) -> tuple[str, Draft202012Validator]:
     return json.dumps(schema, separators=(",", ":")), Draft202012Validator(schema)
 
 
-def comando_docker(config: Configuracao, nome: str, schema_compacto: str) -> list[str]:
+def _catalogos(catalogos: str | None) -> list[str]:
+    """Os catálogos do teste de usuário, só para leitura; o revisor e o verificador não os recebem."""
+    if not catalogos:
+        return []
+    return ["-v", f"{catalogos}:{DIR_CATALOGOS_AGENTE}:ro"]
+
+
+def comando_docker(config: Configuracao, nome: str, schema_compacto: str, catalogos: str | None = None) -> list[str]:
     return [
         "docker", "run", "--rm", "-i", "--name", nome,
         "--memory", "2g", "--memory-swap", "2g", "--pids-limit", "256", "--user", "10001:10001",
         "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
         "--tmpfs", "/home/agente:rw,uid=10001,gid=10001,size=256m",
-        "-v", f"{locais().origem_trabalho}:{DIR_TRABALHO_AGENTE}:ro", "-w", DIR_WORKTREE_AGENTE,
+        "-v", f"{locais().origem_trabalho}:{DIR_TRABALHO_AGENTE}:ro", *_catalogos(catalogos), "-w", DIR_WORKTREE_AGENTE,
         "-e", "CLAUDE_CODE_OAUTH_TOKEN", "-e", "LANG=C.UTF-8",
         IMAGEM_AGENTE,
         "claude", "-p", "--model", config.modelo, "--effort", config.effort,
@@ -223,12 +231,13 @@ def executar_uma_vez(executar, comando: list[str], prompt: str, ambiente: dict[s
 
 
 def executar_agente(config: Configuracao, prompt: str, nome: str, schema_compacto: str,
-                    validador: Draft202012Validator, executar=executar_docker) -> tuple[dict, Metricas]:
+                    validador: Draft202012Validator, executar=executar_docker,
+                    catalogos: str | None = None) -> tuple[dict, Metricas]:
     ambiente = ambiente_docker(config)
     total = Metricas()
     motivo = ""
     for tentativa in range(1, TENTATIVAS_AGENTE + 1):
-        comando = comando_docker(config, f"{nome}-t{tentativa}", schema_compacto)
+        comando = comando_docker(config, f"{nome}-t{tentativa}", schema_compacto, catalogos)
         codigo, saida_padrao, saida_erro = executar(comando, prompt, ambiente)
         if codigo in CODIGOS_ERRO_DOCKER:
             raise ErroDocker(truncar(saida_erro))

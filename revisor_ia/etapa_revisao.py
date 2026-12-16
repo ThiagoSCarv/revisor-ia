@@ -81,7 +81,7 @@ class EtapaRevisao:
         return self._publicar(rodada, contexto, verificacao.saida)
 
     def _publicar(self, rodada: Rodada, contexto, saida) -> Veredito:
-        aviso = aviso_de_devolucao(self.config, contexto.sombra, rodada.decide_agora)
+        aviso = aviso_de_devolucao(self.config, rodada.decide_agora)
         resultado = publicador.publicar_revisao(self.jira, self.config, contexto, saida, aviso)
         guardada = None if resultado == Resultado.CREDENCIAL else saida
         self._registrar(rodada, resultado, guardada, contexto.metricas)

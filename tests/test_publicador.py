@@ -30,9 +30,9 @@ def contexto(**campos):
 
 def rodada_so_de_revisao(jira, config, ctx, resposta):
     """Como o ciclo faz numa rodada só de revisão: publica e, se a revisão reprovar, a decisão fecha."""
-    resultado = publicar_revisao(jira, config, ctx, resposta, decisao.aviso_de_devolucao(config, ctx.sombra, True))
+    resultado = publicar_revisao(jira, config, ctx, resposta, decisao.aviso_de_devolucao(config, True))
     veredito = decisao.Veredito(Etapa.REVISAO, resultado, reprova=resultado == Resultado.GRAVE)
-    return decisao.fechar(jira, config, ctx.chave, ctx.sombra, [veredito]) if veredito.reprova else resultado
+    return decisao.fechar(jira, config, ctx.chave, [veredito]) if veredito.reprova else resultado
 
 
 def test_sem_grave_comenta_roteiro_e_regressao_e_anexa_os_achados():
@@ -357,13 +357,6 @@ def test_aviso_de_credencial_que_falha_ao_comentar_levanta_falha():
         rodada_so_de_revisao(jira, config_teste(), contexto(), saida_com_problema(TOKEN_OAUTH))
 
 
-def test_a_sombra_do_contexto_decide_a_devolucao():
-    jira = FakeJira()
-    resultado = rodada_so_de_revisao(jira, config_teste(devolver=True, sombra=False), contexto(sombra=True),
-                                 saida([achado("grave")]))
-    assert resultado == "grave_sem_devolucao" and jira.transicionados == []
-
-
 @pytest.mark.parametrize("status", [503, 0])
 def test_jira_fora_do_ar_ao_comentar_sobe_como_erro_jira(status):
     jira = FakeJira()
@@ -448,7 +441,7 @@ def test_publicar_revisao_sem_grave_e_ok_e_nao_mostra_o_aviso():
 
 def test_com_outras_etapas_na_rodada_a_revisao_diz_que_decide_no_fim():
     jira = FakeJira()
-    aviso = decisao.aviso_de_devolucao(config_teste(devolver=True), False, decide_agora=False)
+    aviso = decisao.aviso_de_devolucao(config_teste(devolver=True), decide_agora=False)
     publicar_revisao(jira, config_teste(devolver=True), contexto(), saida([achado(gravidade="grave")]), aviso)
     assert decisao.MSG_DECISAO_NO_FIM in textos_dos_comentarios(jira)[-1]
     assert jira.transicionados == []
@@ -456,7 +449,7 @@ def test_com_outras_etapas_na_rodada_a_revisao_diz_que_decide_no_fim():
 
 def test_na_sombra_nao_promete_devolucao_mesmo_com_outras_etapas():
     jira = FakeJira()
-    aviso = decisao.aviso_de_devolucao(config_teste(devolver=True), True, decide_agora=False)
+    aviso = decisao.aviso_de_devolucao(config_teste(devolver=True, sombra=True), decide_agora=False)
     publicar_revisao(jira, config_teste(), contexto(sombra=True), saida([achado(gravidade="grave")]), aviso)
     texto = textos_dos_comentarios(jira)[-1]
     assert "Modo sombra: o chamado não foi devolvido." in texto and decisao.MSG_DECISAO_NO_FIM not in texto

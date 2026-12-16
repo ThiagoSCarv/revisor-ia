@@ -164,13 +164,13 @@ class Ciclo:
             mensagem = MSG_RODADA_NAO_TERMINOU.format(erro=type(erro).__name__)
             if any(v.reprova for v in gravados):
                 try:
-                    resultado = decisao.fechar(self.jira, self.config, pendente.chave, self.config.sombra, gravados)
+                    resultado = decisao.fechar(self.jira, self.config, pendente.chave, gravados)
                 except publicador.ComentarioPublico as publico:
                     self._encerrar(pendente, etapas, publico.resultado or Resultado.ERRO_REPETIDO)
                     self._bloquear(pendente, publico)
                     raise
                 if len(gravados) == 1 and resultado != Resultado.DEVOLUCAO_FALHOU:
-                    destaque = decisao.aviso_de_devolucao(self.config, self.config.sombra, True)
+                    destaque = decisao.aviso_de_devolucao(self.config, True)
         # Ordem: decidir, gravar e só então comentar; um aviso público bloqueia com a rodada já fechada.
         self._encerrar(pendente, etapas, resultado)
         try:
@@ -215,7 +215,7 @@ class Ciclo:
         for etapa in etapas:
             rodada.vereditos.append(self.executores[etapa](rodada))
         try:
-            resultado = decisao.fechar(self.jira, self.config, pendente.chave, self.config.sombra, rodada.vereditos)
+            resultado = decisao.fechar(self.jira, self.config, pendente.chave, rodada.vereditos)
         except publicador.ComentarioPublico as erro:
             if erro.resultado:
                 self._encerrar(pendente, etapas, erro.resultado)

@@ -61,14 +61,14 @@ class Rodada:
         return next((v for v in self.vereditos if v.etapa == etapa), None)
 
 
-def devolucao_ligada(config: Configuracao, sombra: bool) -> bool:
-    return config.devolver and not sombra
+def devolucao_ligada(config: Configuracao) -> bool:
+    return config.devolver and not config.sombra
 
 
-def aviso_de_devolucao(config: Configuracao, sombra: bool, decide_agora: bool) -> str:
+def aviso_de_devolucao(config: Configuracao, decide_agora: bool) -> str:
     """O que o comentário de uma etapa que reprovou diz sobre a devolução. `decide_agora` é falso quando outras
     etapas ainda vão rodar na mesma rodada: aí quem fala da devolução é o comentário da decisão."""
-    if sombra:
+    if config.sombra:
         return MSG_SOMBRA
     if not config.devolver:
         return MSG_DESLIGADA
@@ -83,13 +83,13 @@ def devolver(jira, chave: str) -> None:
     raise TransicaoInexistente(f"{chave} não tem transição para {STATUS_DEVOLUCAO}")
 
 
-def _devolver_ou_avisar(jira, chave: str, sombra: bool) -> str:
+def _devolver_ou_avisar(jira, config: Configuracao, chave: str) -> str:
     try:
         devolver(jira, chave)
         return Resultado.DEVOLVIDO
     except (ErroJira, TransicaoInexistente):
         try:
-            comentar(jira, chave, comentario_aviso(sombra, MSG_DEVOLUCAO_FALHOU))
+            comentar(jira, chave, comentario_aviso(config.sombra, MSG_DEVOLUCAO_FALHOU))
         except (FalhaComentario, ErroJira):
             pass
         except ComentarioPublico as erro:
@@ -97,25 +97,25 @@ def _devolver_ou_avisar(jira, chave: str, sombra: bool) -> str:
         return Resultado.DEVOLUCAO_FALHOU
 
 
-def _comentar_decisao(jira, config: Configuracao, chave: str, sombra: bool, reprovam: list[Veredito]) -> None:
+def _comentar_decisao(jira, config: Configuracao, chave: str, reprovam: list[Veredito]) -> None:
     """Melhor esforço: o comentário de cada etapa já mostra o que ela achou. Perder este não pode impedir a
     devolução nem travar a desistência da rodada; comentário público e Jira fora do ar continuam subindo."""
     etapas = " e ".join(NOMES_DAS_ETAPAS.get(v.etapa, v.etapa) for v in reprovam)
     try:
-        comentar(jira, chave, comentario_aviso(sombra, MSG_DECISAO.format(etapas=etapas),
-                                               aviso_de_devolucao(config, sombra, True)))
-    except FalhaComentario:
-        log.warning("comentário da decisão de %s não saiu", chave)
+        comentar(jira, chave, comentario_aviso(config.sombra, MSG_DECISAO.format(etapas=etapas),
+                                               aviso_de_devolucao(config, True)))
+    except FalhaComentario as erro:
+        log.warning("comentário da decisão de %s não saiu: %s", chave, erro)
 
 
-def fechar(jira, config: Configuracao, chave: str, sombra: bool, vereditos: list[Veredito]) -> str:
+def fechar(jira, config: Configuracao, chave: str, vereditos: list[Veredito]) -> str:
     """Resultado da rodada. Com mais de uma etapa, a reprovação ganha um comentário próprio com a decisão (os das
     etapas disseram `MSG_DECISAO_NO_FIM`); com uma só, o comentário da etapa já disse o que acontece."""
     reprovam = [v for v in vereditos if v.reprova]
     if not reprovam:
         return Resultado.OK if all(v.completo for v in vereditos) else Resultado.INCOMPLETO
     if len(vereditos) > 1:
-        _comentar_decisao(jira, config, chave, sombra, reprovam)
-    if not devolucao_ligada(config, sombra):
+        _comentar_decisao(jira, config, chave, reprovam)
+    if not devolucao_ligada(config):
         return Resultado.REPROVADO_SEM_DEVOLUCAO
-    return _devolver_ou_avisar(jira, chave, sombra)
+    return _devolver_ou_avisar(jira, config, chave)

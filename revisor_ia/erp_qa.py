@@ -32,6 +32,7 @@ from .config import (
     locais,
 )
 from .constantes import LIMITE_MENSAGEM_ERRO
+from .novnc_qa import novnc_no_ar
 from .preparador import ErroGit, Git, limpar_worktree
 from .saida_qa import saida_no_ar
 from .vigia import Pendente
@@ -374,9 +375,11 @@ def _subir_erp(config: Configuracao, git: Git, head: str, rodada: NomeDaRodada, 
 def erp_no_ar(config: Configuracao, git: Git, head: str, rodada: NomeDaRodada, executar=subprocess.run,
               esperar=aguardar_pronto) -> Iterator[UrlsDoErp]:
     """A rodada no ar durante o `with`: a rede `revisor-qa-<rodada>` (`--internal`), a saída restrita
-    (`saida_qa`) e o ERP do commit `head`, que roda na `bridge` e entra na rede com o apelido `erp`. Sobe `Infra`
-    ou `ErpNaoSubiu` se não ficar pronto. Tudo sai no fim, também com erro."""
+    (`saida_qa`), o repasse do noVNC (`novnc_qa`, só com janelas) e o ERP do commit `head`, que roda na `bridge` e
+    entra na rede com o apelido `erp`. Sobe `Infra` ou `ErpNaoSubiu` se não ficar pronto. Tudo sai no fim, também
+    com erro."""
     docker = Docker(executar)
     pasta = _pasta_no_host(rodada)
-    with _rede_da_rodada(docker, git, rodada, pasta), saida_no_ar(config, rodada, docker):
+    with (_rede_da_rodada(docker, git, rodada, pasta), saida_no_ar(config, rodada, docker),
+          novnc_no_ar(config, rodada, docker)):
         yield _subir_erp(config, git, head, rodada, docker, pasta, esperar)

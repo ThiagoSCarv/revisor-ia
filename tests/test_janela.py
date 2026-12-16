@@ -178,6 +178,11 @@ def test_executor_do_tester_sem_janela_e_o_docker_com_o_teto_do_teste():
     assert executar.func is agente.executar_docker and executar.keywords == {"timeout_s": 3600}
 
 
+def test_executor_do_tester_com_janelas_e_sem_terminal_mantem_o_teto_do_teste():
+    executar = janela.executor_do_tester(config_teste(janelas=True, timeout_teste_s=3600), lambda: None)
+    assert executar.func is agente.executar_docker and executar.keywords == {"timeout_s": 3600}
+
+
 def test_executor_do_tester_com_janela_usa_o_teto_do_teste():
     executar = janela.executor_do_tester(config_teste(janelas=True, timeout_teste_s=3600), TerminalFalso)
     assert isinstance(executar, janela.ExecutarEmJanela) and executar.timeout_s == 3600

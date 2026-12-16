@@ -198,6 +198,10 @@ def test_rede_da_rodada_sem_saida_e_container_de_saida_sem_porta_publicada():
     assert "--publish" not in (RAIZ / "revisor_ia/saida_qa.py").read_text(encoding="utf-8")
 
 
+def test_novnc_do_host_e_so_de_olhar():
+    assert "view_only=1" in (RAIZ / "revisor_ia/novnc_qa.py").read_text(encoding="utf-8")
+
+
 def test_porta_publicada_so_em_127_e_senha_so_pelo_nome_no_codigo():
     fontes = "\n".join(p.read_text(encoding="utf-8") for p in sorted((RAIZ / "revisor_ia").glob("*.py")))
     publicadas = re.findall(r'"--publish",\s*f?"([^"]*)"', fontes)

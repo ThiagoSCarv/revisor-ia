@@ -1,7 +1,7 @@
 import http.client
 import os
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from urllib.error import HTTPError, URLError
 
 import pytest
@@ -430,6 +430,16 @@ def test_saida_que_nao_sobe_e_infra_sem_rodar_o_erp(tmp_path, monkeypatch):
         pytest.fail("o corpo do with não roda sem a saída no ar")
     assert [linha for linha in docker.linhas() if linha[-1] == "revisor-ia-erp-qa:fase1"] == []
     assert docker.resumo()[-2:] == ["rm -f", "network rm"]
+
+
+def test_com_janelas_o_erp_sobe_com_o_repasse_do_novnc_na_rede_da_rodada(tmp_path, monkeypatch):
+    repo, head = repo_com_branch(tmp_path, monkeypatch)
+    docker = DockerFalso()
+    novnc = RODADA.novnc()
+    with erp_qa.erp_no_ar(replace(CONFIG_ERP, janelas=True), repo.git, head, RODADA, executar=docker,
+                          esperar=EsperarFalso()):
+        assert ["docker", "network", "connect", REDE, novnc] in docker.linhas()
+    assert docker.linhas().count(["docker", "rm", "-f", novnc]) == 2
 
 
 def test_sobra_de_rodada_interrompida_e_limpa_antes_de_subir(tmp_path, monkeypatch):

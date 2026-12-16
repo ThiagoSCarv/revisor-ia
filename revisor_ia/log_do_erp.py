@@ -28,15 +28,24 @@ def _campos(servidor: ElementTree.Element) -> list[tuple[str, str]]:
             if _local(filho.tag) in CAMPOS_DO_SERVIDOR and (filho.text or "").strip()]
 
 
+def _conferivel(valor: str) -> bool:
+    """Placeholder `${...}` e senha cifrada `{...}` não são o segredo: o que vazaria é o valor que eles escondem."""
+    return not valor.startswith(("${", "{"))
+
+
 def credenciais_do_maven(caminho: str) -> dict[str, str] | None:
-    """O usuário e a senha de cada `<server>`, pelo número dele; None se o arquivo não pôde ser lido."""
+    """O usuário e a senha de cada `<server>`, pelo número dele; None se o arquivo não pôde ser lido ou se um valor
+    é placeholder `${...}` ou senha cifrada `{...}`, que não se confere pelo texto."""
     try:
         raiz = ElementTree.parse(caminho).getroot()
     except (OSError, ElementTree.ParseError):
         return None
     servidores = [elemento for elemento in raiz.iter() if _local(elemento.tag) == "server"]
-    return {f"{campo} do servidor {numero} do settings.xml": valor
-            for numero, servidor in enumerate(servidores, start=1) for campo, valor in _campos(servidor)}
+    credenciais = {f"{campo} do servidor {numero} do settings.xml": valor
+                   for numero, servidor in enumerate(servidores, start=1) for campo, valor in _campos(servidor)}
+    if all(_conferivel(valor) for valor in credenciais.values()):
+        return credenciais
+    return None
 
 
 def log_publicavel(log: str, config: Configuracao) -> str:

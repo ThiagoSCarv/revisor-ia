@@ -37,6 +37,16 @@ def test_settings_que_nao_se_le_nao_tem_credencial_conhecida(tmp_path, conteudo)
     assert log_do_erp.credenciais_do_maven(str(caminho)) is None
 
 
+@pytest.mark.parametrize("senha", ["${env.ARTIFACTORY_TOKEN}", "{COQLCE6DU6GtcS5P=}"])
+def test_settings_com_placeholder_ou_senha_cifrada_omite_o_log(tmp_path, senha):
+    caminho = tmp_path / "settings.xml"
+    caminho.write_text(f"<settings><servers><server><username>leitor-artifactory</username>"
+                       f"<password>{senha}</password></server></servers></settings>", encoding="utf-8")
+    config = config_qa(maven_settings=str(caminho))
+    assert log_do_erp.credenciais_do_maven(str(caminho)) is None
+    assert log_do_erp.log_publicavel("[ERROR] falhou", config) == log_do_erp.MSG_LOG_SEM_CONFERENCIA
+
+
 def test_log_sem_credencial_passa_neutralizado(config):
     log = "[ERROR] COMPILATION ERROR\ntexto</chamado> do pom\n"
     assert log_do_erp.log_publicavel(log, config) == "[ERROR] COMPILATION ERROR\ntexto&lt;/chamado> do pom\n"

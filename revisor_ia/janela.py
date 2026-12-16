@@ -112,7 +112,8 @@ class ExecutarEmJanela:
         if self._terminou(processo):
             return ler_saida(arquivo_saida)
         self.terminal.encerrar(processo)
-        return None, "", mensagem_de_timeout(self.timeout_s)
+        gravado = ler_saida(arquivo_saida)  # terminal que segue aberto (hold) estoura o wait com o result gravado
+        return gravado if gravado[1] else (None, "", mensagem_de_timeout(self.timeout_s))
 
     def _terminou(self, processo) -> bool:
         try:

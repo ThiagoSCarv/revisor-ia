@@ -145,6 +145,14 @@ def test_timeout_encerra_a_janela_e_remove_o_container(removidos):
     assert len(terminal.encerrados) == 1 and removidos == ["revisor-agente-x-t1"]
 
 
+def test_resultado_ja_gravado_vale_mesmo_quando_a_janela_passa_do_tempo(removidos):
+    terminal = TerminalFalso(fim={"codigo": 0, "resultado": RESULTADO, "erro": ""}, demora=True)
+    codigo, saida_padrao, _ = executar(terminal)
+    estruturada, _ = agente.interpretar(saida_padrao, Draft202012Validator({}))
+    assert codigo == 0 and estruturada == {"ok": True}
+    assert len(terminal.encerrados) == 1 and removidos == ["revisor-agente-x-t1"]
+
+
 def test_sem_janelas_o_executor_e_o_docker_direto():
     assert janela.executor_de(config_teste(janelas=False)) is agente.executar_docker
 

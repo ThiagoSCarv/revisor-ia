@@ -120,6 +120,19 @@ Para rodar direto na máquina (Windows), sem o `docker compose` para o orquestra
 A etapa de teste de usuário (`REVISOR_TESTE_USUARIO`) depende da parte B, que ainda não foi feita: deixe-a em
 `false`.
 
+## Teste de usuário (em construção)
+
+Na mesma rodada da revisão, o revisor vai preparar o banco de dev e subir o ERP da branch. Depois, testar a
+tarefa como um usuário real (Playwright visível no monitor) e publicar um relatório só, com prints e vídeo. A
+decisão de devolver fica para o fim.
+
+- **Parte A** (orquestrador: banco, migração, anexos, relatório, PyCharm): pronta, mas ainda **não ligada no
+  ciclo**. Com `REVISOR_TESTE_USUARIO=false`, o revisor funciona como antes.
+- **Parte B** (janelas, ERP em container, planejador e testers, ligação no ciclo): a fazer.
+
+Estado, perguntas em aberto e decisões tomadas: [`docs/teste-usuario/README.md`](docs/teste-usuario/README.md).
+Planos: `docs/superpowers/plans/2026-12-15-teste-usuario-parte-a.md` e `...-parte-b.md`.
+
 ## Testes
 
 ```bash

@@ -1,11 +1,11 @@
-"""Prepara o banco do ERP para subir a branch e o devolve à versão da master no fim.
+"""Prepara o banco do ERP para subir a branch e o devolve no fim.
 
 Antes de subir o ERP da branch, as linhas de CF_VERSAO_ERP acima da versão da master são apagadas, para que os
-blocos novos do AtualizarErp rodem. No fim (mesmo com erro ou Ctrl-C), com ou sem reset, a versão do banco é lida
-de novo: se ficou numa versão da branch (uma das novas, ou acima da master num banco que começou nela ou abaixo),
-as linhas acima da master são apagadas e o banco volta a ela. Banco que começou numa versão de outra branch
-volta só até ela: o que esta branch pôs por cima sai, a versão da outra fica.
-Se essa devolução falhar, vira aviso em falha_ao_devolver, nunca silêncio.
+blocos novos do AtualizarErp rodem. Se esse reset falhar, vira achado e a rodada segue sem ele. No fim (mesmo com
+erro ou Ctrl-C), a versão do banco é lida de novo e ele volta à master, ou à versão de outra branch em que estava
+antes da rodada. O fim só apaga linhas de versões desta branch (analise.novas): se acima do alvo houver linha de
+outra versão, de outro ERP ligado no mesmo banco, nada é apagado. Sem a versão do início, nada é apagado.
+Quando a devolução não acontece, vira aviso em falha_ao_devolver, nunca silêncio.
 """
 
 import logging
@@ -41,6 +41,12 @@ MSG_VERSAO_ALHEIA = (
     "banco. Nada foi apagado. Corrija à mão: apague só as linhas acima da última com VERSAO = '{alvo}' que tenham "
     "VERSAO desta branch ({novas}). Até isso ser feito, o ERP de outras branches sobe com as migrações desta."
 )
+MSG_INICIO_DESCONHECIDO = (
+    "ATENÇÃO: o banco do ERP NÃO foi devolvido: a versão dele antes da rodada não pôde ser lida, e no fim ele está "
+    f"na versão {{atual}}. Sem saber até onde voltar, nada foi apagado. Corrija à mão: em {TABELA_VERSAO}, apague "
+    "só as linhas acima da versão em que o banco estava antes da rodada que tenham VERSAO desta branch ({novas}). "
+    "Até isso ser feito, o ERP de outras branches sobe com as migrações desta."
+)
 
 
 @dataclass
@@ -50,7 +56,7 @@ class PreparoBanco:
     versao_inicial: versão vista antes de subir o ERP (a da master depois do reset); None se não foi lida.
     blocos_rodam: os blocos novos da branch tinham como rodar na subida (banco na master, abaixo dela ou numa
     versão nova da branch); é o que dá sentido ao conferir_versao.
-    devolucao_tentada: o fim tentou devolver o banco à master (apagou linhas, ou falhou ao ler ou apagar).
+    devolucao_tentada: o fim tentou apagar (apagou linhas, achou versão alheia, ou falhou ao ler ou apagar).
     """
     analise: AnaliseMigracao
     resetou: bool = False
@@ -111,8 +117,30 @@ def _alvo_da_devolucao(preparo: PreparoBanco, atual: str) -> str | None:
     return master if atual in analise.novas or acima_de(atual, master) else None
 
 
+def _sem_versao_inicial(preparo: PreparoBanco, banco: BancoErp) -> None:
+    """Sem a versão do início não dá para saber até onde voltar: nunca apaga; avisa se o fim passou da master."""
+    analise = preparo.analise
+    try:
+        atual = banco.versao_atual()
+    except BaseException as erro:
+        _avisar_sem_versao_inicial(preparo, VERSAO_DESCONHECIDA)
+        if not isinstance(erro, Exception):  # Ctrl-C: avisa e continua subindo
+            raise
+        return
+    if atual in analise.novas or acima_de(atual, analise.versao_master):
+        _avisar_sem_versao_inicial(preparo, atual)
+
+
+def _avisar_sem_versao_inicial(preparo: PreparoBanco, atual: str) -> None:
+    preparo.falha_ao_devolver = MSG_INICIO_DESCONHECIDO.format(atual=atual, novas=", ".join(preparo.analise.novas))
+    log.warning("%s", preparo.falha_ao_devolver)
+
+
 def _devolver(preparo: PreparoBanco, banco: BancoErp) -> None:
     """Decide pelo estado do fim: só apaga linhas de versões da branch (analise.novas); nunca grava versão."""
+    if preparo.versao_inicial is None:  # só sem reset: o reset grava a master como versão inicial
+        _sem_versao_inicial(preparo, banco)
+        return
     master = preparo.analise.versao_master
     alvo = preparo.versao_inicial if _de_outra_branch(preparo) else master
     try:
@@ -156,8 +184,9 @@ def _ler_versao_inicial(preparo: PreparoBanco, banco: BancoErp) -> None:
         atual = banco.versao_atual()
     except Exception as erro:
         preparo.achados.append(f"Não foi possível ler a versão do banco do ERP antes de subir a branch "
-                               f"({type(erro).__name__}): não dá para saber se os blocos novos vão rodar; no fim ele "
-                               f"é devolvido à versão da master ({master}) se ficar numa versão da branch.")
+                               f"({type(erro).__name__}): não dá para saber se os blocos novos vão rodar nem até "
+                               f"onde voltar, por isso no fim o banco não é devolvido à versão da master ({master}) "
+                               "automaticamente.")
         return
     preparo.versao_inicial = atual
     preparo.blocos_rodam = atual in analise.novas or not acima_de(atual, master)

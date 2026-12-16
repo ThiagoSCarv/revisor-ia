@@ -293,6 +293,34 @@ def test_sem_reset_com_leitura_falhando_vira_achado_e_aviso_de_nao_devolvido():
     assert "desconhecida" in preparo.falha_ao_devolver
 
 
+def test_leitura_inicial_falhando_e_fim_numa_versao_da_branch_nao_apaga_e_avisa():
+    banco = _BancoFalso(["206.1"], falhar_leitura=True)
+    with banco_preparado(_analise(), banco, NAO_IDEMPOTENTE) as preparo:
+        assert preparo.versao_inicial is None
+        banco.falhar_leitura = False
+        banco.acrescentar("206.2")
+    assert banco.exclusoes == 0
+    assert [linha.versao for linha in banco.linhas] == ["206.1", "206.2"]
+    assert preparo.devolucao_tentada is False
+    assert "206.2" in preparo.falha_ao_devolver and "não pôde ser lida" in preparo.falha_ao_devolver
+
+
+def test_leitura_inicial_falhando_e_fim_na_master_nao_avisa():
+    banco = _BancoFalso(["206.1"], falhar_leitura=True)
+    with banco_preparado(_analise(), banco, NAO_IDEMPOTENTE) as preparo:
+        banco.falhar_leitura = False
+    assert banco.exclusoes == 0
+    assert preparo.falha_ao_devolver is None
+
+
+def test_leitura_inicial_falhando_o_achado_nao_promete_devolver():
+    banco = _BancoFalso(["206.1"], falhar_leitura=True)
+    with banco_preparado(_analise(), banco, NAO_IDEMPOTENTE) as preparo:
+        pass
+    (achado_da_leitura,) = [achado for achado in preparo.achados if "ler a versão" in achado]
+    assert "não é devolvido" in achado_da_leitura
+
+
 def test_sem_mysql_e_oracle_nao_reseta():
     banco = _BancoFalso(["206.1", "206.5"])
     idempotencia = {"idempotente": True, "mysql_e_oracle": False,

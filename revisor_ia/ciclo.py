@@ -1,6 +1,5 @@
 import logging
 import os
-import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
@@ -11,27 +10,24 @@ except ImportError:  # Windows
     fcntl = None
     import msvcrt
 
-from . import preparador, publicador, vigia
-from .config import LIMITE_DIFF_CARACTERES, PREFIXO_AGENTE, TENTATIVAS_AGENTE, TENTATIVAS_POR_CHAMADO, locais
+from . import decisao, preparador, publicador, vigia
+from .agente import ErroDocker, LimiteUso, remover_orfaos
+from .config import TENTATIVAS_POR_CHAMADO, locais
+from .constantes import Etapa, Modo, Resultado
+from .decisao import Rodada
+from .etapa_revisao import EtapaRevisao
 from .jira import ErroJira
-from .modelos import Metricas, RegistroRevisao
-from .prompt import montar_prompt
-from .agente import ErroDocker, FalhaAgente, LimiteUso, TetoPassos, remover_orfaos
 from .revisor import revisar
 from .verificador import verificar
-from .constantes import Modo, Resultado
 
 log = logging.getLogger("revisor_ia")
 
 MSG_SEM_BRANCH = "Revisão não rodou: branch não encontrada (feature/, bugfix/ ou hotfix/{chave})."
 MSG_DIFF_VAZIO = "Revisão não rodou: diff vazio."
 MSG_SO_FORA_DA_REVISAO = " O diff só tinha arquivos que não entram na revisão: {arquivos}."
-MSG_FALHA = ("Revisão falhou: o agente não devolveu um resultado válido em {tentativas} tentativas. O chamado segue "
-             "sem revisão.")
 MSG_ERRO_REPETIDO = (f"Revisão não rodou: o mesmo erro se repetiu em {TENTATIVAS_POR_CHAMADO} ciclos; veja o log do "
                      "serviço.")
 ERROS_GLOBAIS = (LimiteUso, publicador.ComentarioPublico, ErroDocker)
-MSG_TETO = "Revisão não concluiu: teto de passos atingido ({passos} passos, custo equivalente US$ {custo:.2f})."
 MSG_BRANCH_AMBIGUA = ("Revisão não rodou: mais de uma branch aberta com a chave do chamado ({branches}). Deixe só "
                       "uma (apague ou mescle as outras) e mova o chamado de novo para teste.")
 
@@ -82,21 +78,30 @@ def agora_utc() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def etapas_padrao(config, chamado, preparo) -> tuple[str, ...]:
+    """Quais etapas rodam na rodada. Ponto de troca do classificador (fase 4). O teste de usuário entra aqui quando
+    a etapa dele for ligada no ciclo (B5)."""
+    return (Etapa.REVISAO,)
+
+
 class Ciclo:
     def __init__(self, config, banco, jira, git, revisar=revisar, verificar=verificar,
                  agora=agora_utc, caminho_worktree=None, arquivo_bloqueio=None,
-                 remover_orfaos=remover_orfaos):
+                 remover_orfaos=remover_orfaos, classificar=etapas_padrao, testar_usuario=None):
+        """`testar_usuario`: a etapa de teste de usuário (recebe a `Rodada`, devolve um `Veredito`)."""
         lugar = locais()
         self.config = config
         self.banco = banco
         self.jira = jira
         self.git = git
-        self.revisar = revisar
-        self.verificar = verificar
         self.agora = agora
-        self.caminho_worktree = caminho_worktree or lugar.dir_worktree
         self.arquivo_bloqueio = arquivo_bloqueio or lugar.arquivo_bloqueio
         self.remover_orfaos = remover_orfaos
+        self.classificar = classificar
+        self.executores = {Etapa.REVISAO: EtapaRevisao(config, banco, jira, git, revisar, verificar,
+                                                       caminho_worktree)}
+        if testar_usuario is not None:
+            self.executores[Etapa.TESTE_USUARIO] = testar_usuario
 
     def executar(self) -> None:
         if not self.config.ativo:
@@ -142,11 +147,11 @@ class Ciclo:
             raise
 
     def _falha_local(self, pendente: vigia.Pendente, erro: Exception) -> None:
-        log.exception("revisão de %s falhou", pendente.chave)
+        log.exception("rodada de %s falhou", pendente.chave)
         tentativas = self.banco.contar_tentativa(pendente.chave, pendente.data_transicao, type(erro).__name__)
         if tentativas < TENTATIVAS_POR_CHAMADO:
             return
-        self._registrar(pendente, Resultado.ERRO_REPETIDO, None, None, Metricas())
+        self._encerrar(pendente, (), Resultado.ERRO_REPETIDO)
         try:
             publicador.comentar(self.jira, pendente.chave,
                                 publicador.comentario_aviso(self.config.sombra, MSG_ERRO_REPETIDO))
@@ -173,61 +178,28 @@ class Ciclo:
             mensagem = MSG_DIFF_VAZIO
             if preparo.removidos:
                 mensagem += MSG_SO_FORA_DA_REVISAO.format(arquivos=", ".join(preparo.removidos))
-            self._avisar(pendente, Resultado.DIFF_VAZIO, mensagem, preparo)
+            self._avisar(pendente, Resultado.DIFF_VAZIO, mensagem)
             return
-        contexto = self._contexto(pendente, preparo)
-        if preparo.vazio:
-            contexto.sem_mudanca = True
-            self._publicar(pendente, preparo, contexto, anterior.saida)
-            return
-        nome = f"{PREFIXO_AGENTE}{pendente.chave.lower()}-{int(time.time())}"
+        etapas = tuple(self.classificar(self.config, chamado, preparo))
+        faltando = [etapa for etapa in etapas if etapa not in self.executores]
+        if faltando:
+            raise ValueError(f"etapa sem executor no ciclo: {', '.join(faltando)}")
+        rodada = Rodada(pendente, chamado, preparo, anterior, etapas)
+        for etapa in etapas:
+            rodada.vereditos.append(self.executores[etapa](rodada))
         try:
-            with preparador.worktree(self.git, preparo.head, self.caminho_worktree,
-                                        self.config.arquivos_segredo):
-                prompt = montar_prompt(chamado, preparo, anterior, LIMITE_DIFF_CARACTERES)
-                resultado = self.revisar(self.config, prompt, nome)
-                verificacao = self.verificar(self.config, chamado, preparo, resultado.saida, f"{nome}-verificacao")
-        except LimiteUso as erro:
-            self.banco.registrar_limite(pendente.chave, str(erro))
-            raise
-        except TetoPassos as erro:
-            mensagem = MSG_TETO.format(passos=erro.metricas.passos, custo=erro.metricas.custo_usd)
-            self._avisar(pendente, Resultado.TETO_PASSOS, mensagem, preparo, erro.metricas)
-            return
-        except FalhaAgente as erro:
-            log.warning("revisão de %s falhou: %s", pendente.chave, erro)
-            self._avisar(pendente, Resultado.FALHA, MSG_FALHA.format(tentativas=TENTATIVAS_AGENTE), preparo,
-                         erro.metricas)
-            return
-        contexto.metricas.somar(resultado.metricas)
-        contexto.metricas.somar(verificacao.metricas)
-        contexto.verificacao = verificacao.situacao
-        contexto.descartados = verificacao.descartados
-        contexto.rebaixados = verificacao.rebaixados
-        self._publicar(pendente, preparo, contexto, verificacao.saida)
-
-    def _contexto(self, pendente, preparo) -> publicador.Contexto:
-        return publicador.Contexto(chave=pendente.chave, sombra=self.config.sombra, modo=preparo.modo,
-                                   base_incremento=preparo.base_incremento, commit=preparo.head,
-                                   branch=preparo.branch,
-                                   ignoradas=preparo.ignoradas, arquivos_fora=len(preparo.fora))
-
-    def _publicar(self, pendente, preparo, contexto, saida) -> None:
-        try:
-            resultado = publicador.publicar_revisao(self.jira, self.config, contexto, saida)
+            resultado = decisao.fechar(self.jira, self.config, pendente.chave, self.config.sombra, rodada.vereditos)
         except publicador.ComentarioPublico as erro:
             if erro.resultado:
-                self._registrar(pendente, erro.resultado, preparo, saida, contexto.metricas)
+                self._encerrar(pendente, etapas, erro.resultado)
             raise
-        guardada = None if resultado == Resultado.CREDENCIAL else saida
-        self._registrar(pendente, resultado, preparo, guardada, contexto.metricas)
+        self._encerrar(pendente, etapas, resultado)
 
-    def _avisar(self, pendente, resultado, mensagem, preparo=None, metricas=None) -> None:
+    def _avisar(self, pendente, resultado, mensagem) -> None:
+        """A rodada termina antes de qualquer etapa (sem branch, diff vazio...)."""
         publicador.comentar(self.jira, pendente.chave, publicador.comentario_aviso(self.config.sombra, mensagem))
-        self._registrar(pendente, resultado, preparo, None, metricas or Metricas())
+        self._encerrar(pendente, (), resultado)
 
-    def _registrar(self, pendente, resultado, preparo, saida, metricas) -> None:
-        campos = preparo.campos_do_registro() if preparo else {}
-        self.banco.registrar_revisao(RegistroRevisao(chave=pendente.chave, data_transicao=pendente.data_transicao,
-                                                     resultado=resultado, saida=saida, metricas=metricas, **campos))
+    def _encerrar(self, pendente, etapas, resultado) -> None:
+        self.banco.registrar_rodada(pendente.chave, pendente.data_transicao, etapas, resultado)
         log.info("%s: %s", pendente.chave, resultado)

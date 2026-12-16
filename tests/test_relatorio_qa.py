@@ -12,9 +12,11 @@ from revisor_ia.migracao import AnaliseMigracao
 from revisor_ia.modelos import Metricas
 from revisor_ia.preparar_banco import MSG_BANCO_NAO_DEVOLVIDO, PreparoBanco
 from revisor_ia.publicador import Contexto
-from revisor_ia.relatorio_qa import (VEREDITO_APROVADO, VEREDITO_INCOMPLETO, ResultadoTeste, deve_devolver,
-                                     evidencias_validas, montar_comentario_qa, resultado_completo,
-                                     montar_relatorio)
+from revisor_ia.decisao import MSG_DECISAO_NO_FIM, MSG_DESLIGADA, MSG_SERA_DEVOLVIDO, MSG_SOMBRA
+from revisor_ia.relatorio_qa import (VEREDITO_APROVADO, VEREDITO_INCOMPLETO, ResultadoTeste, evidencias_validas,
+                                     montar_comentario_qa, montar_relatorio, reprova, resultado_completo)
+
+DEVOLVE = MSG_SERA_DEVOLVIDO
 
 SCHEMA_TESTER = json.loads((Path(__file__).parent.parent / "revisor_ia" / "schema_tester.json")
                            .read_text(encoding="utf-8"))
@@ -66,27 +68,22 @@ def test_schema_do_tester_recusa_campo_extra_e_gravidade_da_revisao():
     assert not validador.is_valid(saida_teste(casos=[caso(status="ok")]))
 
 
-# ---------- deve_devolver ----------
+# ---------- reprova ----------
 
-def test_so_media_nao_devolve():
-    assert deve_devolver(saida([achado("medio")]),
-                         [rodada(saida_tester=saida_teste([achado_teste("media"), achado_teste("baixa")]))]) is False
-
-
-def test_um_alta_devolve():
-    assert deve_devolver(saida(), [rodada(), rodada("permissoes", saida_teste([achado_teste("alta")]))]) is True
+def test_so_media_nao_reprova():
+    assert reprova([rodada(saida_tester=saida_teste([achado_teste("media"), achado_teste("baixa")]))]) is False
 
 
-def test_bloqueante_devolve():
-    assert deve_devolver(None, [rodada(saida_tester=saida_teste([achado_teste("bloqueante")]))]) is True
+def test_um_alta_reprova():
+    assert reprova([rodada(), rodada("permissoes", saida_teste([achado_teste("alta")]))]) is True
 
 
-def test_grave_na_revisao_e_testers_ok_devolve():
-    assert deve_devolver(saida([achado("grave")]), [rodada(saida_tester=saida_teste(casos=[caso()]))]) is True
+def test_bloqueante_reprova():
+    assert reprova([rodada(saida_tester=saida_teste([achado_teste("bloqueante")]))]) is True
 
 
-def test_revisao_ausente_e_tester_que_falhou_nao_devolvem():
-    assert deve_devolver(None, [rodada(falha="estourou o tempo")]) is False
+def test_tester_que_falhou_nao_reprova():
+    assert reprova([rodada(falha="estourou o tempo")]) is False
 
 
 # ---------- evidencias_validas ----------
@@ -231,11 +228,15 @@ def _texto_comentario(adf):
     return adf_para_texto(adf)
 
 
-def test_comentario_devolvido_conta_por_gravidade_e_cita_o_anexo():
+def comentario(testes, sombra=False, aviso=DEVOLVE, preparo_banco=None):
+    return _texto_comentario(montar_comentario_qa("PROJ-1", sombra, testes, aviso_devolucao=aviso,
+                                                  preparo_banco=preparo_banco))
+
+
+def test_comentario_reprovado_conta_por_gravidade_e_cita_o_anexo():
     resultado = saida_teste([achado_teste("bloqueante", titulo="tela não abre"), achado_teste("alta"),
                              achado_teste("media"), achado_teste("media")])
-    texto = _texto_comentario(montar_comentario_qa("PROJ-1", False, [rodada(saida_tester=resultado)], True,
-                                                   devolucao_ligada=True, preparo_banco=None))
+    texto = comentario([rodada(saida_tester=resultado)])
     for trecho in ("devolvido para Em Desenvolvimento", "1 bloqueante", "1 alta", "2 média", "0 baixa",
                    "tela não abre", "relatorio-qa-PROJ-1.md"):
         assert trecho in texto, trecho
@@ -244,58 +245,34 @@ def test_comentario_devolvido_conta_por_gravidade_e_cita_o_anexo():
 def test_comentario_mostra_ate_5_achados_mais_graves():
     achados = [achado_teste("baixa", titulo=f"baixa {i}") for i in range(4)]
     achados += [achado_teste("alta", titulo=f"alta {i}") for i in range(4)]
-    texto = _texto_comentario(montar_comentario_qa("PROJ-1", False, [rodada(saida_tester=saida_teste(achados))],
-                                                   True, devolucao_ligada=True, preparo_banco=None))
+    texto = comentario([rodada(saida_tester=saida_teste(achados))])
     for i in range(4):
         assert f"alta {i}" in texto
     assert "baixa 0" in texto and "baixa 1" not in texto
 
 
-def test_tres_vereditos_diferentes():
+def test_reprovado_leva_o_aviso_de_devolucao_que_a_decisao_deu():
     com_alta = [rodada(saida_tester=saida_teste([achado_teste("alta")]))]
-    devolvido = _texto_comentario(montar_comentario_qa("PROJ-1", False, com_alta, True, devolucao_ligada=True, preparo_banco=None))
-    sombra = _texto_comentario(montar_comentario_qa("PROJ-1", True, com_alta, True, devolucao_ligada=True, preparo_banco=None))
-    desligada = _texto_comentario(montar_comentario_qa("PROJ-1", False, com_alta, True, devolucao_ligada=False, preparo_banco=None))
-    aprovado = _texto_comentario(montar_comentario_qa("PROJ-1", False, [rodada(saida_tester=saida_teste())], False,
-                                                  devolucao_ligada=True, preparo_banco=None))
-    assert len({devolvido, sombra, desligada, aprovado}) == 4
-    assert "será devolvido" in devolvido
-    assert "Modo sombra" in sombra and "será devolvido" not in sombra
-    assert "desligada" in desligada and "será devolvido" not in desligada
+    textos = {aviso: comentario(com_alta, aviso=aviso)
+              for aviso in (MSG_SERA_DEVOLVIDO, MSG_SOMBRA, MSG_DESLIGADA, MSG_DECISAO_NO_FIM)}
+    for aviso, texto in textos.items():
+        assert f"Reprovado no teste de usuário. {aviso}" in texto
+    aprovado = comentario([rodada(saida_tester=saida_teste())])
     assert "Aprovado" in aprovado and "devolvido para" not in aprovado
 
 
-@pytest.mark.parametrize("sombra, ligada, trecho", [
-    (False, True, "será devolvido para Em Desenvolvimento"),
-    (True, True, "Modo sombra: o chamado não foi devolvido"),
-    (False, False, "Devolução automática desligada: o chamado não foi devolvido"),
-])
-def test_devolucao_so_pelo_grave_da_revisao_tem_veredito_proprio(sombra, ligada, trecho):
-    revisao = saida([achado("grave")])
-    testes = [rodada(saida_tester=saida_teste([achado_teste("media")], [caso()]))]
-    assert deve_devolver(revisao, testes) is True
-    texto = _texto_comentario(montar_comentario_qa("PROJ-1", sombra, testes, True, devolucao_ligada=ligada,
-                                                   preparo_banco=None))
-    assert "Reprovado pela revisão de código" in texto and trecho in texto
-    assert "Reprovado no teste de usuário" not in texto
-
-
-def test_alta_no_teste_com_grave_na_revisao_continua_reprovado_no_teste():
-    testes = [rodada(saida_tester=saida_teste([achado_teste("alta")]))]
-    texto = _texto_comentario(montar_comentario_qa("PROJ-1", False, testes, True, devolucao_ligada=True,
-                                                   preparo_banco=None))
-    assert "Reprovado no teste de usuário" in texto and "revisão de código" not in texto
+def test_aprovado_nao_fala_de_devolucao_nem_da_revisao():
+    texto = comentario([rodada(saida_tester=saida_teste())], aviso="AVISO-QUE-NAO-PODE-APARECER")
+    assert VEREDITO_APROVADO in texto and "AVISO-QUE-NAO-PODE-APARECER" not in texto
+    assert "revisão de código" not in texto
 
 
 def test_comentario_na_sombra_usa_o_prefixo_de_teste():
-    texto = _texto_comentario(montar_comentario_qa("PROJ-1", True, [], False, devolucao_ligada=True, preparo_banco=None))
-    assert "[revisão IA – teste]" in texto
+    assert "[revisão IA – teste]" in comentario([], sombra=True, aviso=MSG_SOMBRA)
 
 
 def test_comentario_avisa_tester_que_falhou_e_incompleto():
-    texto = _texto_comentario(montar_comentario_qa(
-        "PROJ-1", False, [rodada(saida_tester=saida_teste(incompleto=True)), rodada("permissoes", falha="erro X")],
-        False, devolucao_ligada=True, preparo_banco=None))
+    texto = comentario([rodada(saida_tester=saida_teste(incompleto=True)), rodada("permissoes", falha="erro X")])
     assert "incompleto" in texto and "permissoes" in texto and "não rodou" in texto
 
 
@@ -307,37 +284,36 @@ def test_comentario_avisa_tester_que_falhou_e_incompleto():
 ])
 def test_sem_resultado_completo_nao_aprova(testes):
     assert resultado_completo(testes) is False
-    texto = _texto_comentario(montar_comentario_qa("PROJ-1", False, testes, False, devolucao_ligada=True, preparo_banco=None))
+    texto = comentario(testes)
     assert VEREDITO_INCOMPLETO in texto and "Aprovado" not in texto
 
 
 def test_resultado_completo_aprova():
     testes = [rodada(saida_tester=saida_teste()), rodada("permissoes", saida_teste())]
     assert resultado_completo(testes) is True
-    assert VEREDITO_APROVADO in _texto_comentario(montar_comentario_qa("PROJ-1", False, testes, False,
-                                                                          devolucao_ligada=True, preparo_banco=None))
+    assert VEREDITO_APROVADO in comentario(testes)
 
 
 def test_incompleto_com_alta_continua_reprovado():
     testes = [rodada(saida_tester=saida_teste([achado_teste("alta")], incompleto=True))]
-    texto = _texto_comentario(montar_comentario_qa("PROJ-1", False, testes, True, devolucao_ligada=True, preparo_banco=None))
+    texto = comentario(testes)
     assert "será devolvido" in texto and VEREDITO_INCOMPLETO not in texto
 
 
-def test_devolucao_ligada_e_obrigatoria_e_so_por_nome():
+def test_aviso_de_devolucao_e_obrigatorio_e_so_por_nome():
     testes = [rodada(saida_tester=saida_teste([achado_teste("alta")]))]
     with pytest.raises(TypeError):
-        montar_comentario_qa("PROJ-1", False, testes, True, preparo_banco=None)
+        montar_comentario_qa("PROJ-1", False, testes, preparo_banco=None)
     with pytest.raises(TypeError):
-        montar_comentario_qa("PROJ-1", False, testes, True, True, preparo_banco=None)
+        montar_comentario_qa("PROJ-1", False, testes, DEVOLVE, preparo_banco=None)
     with pytest.raises(TypeError):
-        montar_comentario_qa("PROJ-1", False, testes, True, devolucao_ligada=True)
+        montar_comentario_qa("PROJ-1", False, testes, aviso_devolucao=DEVOLVE)
 
 
 def test_banco_nao_devolvido_e_o_primeiro_paragrafo_do_comentario():
     aviso = MSG_BANCO_NAO_DEVOLVIDO.format(master="206.1", atual="206.3")
     testes = [rodada(saida_tester=saida_teste([achado_teste("alta", titulo="persona vê tudo")]))]
-    adf = montar_comentario_qa("PROJ-1", False, testes, True, devolucao_ligada=True,
+    adf = montar_comentario_qa("PROJ-1", False, testes, aviso_devolucao=DEVOLVE,
                                preparo_banco=preparo(falha_ao_devolver=aviso))
     paragrafos = [bloco for bloco in adf["content"] if bloco["type"] == "paragraph"]
     assert adf_para_texto({"type": "doc", "content": [paragrafos[0]]}).strip() == aviso
@@ -347,10 +323,8 @@ def test_banco_nao_devolvido_e_o_primeiro_paragrafo_do_comentario():
 
 def test_banco_devolvido_ou_sem_preparo_nao_poe_aviso_no_comentario():
     testes = [rodada(saida_tester=saida_teste())]
-    sem_preparo = _texto_comentario(montar_comentario_qa("PROJ-1", False, testes, False, devolucao_ligada=True,
-                                                         preparo_banco=None))
-    devolvido = _texto_comentario(montar_comentario_qa("PROJ-1", False, testes, False, devolucao_ligada=True,
-                                                       preparo_banco=preparo()))
+    sem_preparo = comentario(testes)
+    devolvido = comentario(testes, preparo_banco=preparo())
     assert sem_preparo == devolvido
     assert "ATENÇÃO" not in devolvido
 

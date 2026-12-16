@@ -7,9 +7,9 @@ import zipfile
 import pytest
 
 from conftest import FakeJira, achado, config_teste, saida, textos_dos_comentarios
-from revisor_ia import publicador
+from revisor_ia import decisao, publicador
 from revisor_ia.config import STATUS_DEVOLUCAO
-from revisor_ia.constantes import Resultado
+from revisor_ia.constantes import Etapa, Resultado
 from revisor_ia.jira import ErroJira, adf_para_texto
 from revisor_ia.modelos import Metricas
 from revisor_ia.preparar_banco import MSG_BANCO_NAO_DEVOLVIDO
@@ -17,6 +17,8 @@ from revisor_ia.publicador import (LIMITE_ANEXO_BYTES, ComentarioPublico, Contex
                                    comentario_aviso, credencial_vazada, montar_comentario, separar_evidencias,
                                    evidencias_publicaveis, nome_da_evidencia, publicar_revisao,
                                    publicar_teste_usuario)
+
+DEVOLVE = decisao.MSG_SERA_DEVOLVIDO
 
 
 def contexto(**campos):
@@ -26,10 +28,17 @@ def contexto(**campos):
     return Contexto(**base)
 
 
+def rodada_so_de_revisao(jira, config, ctx, resposta):
+    """Como o ciclo faz numa rodada só de revisão: publica e, se a revisão reprovar, a decisão fecha."""
+    resultado = publicar_revisao(jira, config, ctx, resposta, decisao.aviso_de_devolucao(config, ctx.sombra, True))
+    veredito = decisao.Veredito(Etapa.REVISAO, resultado, reprova=resultado == Resultado.GRAVE)
+    return decisao.fechar(jira, config, ctx.chave, ctx.sombra, [veredito]) if veredito.reprova else resultado
+
+
 def test_sem_grave_comenta_roteiro_e_regressao_e_anexa_os_achados():
     jira = FakeJira()
     resposta = saida([achado("medio", problema="borda X"), achado("baixo", problema="nome ruim"), achado("baixo")])
-    assert publicar_revisao(jira, config_teste(), contexto(commit="abcdef1234567890"), resposta) == "ok"
+    assert rodada_so_de_revisao(jira, config_teste(), contexto(commit="abcdef1234567890"), resposta) == "ok"
     texto = textos_dos_comentarios(jira)[0]
     for trecho in ("Revisão IA · revisão completa", "sem achado grave", "Roteiro de QA", "Estoque > Produto",
                    "Regressão", "Listagem de produtos", "US$ 1.23", "Branch revisada: feature/PROJ-1",
@@ -46,7 +55,7 @@ def test_sem_grave_comenta_roteiro_e_regressao_e_anexa_os_achados():
 def test_grave_devolve_com_flag_ligada_fora_da_sombra_e_sem_roteiro():
     jira = FakeJira()
     resposta = saida([achado("grave", problema="perde dado"), achado("medio", problema="borda Y")])
-    assert publicar_revisao(jira, config_teste(devolver=True, sombra=False), contexto(), resposta) == "devolvido"
+    assert rodada_so_de_revisao(jira, config_teste(devolver=True, sombra=False), contexto(), resposta) == "devolvido"
     assert jira.transicionados == [("PROJ-1", "31")]
     texto = textos_dos_comentarios(jira)[0]
     assert "será devolvido" in texto and "perde dado" not in texto and "borda Y" not in texto
@@ -59,7 +68,7 @@ def test_achado_no_anexo_traz_local_cenario_e_sugestao():
     jira = FakeJira()
     resposta = saida([achado("grave", arquivo="src/J.java", linha=36, problema="sem recorte",
                              cenario="usuário da empresa A vê B", sugestao="volte o filtro")])
-    publicar_revisao(jira, config_teste(), contexto(), resposta)
+    rodada_so_de_revisao(jira, config_teste(), contexto(), resposta)
     conteudo = jira.anexos[0][2]
     assert "**src/J.java:36** — sem recorte" in conteudo
     assert "Cenário: usuário da empresa A vê B" in conteudo and "Sugestão: volte o filtro" in conteudo
@@ -67,14 +76,14 @@ def test_achado_no_anexo_traz_local_cenario_e_sugestao():
 
 def test_sem_achado_nao_anexa_nem_cita_anexo():
     jira = FakeJira()
-    assert publicar_revisao(jira, config_teste(), contexto(), saida()) == "ok"
+    assert rodada_so_de_revisao(jira, config_teste(), contexto(), saida()) == "ok"
     assert jira.anexos == []
     assert ".md" not in textos_dos_comentarios(jira)[0]
 
 
 def test_anexa_antes_de_comentar():
     jira = FakeJira()
-    publicar_revisao(jira, config_teste(), contexto(), saida([achado("medio")]))
+    rodada_so_de_revisao(jira, config_teste(), contexto(), saida([achado("medio")]))
     assert jira.eventos == ["anexo", "comentario"]
 
 
@@ -82,7 +91,7 @@ def test_anexo_recusado_vira_falha_sem_comentario():
     jira = FakeJira()
     jira.falha_anexo = 413
     with pytest.raises(FalhaComentario):
-        publicar_revisao(jira, config_teste(devolver=True), contexto(), saida([achado("grave")]))
+        rodada_so_de_revisao(jira, config_teste(devolver=True), contexto(), saida([achado("grave")]))
     assert jira.comentarios == [] and jira.transicionados == []
 
 
@@ -91,19 +100,19 @@ def test_jira_fora_do_ar_ao_anexar_sobe_como_erro_jira(status):
     jira = FakeJira()
     jira.falha_anexo = status
     with pytest.raises(ErroJira):
-        publicar_revisao(jira, config_teste(), contexto(), saida([achado("medio")]))
+        rodada_so_de_revisao(jira, config_teste(), contexto(), saida([achado("medio")]))
     assert jira.comentarios == []
 
 
 def test_credencial_na_saida_nao_anexa():
     jira = FakeJira()
-    publicar_revisao(jira, config_teste(), contexto(), saida([achado("medio", problema="oauth-segredo-123")]))
+    rodada_so_de_revisao(jira, config_teste(), contexto(), saida([achado("medio", problema="oauth-segredo-123")]))
     assert jira.anexos == []
 
 
 def test_nome_do_anexo_sem_commit_usa_so_a_chave():
     jira = FakeJira()
-    publicar_revisao(jira, config_teste(), contexto(), saida([achado("medio")]))
+    rodada_so_de_revisao(jira, config_teste(), contexto(), saida([achado("medio")]))
     assert jira.anexos[0][1] == "revisao-ia-PROJ-1.md"
 
 
@@ -112,7 +121,7 @@ def test_nome_do_anexo_sem_commit_usa_so_a_chave():
 def test_grave_nao_devolve_com_flag_desligada_ou_em_sombra(devolver, sombra, aviso):
     jira = FakeJira()
     resposta = saida([achado("grave")])
-    resultado = publicar_revisao(jira, config_teste(devolver=devolver, sombra=sombra), contexto(sombra=sombra),
+    resultado = rodada_so_de_revisao(jira, config_teste(devolver=devolver, sombra=sombra), contexto(sombra=sombra),
                                  resposta)
     assert resultado == "grave_sem_devolucao"
     assert jira.transicionados == []
@@ -121,18 +130,18 @@ def test_grave_nao_devolve_com_flag_desligada_ou_em_sombra(devolver, sombra, avi
 
 def test_sombra_usa_o_prefixo_de_teste():
     jira = FakeJira()
-    publicar_revisao(jira, config_teste(sombra=True), contexto(sombra=True), saida())
+    rodada_so_de_revisao(jira, config_teste(sombra=True), contexto(sombra=True), saida())
     assert textos_dos_comentarios(jira)[0].startswith("[revisão IA – teste] · revisão completa")
 
 
 def test_cabecalho_da_revisao_incremental():
-    adf = montar_comentario(contexto(modo="incremental", base_incremento="abcdef1234567890"), saida(), False)
+    adf = montar_comentario(contexto(modo="incremental", base_incremento="abcdef1234567890"), saida(), DEVOLVE)
     assert "revisão incremental desde abcdef1234" in adf_para_texto(adf)
 
 
 def test_corte_omite_o_roteiro_primeiro_e_avisa():
     roteiro = [{"tela": f"Tela {i}", "passos": ["p" * 200], "esperado": "ok"} for i in range(100)]
-    adf = montar_comentario(contexto(), saida(roteiro=roteiro), False, limite=10_000)
+    adf = montar_comentario(contexto(), saida(roteiro=roteiro), DEVOLVE, limite=10_000)
     texto = adf_para_texto(adf)
     assert tamanho_json(adf) <= 10_000
     assert "passo(s) do roteiro omitido(s) pelo limite do comentário" in texto
@@ -142,7 +151,7 @@ def test_corte_omite_o_roteiro_primeiro_e_avisa():
 @pytest.mark.parametrize("vazamento", ["oauth-segredo-123", base64.b64encode(b"jira-segredo-456").decode()])
 def test_credencial_na_saida_nao_publica_a_revisao(vazamento):
     jira = FakeJira()
-    resultado = publicar_revisao(jira, config_teste(), contexto(), saida([achado("grave", problema=f"x {vazamento}")]))
+    resultado = rodada_so_de_revisao(jira, config_teste(), contexto(), saida([achado("grave", problema=f"x {vazamento}")]))
     assert resultado == "credencial"
     textos = textos_dos_comentarios(jira)
     assert len(textos) == 1 and "Revisão descartada" in textos[0] and vazamento not in textos[0]
@@ -153,7 +162,7 @@ def test_recusa_do_comentario_interno_vira_falha_sem_reenvio():
     jira = FakeJira()
     jira.falhas_comentario = {0}
     with pytest.raises(FalhaComentario):
-        publicar_revisao(jira, config_teste(), contexto(), saida())
+        rodada_so_de_revisao(jira, config_teste(), contexto(), saida())
     assert jira.chamadas_comentar == 1 and jira.comentarios == []
 
 
@@ -161,7 +170,7 @@ def test_comentario_gravado_como_publico_e_excluido():
     jira = FakeJira()
     jira.publico = True
     with pytest.raises(ComentarioPublico):
-        publicar_revisao(jira, config_teste(), contexto(), saida())
+        rodada_so_de_revisao(jira, config_teste(), contexto(), saida())
     assert jira.excluidos == [("PROJ-1", "0")]
 
 
@@ -174,13 +183,13 @@ def test_comentario_publico_que_nao_se_exclui_vira_falha_com_o_id():
 
     jira.excluir_comentario = recusar
     with pytest.raises(ComentarioPublico, match="comentário 0 como público e a exclusão falhou"):
-        publicar_revisao(jira, config_teste(), contexto(), saida())
+        rodada_so_de_revisao(jira, config_teste(), contexto(), saida())
 
 
 def test_devolucao_que_falha_posta_segundo_comentario():
     jira = FakeJira()
     jira.erro_transicao = True
-    assert publicar_revisao(jira, config_teste(), contexto(), saida([achado("grave")])) == "devolucao_falhou"
+    assert rodada_so_de_revisao(jira, config_teste(), contexto(), saida([achado("grave")])) == "devolucao_falhou"
     assert "devolva à mão" in textos_dos_comentarios(jira)[1]
 
 
@@ -188,7 +197,7 @@ def test_segundo_comentario_que_falha_ainda_e_devolucao_falhou():
     jira = FakeJira()
     jira.erro_transicao = True
     jira.falhas_comentario = {1}
-    assert publicar_revisao(jira, config_teste(), contexto(), saida([achado("grave")])) == "devolucao_falhou"
+    assert rodada_so_de_revisao(jira, config_teste(), contexto(), saida([achado("grave")])) == "devolucao_falhou"
     assert len(jira.comentarios) == 1
 
 
@@ -204,7 +213,7 @@ def test_segundo_comentario_publico_sobe_com_o_resultado_devolucao_falhou():
 
     jira.comentar = comentar
     with pytest.raises(ComentarioPublico) as erro:
-        publicar_revisao(jira, config_teste(), contexto(), saida([achado("grave")]))
+        rodada_so_de_revisao(jira, config_teste(), contexto(), saida([achado("grave")]))
     assert erro.value.resultado == "devolucao_falhou"
     assert jira.chamadas_comentar == 2 and jira.excluidos == [("PROJ-1", "1")]
 
@@ -212,25 +221,25 @@ def test_segundo_comentario_publico_sobe_com_o_resultado_devolucao_falhou():
 def test_sem_transicao_para_o_status_de_volta_e_devolucao_falhou():
     jira = FakeJira()
     jira.lista_transicoes = [{"id": "41", "to": {"name": "Em teste"}}]
-    assert publicar_revisao(jira, config_teste(), contexto(), saida([achado("grave")])) == "devolucao_falhou"
+    assert rodada_so_de_revisao(jira, config_teste(), contexto(), saida([achado("grave")])) == "devolucao_falhou"
 
 
 def test_eixo_do_chamado_aparece_no_comentario():
     resposta = saida(atende=False, faltando=['"exportar em Excel": não há botão'],
                      fora_do_escopo=["mudou a ordenação da listagem"])
-    texto = adf_para_texto(montar_comentario(contexto(), resposta, False))
+    texto = adf_para_texto(montar_comentario(contexto(), resposta, DEVOLVE))
     assert "Atende ao chamado: não" in texto
     assert "Falta do chamado" in texto and "exportar em Excel" in texto
     assert "Fora do escopo" in texto and "mudou a ordenação" in texto
 
 
 def test_aviso_de_verificacao():
-    texto = adf_para_texto(montar_comentario(contexto(verificacao="falhou"), saida(), False))
+    texto = adf_para_texto(montar_comentario(contexto(verificacao="falhou"), saida(), DEVOLVE))
     assert "verificação dos achados não rodou" in texto
 
 
 def test_contagem_da_verificacao():
-    texto = adf_para_texto(montar_comentario(contexto(verificacao="ok", descartados=2, rebaixados=1), saida(), False))
+    texto = adf_para_texto(montar_comentario(contexto(verificacao="ok", descartados=2, rebaixados=1), saida(), DEVOLVE))
     assert "Verificação: 2 achado(s) descartado(s) e 1 grave(s) rebaixado(s) para médio." in texto
 
 
@@ -245,7 +254,7 @@ def graves_numerados(quantidade, tamanho):
 def test_60_graves_grandes_vao_inteiros_no_anexo_e_o_comentario_nao_corta():
     jira = FakeJira()
     resposta = saida(graves_numerados(60, 1000))
-    publicar_revisao(jira, config_teste(), contexto(), resposta)
+    rodada_so_de_revisao(jira, config_teste(), contexto(), resposta)
     adf = jira.comentarios[0][1]
     assert tamanho_json(adf) <= 30_000
     assert "comentário cortado pelo limite do Jira" not in adf_para_texto(adf)
@@ -257,7 +266,7 @@ def test_60_graves_grandes_vao_inteiros_no_anexo_e_o_comentario_nao_corta():
 
 def test_corte_de_regressao_enorme_sem_grave_cabe_no_json():
     resposta = saida([achado("medio")], regressao=["r" * 500 for _ in range(200)])
-    adf = montar_comentario(contexto(), resposta, False)
+    adf = montar_comentario(contexto(), resposta, DEVOLVE)
     assert tamanho_json(adf) <= 30_000
     assert "comentário cortado pelo limite do Jira" in adf_para_texto(adf)
 
@@ -265,14 +274,14 @@ def test_corte_de_regressao_enorme_sem_grave_cabe_no_json():
 def test_2000_medios_vao_todos_no_anexo():
     jira = FakeJira()
     medios = [achado("medio", arquivo=f"src/M{i}.java", linha=i, problema="m") for i in range(2000)]
-    publicar_revisao(jira, config_teste(), contexto(), saida([achado("grave", arquivo="src/G.java", linha=3)] + medios))
+    rodada_so_de_revisao(jira, config_teste(), contexto(), saida([achado("grave", arquivo="src/G.java", linha=3)] + medios))
     assert tamanho_json(jira.comentarios[0][1]) <= 30_000
     conteudo = jira.anexos[0][2]
     assert "src/G.java:3" in conteudo and "src/M1999.java:1999" in conteudo
 
 
 def test_resumo_enorme_cai_no_comentario_minimo_com_o_nome_do_anexo():
-    adf = montar_comentario(contexto(), saida([achado("grave")], resumo="r" * 50_000), True)
+    adf = montar_comentario(contexto(), saida([achado("grave")], resumo="r" * 50_000), DEVOLVE)
     assert tamanho_json(adf) <= 30_000
     texto = adf_para_texto(adf)
     assert "só o resultado" in texto and "revisao-ia-PROJ-1.md" in texto and "será devolvido" in texto
@@ -313,7 +322,7 @@ VAZAMENTOS = {
 @pytest.mark.parametrize("nome", list(VAZAMENTOS))
 def test_vazamentos_em_varias_formas_nao_publicam_a_revisao(nome):
     jira = FakeJira()
-    resultado = publicar_revisao(jira, config_teste(), contexto(), VAZAMENTOS[nome]())
+    resultado = rodada_so_de_revisao(jira, config_teste(), contexto(), VAZAMENTOS[nome]())
     assert resultado == "credencial", nome
     textos = textos_dos_comentarios(jira)
     assert len(textos) == 1 and "Revisão descartada" in textos[0]
@@ -321,7 +330,7 @@ def test_vazamentos_em_varias_formas_nao_publicam_a_revisao(nome):
 
 def test_token_com_caracteres_especiais_codificado_na_url_nao_publica():
     jira = FakeJira()
-    resultado = publicar_revisao(jira, config_teste(jira_token="a/b+c=d&segredo"), contexto(),
+    resultado = rodada_so_de_revisao(jira, config_teste(jira_token="a/b+c=d&segredo"), contexto(),
                                  saida_com_problema("?t=a%2Fb%2Bc%3Dd%26segredo"))
     assert resultado == "credencial"
 
@@ -330,14 +339,14 @@ def test_saida_normal_sem_credencial_continua_publicada():
     jira = FakeJira()
     resposta = saida([achado("medio", problema="usa Authorization: Bearer abc e o hash 0123456789abcdef"),
                       achado("baixo", problema="renomear segredo para senha")])
-    assert publicar_revisao(jira, config_teste(), contexto(), resposta) == "ok"
+    assert rodada_so_de_revisao(jira, config_teste(), contexto(), resposta) == "ok"
 
 
 def test_comentario_que_falha_com_grave_nao_transiciona():
     jira = FakeJira()
     jira.falhas_comentario = {0}
     with pytest.raises(FalhaComentario):
-        publicar_revisao(jira, config_teste(devolver=True), contexto(), saida([achado("grave")]))
+        rodada_so_de_revisao(jira, config_teste(devolver=True), contexto(), saida([achado("grave")]))
     assert jira.transicionados == []
 
 
@@ -345,12 +354,12 @@ def test_aviso_de_credencial_que_falha_ao_comentar_levanta_falha():
     jira = FakeJira()
     jira.falhas_comentario = {0}
     with pytest.raises(FalhaComentario):
-        publicar_revisao(jira, config_teste(), contexto(), saida_com_problema(TOKEN_OAUTH))
+        rodada_so_de_revisao(jira, config_teste(), contexto(), saida_com_problema(TOKEN_OAUTH))
 
 
 def test_a_sombra_do_contexto_decide_a_devolucao():
     jira = FakeJira()
-    resultado = publicar_revisao(jira, config_teste(devolver=True, sombra=False), contexto(sombra=True),
+    resultado = rodada_so_de_revisao(jira, config_teste(devolver=True, sombra=False), contexto(sombra=True),
                                  saida([achado("grave")]))
     assert resultado == "grave_sem_devolucao" and jira.transicionados == []
 
@@ -361,7 +370,7 @@ def test_jira_fora_do_ar_ao_comentar_sobe_como_erro_jira(status):
     jira.falhas_comentario = {0}
     jira.status_falha_comentario = status
     with pytest.raises(ErroJira) as erro:
-        publicar_revisao(jira, config_teste(), contexto(), saida())
+        rodada_so_de_revisao(jira, config_teste(), contexto(), saida())
     assert erro.value.status == status
 
 
@@ -370,7 +379,7 @@ def test_segundo_comentario_com_jira_fora_do_ar_ainda_e_devolucao_falhou():
     jira.erro_transicao = True
     jira.falhas_comentario = {1}
     jira.status_falha_comentario = 503
-    assert publicar_revisao(jira, config_teste(), contexto(), saida([achado("grave")])) == "devolucao_falhou"
+    assert rodada_so_de_revisao(jira, config_teste(), contexto(), saida([achado("grave")])) == "devolucao_falhou"
     assert len(jira.comentarios) == 1
 
 
@@ -379,7 +388,7 @@ def test_recusa_400_ao_comentar_continua_falha_de_comentario():
     jira.falhas_comentario = {0}
     jira.status_falha_comentario = 400
     with pytest.raises(FalhaComentario):
-        publicar_revisao(jira, config_teste(), contexto(), saida())
+        rodada_so_de_revisao(jira, config_teste(), contexto(), saida())
 
 
 def test_devolucao_acha_a_transicao_sem_diferenciar_maiusculas():
@@ -387,7 +396,7 @@ def test_devolucao_acha_a_transicao_sem_diferenciar_maiusculas():
     jira = FakeJira()
     jira.lista_transicoes = [{"id": "77", "to": {"name": "EM DESENVOLVIMENTO"}}]
     resposta = saida([achado("grave")])
-    assert publicar_revisao(jira, config_teste(devolver=True, sombra=False), contexto(), resposta) == "devolvido"
+    assert rodada_so_de_revisao(jira, config_teste(devolver=True, sombra=False), contexto(), resposta) == "devolvido"
     assert jira.transicionados == [("PROJ-1", "77")]
 
 
@@ -395,13 +404,13 @@ def test_projeto_software_comenta_sem_propriedade_e_sem_conferir_jsd_public():
     jira = FakeJira()
     jira.tipo_service_desk = False
     jira.publico = True
-    assert publicar_revisao(jira, config_teste(), contexto(), saida()) == "ok"
+    assert rodada_so_de_revisao(jira, config_teste(), contexto(), saida()) == "ok"
     assert jira.excluidos == [] and jira.internos == [False]
 
 
 def test_projeto_service_desk_continua_pedindo_comentario_interno():
     jira = FakeJira()
-    publicar_revisao(jira, config_teste(), contexto(), saida())
+    rodada_so_de_revisao(jira, config_teste(), contexto(), saida())
     assert jira.internos == [True]
 
 
@@ -415,37 +424,42 @@ def _negritos(no):
 
 def test_negrito_nao_comeca_nem_termina_com_espaco():
     resposta = saida([achado("grave"), achado("medio")], atende=False, fora_do_escopo=["x"])
-    adf = montar_comentario(contexto(), resposta, False)
+    adf = montar_comentario(contexto(), resposta, DEVOLVE)
     negritos = list(_negritos(adf))
     assert "Atende ao chamado:" in negritos
     assert all(texto == texto.strip() for texto in negritos)
     assert "Atende ao chamado: não" in adf_para_texto(adf)
 
 
-def test_com_grave_e_adiar_nao_transiciona_e_avisa():
+def test_publicar_revisao_nunca_transiciona():
     jira = FakeJira()
-    r = publicar_revisao(jira, config_teste(), Contexto("PROJ-1", sombra=False),
-                         saida([achado(gravidade="grave")]), adiar_devolucao=True)
-    assert r == Resultado.GRAVE_ADIADO
+    config = config_teste(devolver=True)
+    r = publicar_revisao(jira, config, contexto(), saida([achado(gravidade="grave")]), DEVOLVE)
+    assert r == Resultado.GRAVE
     assert jira.transicionados == []
-    assert "Devolução decidida após o teste de usuário." in textos_dos_comentarios(jira)[-1]
+    assert DEVOLVE in textos_dos_comentarios(jira)[-1]
 
 
-def test_sem_grave_e_adiar_continua_ok():
-    r = publicar_revisao(FakeJira(), config_teste(), Contexto("PROJ-1", sombra=False), saida(),
-                         adiar_devolucao=True)
-    assert r == Resultado.OK
-
-
-def test_adiar_na_sombra_nao_promete_devolucao():
+def test_publicar_revisao_sem_grave_e_ok_e_nao_mostra_o_aviso():
     jira = FakeJira()
-    r = publicar_revisao(jira, config_teste(), Contexto("PROJ-1", sombra=True),
-                         saida([achado(gravidade="grave")]), adiar_devolucao=True)
-    assert r == Resultado.GRAVE_SEM_DEVOLUCAO
+    assert publicar_revisao(jira, config_teste(), contexto(), saida(), "AVISO-X") == Resultado.OK
+    assert "AVISO-X" not in textos_dos_comentarios(jira)[-1]
+
+
+def test_com_outras_etapas_na_rodada_a_revisao_diz_que_decide_no_fim():
+    jira = FakeJira()
+    aviso = decisao.aviso_de_devolucao(config_teste(devolver=True), False, decide_agora=False)
+    publicar_revisao(jira, config_teste(devolver=True), contexto(), saida([achado(gravidade="grave")]), aviso)
+    assert decisao.MSG_DECISAO_NO_FIM in textos_dos_comentarios(jira)[-1]
     assert jira.transicionados == []
+
+
+def test_na_sombra_nao_promete_devolucao_mesmo_com_outras_etapas():
+    jira = FakeJira()
+    aviso = decisao.aviso_de_devolucao(config_teste(devolver=True), True, decide_agora=False)
+    publicar_revisao(jira, config_teste(), contexto(sombra=True), saida([achado(gravidade="grave")]), aviso)
     texto = textos_dos_comentarios(jira)[-1]
-    assert "Modo sombra: o chamado não foi devolvido." in texto
-    assert "Devolução decidida após o teste de usuário." not in texto
+    assert "Modo sombra: o chamado não foi devolvido." in texto and decisao.MSG_DECISAO_NO_FIM not in texto
 
 
 def test_senha_de_teste_curta_e_detectada():
@@ -659,18 +673,12 @@ def test_nome_da_evidencia_troca_a_barra_por_dois_sublinhados(relativo, esperado
     assert nome_da_evidencia(relativo) == esperado
 
 
-def test_teste_que_devolve_transiciona(tmp_path):
-    jira = FakeJira()
-    assert publicar_teste_usuario(jira, config_qa(devolver=True), contexto(), RELATORIO, comentario_qa(), [],
-                                  True, completo=True, aviso_banco=None, pasta=tmp_path) == Resultado.TESTE_DEVOLVIDO
-    assert jira.transicionados == [("PROJ-1", "31")]
-
-
-@pytest.mark.parametrize("devolver, sombra", [(True, True), (False, False)])
-def test_sombra_ou_devolucao_desligada_nao_transiciona(tmp_path, devolver, sombra):
+@pytest.mark.parametrize("devolver, sombra", [(True, False), (True, True), (False, False)])
+def test_teste_que_reprova_publica_sem_transicionar(tmp_path, devolver, sombra):
     jira = FakeJira()
     assert publicar_teste_usuario(jira, config_qa(devolver=devolver), contexto(sombra=sombra), RELATORIO,
-                                  comentario_qa(), [], True, completo=True, aviso_banco=None, pasta=tmp_path) == Resultado.TESTE_SEM_DEVOLUCAO
+                                  comentario_qa(), [], True, completo=True, aviso_banco=None,
+                                  pasta=tmp_path) == Resultado.TESTE_REPROVADO
     assert jira.transicionados == []
     assert len(jira.comentarios) == 1
 
@@ -715,14 +723,6 @@ def test_senha_dentro_de_evidencia_de_texto_ou_zip_so_avisa(tmp_path):
         assert publicar_teste_usuario(jira, config_qa(), contexto(), RELATORIO, comentario_qa(), [evidencia],
                                       False, completo=True, aviso_banco=None, pasta=tmp_path) == Resultado.CREDENCIAL
         assert jira.anexos == []
-
-
-def test_devolucao_do_teste_que_falha_avisa_e_e_devolucao_falhou(tmp_path):
-    jira = FakeJira()
-    jira.erro_transicao = True
-    assert publicar_teste_usuario(jira, config_qa(devolver=True), contexto(), RELATORIO, comentario_qa(), [],
-                                  True, completo=True, aviso_banco=None, pasta=tmp_path) == Resultado.DEVOLUCAO_FALHOU
-    assert "Não consegui devolver" in textos_dos_comentarios(jira)[-1]
 
 
 def test_comentario_do_teste_publico_sobe(tmp_path):
@@ -915,10 +915,10 @@ def test_teste_incompleto_sem_devolucao_nao_e_ok(tmp_path):
     assert len(jira.comentarios) == 1 and jira.transicionados == []
 
 
-def test_teste_incompleto_com_devolucao_continua_devolvendo(tmp_path):
+def test_teste_incompleto_que_reprova_continua_reprovado(tmp_path):
     jira = FakeJira()
     assert publicar_teste_usuario(jira, config_qa(devolver=True), contexto(), RELATORIO, comentario_qa(), [], True,
-                                  completo=False, aviso_banco=None, pasta=tmp_path) == Resultado.TESTE_DEVOLVIDO
+                                  completo=False, aviso_banco=None, pasta=tmp_path) == Resultado.TESTE_REPROVADO
 
 
 def test_completo_e_obrigatorio_e_so_por_nome(tmp_path):

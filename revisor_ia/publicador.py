@@ -10,21 +10,18 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .config import LIMITE_COMENTARIO_JSON, STATUS_DEVOLUCAO, Configuracao
+from . import adf
+from .config import LIMITE_COMENTARIO_JSON, Configuracao
+from .constantes import Gravidade, Modo, Resultado, SituacaoVerificacao
 from .jira import ErroJira
 from .modelos import Metricas
 from .util import achados_de, commit_curto
-from .constantes import Gravidade, Modo, Resultado, SituacaoVerificacao
 
-PREFIXO = "Revisão IA"
-PREFIXO_SOMBRA = "[revisão IA – teste]"
 MSG_CREDENCIAL = ("Revisão descartada: a saída do agente continha o {nome}. Responsável pelo revisor: revogue esse "
                   "token e gere outro.")
 MSG_CREDENCIAL_TESTE = ("Teste de usuário descartado: o relatório, o comentário ou uma evidência continha a credencial "
                         "\"{nome}\". Nada foi anexado. Responsável pelo revisor: troque essa credencial.")
 MSG_EVIDENCIAS_RECUSADAS = "Evidências que não puderam ser anexadas (recusadas pelo Jira ou ilegíveis): {nomes}."
-MSG_DEVOLUCAO_FALHOU = f"Não consegui devolver o chamado para {STATUS_DEVOLUCAO}: devolva à mão."
-MSG_DEVOLUCAO_ADIADA = "Devolução decidida após o teste de usuário."
 MSG_VERIFICACAO_FALHOU = ("A verificação dos achados não rodou: os graves foram rebaixados para médio e o chamado não "
                           "foi devolvido.")
 TAMANHO_MINIMO_CREDENCIAL = 8
@@ -46,10 +43,6 @@ class ComentarioPublico(Exception):
         self.resultado = resultado
 
 
-class TransicaoInexistente(Exception):
-    pass
-
-
 @dataclass
 class Contexto:
     chave: str
@@ -67,38 +60,10 @@ class Contexto:
     rebaixados: int = 0
 
 
-def _texto(conteudo: str, negrito: bool = False) -> dict:
-    no = {"type": "text", "text": conteudo}
-    if negrito:
-        no["marks"] = [{"type": "strong"}]
-    return no
-
-
-def _paragrafo(*nos: dict) -> dict:
-    return {"type": "paragraph", "content": [no for no in nos if no.get("text")]}
-
-
-def _titulo(conteudo: str, nivel: int = 3) -> dict:
-    return {"type": "heading", "attrs": {"level": nivel}, "content": [_texto(conteudo)]}
-
-
-def _lista(itens: list[dict], ordenada: bool = False) -> dict:
-    return {"type": "orderedList" if ordenada else "bulletList",
-            "content": [{"type": "listItem", "content": [item]} for item in itens]}
-
-
-def _documento(blocos: list[dict]) -> dict:
-    return {"type": "doc", "version": 1, "content": blocos}
-
-
-def _prefixo(sombra: bool) -> str:
-    return PREFIXO_SOMBRA if sombra else PREFIXO
-
-
 def _cabecalho(ctx: Contexto) -> str:
     if ctx.modo == Modo.INCREMENTAL:
-        return f"{_prefixo(ctx.sombra)} · revisão incremental desde {commit_curto(ctx.base_incremento)}"
-    return f"{_prefixo(ctx.sombra)} · revisão completa"
+        return f"{adf.prefixo(ctx.sombra)} · revisão incremental desde {commit_curto(ctx.base_incremento)}"
+    return f"{adf.prefixo(ctx.sombra)} · revisão completa"
 
 
 def nome_do_anexo(ctx: Contexto) -> str:
@@ -131,30 +96,20 @@ def montar_anexo(ctx: Contexto, saida: dict) -> str | None:
 
 
 def _passo_qa(item: dict) -> dict:
-    return _paragrafo(_texto(item["tela"], negrito=True),
-                      _texto(f" — {'; '.join(item['passos'])}. Esperado: {item['esperado']}"))
+    return adf.paragrafo(adf.texto(item["tela"], negrito=True),
+                      adf.texto(f" — {'; '.join(item['passos'])}. Esperado: {item['esperado']}"))
 
 
-def _situacao_devolucao(ctx: Contexto, devolve: bool, adiar: bool) -> str:
-    if devolve and adiar:
-        return MSG_DEVOLUCAO_ADIADA
-    if devolve:
-        return f"O chamado será devolvido para {STATUS_DEVOLUCAO}."
-    if ctx.sombra:
-        return "Modo sombra: o chamado não foi devolvido."
-    return "Devolução automática desligada: o chamado não foi devolvido."
-
-
-def _blocos_do_anexo(ctx, saida, graves, devolve, adiar) -> list[dict]:
+def _blocos_do_anexo(ctx, saida, graves, aviso_devolucao) -> list[dict]:
     blocos = []
     if saida["achados"]:
         contagem = {gravidade: len(achados_de(saida, gravidade)) for gravidade, _ in GRAVIDADES_DO_ANEXO}
-        blocos.append(_paragrafo(_texto(f"Achados técnicos ({contagem[Gravidade.GRAVE]} grave(s), "
+        blocos.append(adf.paragrafo(adf.texto(f"Achados técnicos ({contagem[Gravidade.GRAVE]} grave(s), "
                                         f"{contagem[Gravidade.MEDIO]} médio(s), {contagem[Gravidade.BAIXO]} baixo(s)) "
                                         "no anexo "),
-                                 _texto(nome_do_anexo(ctx), negrito=True), _texto(".")))
+                                 adf.texto(nome_do_anexo(ctx), negrito=True), adf.texto(".")))
     if graves:
-        blocos.append(_paragrafo(_texto(_situacao_devolucao(ctx, devolve, adiar), negrito=True)))
+        blocos.append(adf.paragrafo(adf.texto(aviso_devolucao, negrito=True)))
     return blocos
 
 
@@ -165,55 +120,55 @@ def _blocos_do_cabecalho(ctx, saida, graves, avisos) -> list[dict]:
     if ctx.ignoradas:
         branch += f" (ignoradas: {', '.join(ctx.ignoradas)})"
     blocos = [
-        _titulo(_cabecalho(ctx)),
-        _paragrafo(_texto(resultado, negrito=True)),
-        _paragrafo(_texto(branch)),
-        _paragrafo(_texto(f"Tokens: {m.tokens_entrada} de entrada, {m.tokens_saida} de saída, {m.cache_leitura} "
+        adf.titulo(_cabecalho(ctx)),
+        adf.paragrafo(adf.texto(resultado, negrito=True)),
+        adf.paragrafo(adf.texto(branch)),
+        adf.paragrafo(adf.texto(f"Tokens: {m.tokens_entrada} de entrada, {m.tokens_saida} de saída, {m.cache_leitura} "
                           f"lidos do cache · custo equivalente US$ {m.custo_usd:.2f} · {m.passos} passos")),
     ]
     if ctx.sem_mudanca:
-        blocos.append(_paragrafo(_texto("Nada mudou desde a revisão anterior: o resultado dela se repete.")))
+        blocos.append(adf.paragrafo(adf.texto("Nada mudou desde a revisão anterior: o resultado dela se repete.")))
     if ctx.arquivos_fora:
-        blocos.append(_paragrafo(_texto(f"O diff passou do limite e foi cortado: {ctx.arquivos_fora} arquivo(s) "
+        blocos.append(adf.paragrafo(adf.texto(f"O diff passou do limite e foi cortado: {ctx.arquivos_fora} arquivo(s) "
                                         "ficaram fora do diff enviado e foram lidos sob demanda.")))
     if ctx.verificacao == SituacaoVerificacao.FALHOU:
-        blocos.append(_paragrafo(_texto(MSG_VERIFICACAO_FALHOU)))
+        blocos.append(adf.paragrafo(adf.texto(MSG_VERIFICACAO_FALHOU)))
     elif ctx.verificacao == SituacaoVerificacao.OK and (ctx.descartados or ctx.rebaixados):
-        blocos.append(_paragrafo(_texto(f"Verificação: {ctx.descartados} achado(s) descartado(s) e {ctx.rebaixados} "
-                                        "grave(s) rebaixado(s) para médio.")))
-    blocos += [_paragrafo(_texto(aviso)) for aviso in avisos]
-    blocos.append(_paragrafo(_texto("Atende ao chamado:", negrito=True),
-                             _texto(" sim" if saida["atende_chamado"] else " não")))
+        blocos.append(adf.paragrafo(adf.texto(f"Verificação: {ctx.descartados} achado(s) descartado(s) e "
+                                              f"{ctx.rebaixados} grave(s) rebaixado(s) para médio.")))
+    blocos += [adf.paragrafo(adf.texto(aviso)) for aviso in avisos]
+    blocos.append(adf.paragrafo(adf.texto("Atende ao chamado:", negrito=True),
+                             adf.texto(" sim" if saida["atende_chamado"] else " não")))
     return blocos
 
 
-def _lista_com_titulo(titulo: str, itens: list[str]) -> list[dict]:
+def _secao_em_lista(titulo: str, itens: list[str]) -> list[dict]:
     if not itens:
         return []
-    return [_titulo(titulo, 4), _lista([_paragrafo(_texto(item)) for item in itens])]
+    return [adf.titulo(titulo, 4), adf.lista([adf.paragrafo(adf.texto(item)) for item in itens])]
 
 
 def _blocos_do_chamado(saida) -> list[dict]:
-    return (_lista_com_titulo("Falta do chamado", saida["faltando"])
-            + _lista_com_titulo("Fora do escopo", saida["fora_do_escopo"])
-            + [_paragrafo(_texto(saida["resumo"]))])
+    return (_secao_em_lista("Falta do chamado", saida["faltando"])
+            + _secao_em_lista("Fora do escopo", saida["fora_do_escopo"])
+            + [adf.paragrafo(adf.texto(saida["resumo"]))])
 
 
 def _blocos_de_qa(roteiro, roteiro_omitido, regressao) -> list[dict]:
     blocos = []
     if roteiro:
-        blocos += [_titulo("Roteiro de QA", 4), _lista([_passo_qa(item) for item in roteiro], ordenada=True)]
+        blocos += [adf.titulo("Roteiro de QA", 4), adf.lista([_passo_qa(item) for item in roteiro], ordenada=True)]
     if roteiro_omitido:
-        blocos.append(_paragrafo(_texto(f"{roteiro_omitido} passo(s) do roteiro omitido(s) pelo limite do "
+        blocos.append(adf.paragrafo(adf.texto(f"{roteiro_omitido} passo(s) do roteiro omitido(s) pelo limite do "
                                         "comentário.")))
-    return blocos + _lista_com_titulo("Regressão", regressao)
+    return blocos + _secao_em_lista("Regressão", regressao)
 
 
-def _blocos(ctx, saida, graves, roteiro, roteiro_omitido, devolve, adiar, avisos=(), minimo=False) -> list[dict]:
+def _blocos(ctx, saida, graves, roteiro, roteiro_omitido, aviso_devolucao, avisos=(), minimo=False) -> list[dict]:
     blocos = _blocos_do_cabecalho(ctx, saida, graves, avisos)
     if not minimo:
         blocos += _blocos_do_chamado(saida)
-    blocos += _blocos_do_anexo(ctx, saida, graves, devolve, adiar)
+    blocos += _blocos_do_anexo(ctx, saida, graves, aviso_devolucao)
     if not graves and not minimo:
         blocos += _blocos_de_qa(roteiro, roteiro_omitido, saida["regressao"])
     return blocos
@@ -234,14 +189,14 @@ def _maior_que_cabe(maximo: int, cabe) -> int:
     return menor
 
 
-def montar_comentario(ctx: Contexto, saida: dict, devolve: bool, limite: int = LIMITE_COMENTARIO_JSON,
-                      adiar: bool = False) -> dict:
+def montar_comentario(ctx: Contexto, saida: dict, aviso_devolucao: str, limite: int = LIMITE_COMENTARIO_JSON) -> dict:
+    """`aviso_devolucao` (de `decisao.aviso_de_devolucao`) só aparece quando há grave."""
     graves = achados_de(saida, Gravidade.GRAVE)
     roteiro = [] if graves else saida["roteiro_qa"]
 
     def documento(corrente, n_roteiro, avisos=(), minimo=False):
-        return _documento(_blocos(ctx, corrente, graves, roteiro[:n_roteiro], len(roteiro) - n_roteiro, devolve,
-                                  adiar, avisos, minimo))
+        return adf.documento(_blocos(ctx, corrente, graves, roteiro[:n_roteiro], len(roteiro) - n_roteiro,
+                                     aviso_devolucao, avisos, minimo))
 
     def cabe(candidato):
         return _tamanho_json(candidato) <= limite
@@ -260,8 +215,12 @@ def montar_comentario(ctx: Contexto, saida: dict, devolve: bool, limite: int = L
     return documento(corrente, 0, (AVISO_CORTE_MINIMO,), minimo=True)
 
 
-def comentario_aviso(sombra: bool, mensagem: str) -> dict:
-    return _documento([_titulo(_prefixo(sombra)), _paragrafo(_texto(mensagem))])
+def comentario_aviso(sombra: bool, mensagem: str, destaque: str | None = None) -> dict:
+    """`destaque`, se houver, vem depois da mensagem, em negrito."""
+    blocos = [adf.titulo(adf.prefixo(sombra)), adf.paragrafo(adf.texto(mensagem))]
+    if destaque:
+        blocos.append(adf.paragrafo(adf.texto(destaque, negrito=True)))
+    return adf.documento(blocos)
 
 
 def _textos(valor):
@@ -408,46 +367,19 @@ def anexar_evidencias(jira, chave: str, caminhos: list[Path], *, pasta: Path) ->
     return recusados
 
 
-def devolver(jira, chave: str) -> None:
-    for transicao in jira.transicoes(chave):
-        if ((transicao.get("to") or {}).get("name") or "").casefold() == STATUS_DEVOLUCAO.casefold():
-            jira.transicionar(chave, transicao["id"])
-            return
-    raise TransicaoInexistente(f"{chave} não tem transição para {STATUS_DEVOLUCAO}")
+def publicar_revisao(jira, config: Configuracao, ctx: Contexto, saida: dict, aviso_devolucao: str) -> str:
+    """Publica o resultado da revisão (anexo e comentário), sem transicionar: quem devolve é `decisao.fechar`.
 
-
-def publicar_revisao(jira, config: Configuracao, ctx: Contexto, saida: dict, adiar_devolucao: bool = False) -> str:
+    Devolve CREDENCIAL (nada publicado além do aviso), GRAVE ou OK."""
     vazada = credencial_vazada(saida, config.credenciais())
     if vazada:
         comentar(jira, ctx.chave, comentario_aviso(ctx.sombra, MSG_CREDENCIAL.format(nome=vazada)))
         return Resultado.CREDENCIAL
-    tem_grave = bool(achados_de(saida, Gravidade.GRAVE))
-    devolve = tem_grave and config.devolver and not ctx.sombra
     conteudo = montar_anexo(ctx, saida)
     if conteudo:
         anexar(jira, ctx.chave, nome_do_anexo(ctx), conteudo)
-    comentar(jira, ctx.chave, montar_comentario(ctx, saida, devolve, adiar=adiar_devolucao))
-    if not tem_grave:
-        return Resultado.OK
-    if not devolve:
-        return Resultado.GRAVE_SEM_DEVOLUCAO
-    if adiar_devolucao:
-        return Resultado.GRAVE_ADIADO
-    return _devolver_ou_avisar(jira, ctx, Resultado.DEVOLVIDO)
-
-
-def _devolver_ou_avisar(jira, ctx: Contexto, devolvido: str) -> str:
-    try:
-        devolver(jira, ctx.chave)
-        return devolvido
-    except (ErroJira, TransicaoInexistente):
-        try:
-            comentar(jira, ctx.chave, comentario_aviso(ctx.sombra, MSG_DEVOLUCAO_FALHOU))
-        except (FalhaComentario, ErroJira):
-            pass
-        except ComentarioPublico as erro:
-            raise ComentarioPublico(str(erro), Resultado.DEVOLUCAO_FALHOU) from None
-        return Resultado.DEVOLUCAO_FALHOU
+    comentar(jira, ctx.chave, montar_comentario(ctx, saida, aviso_devolucao))
+    return Resultado.GRAVE if achados_de(saida, Gravidade.GRAVE) else Resultado.OK
 
 
 def nome_do_relatorio_qa(chave: str) -> str:
@@ -531,14 +463,15 @@ def evidencias_publicaveis(caminhos: list[Path], credenciais: dict[str, str], ex
 
 
 def publicar_teste_usuario(jira, config: Configuracao, ctx: Contexto, relatorio: str, comentario: dict,
-                           evidencias: list[Path], devolve: bool, *, completo: bool, aviso_banco: str | None,
+                           evidencias: list[Path], reprova: bool, *, completo: bool, aviso_banco: str | None,
                            pasta: Path) -> str:
-    """Publica o fechamento do teste de usuário; devolve só se `devolve`, com a devolução ligada e fora da sombra.
+    """Publica o teste de usuário (evidências, relatório e comentário), sem transicionar: quem devolve é
+    `decisao.fechar`. Devolve CREDENCIAL, TESTE_REPROVADO (se `reprova`), TESTE_OK ou TESTE_INCOMPLETO.
 
     `evidencias` já deve vir de `evidencias_publicaveis`; a conferência se repete aqui como defesa, uma evidência por
     vez (e um membro de zip por vez), sem juntar os textos: evidência ilegível não vai, e credencial em qualquer parte
     descarta a publicação inteira; a credencial reportada é a primeira na ordem de conferência entre as achadas.
-    `completo` é falso quando algum tester não rodou ou parou no meio: sem devolução, o resultado é TESTE_INCOMPLETO,
+    `completo` é falso quando algum tester não rodou ou parou no meio: sem reprovação, o resultado é TESTE_INCOMPLETO,
     nunca TESTE_OK.
     `aviso_banco` é o falha_ao_devolver do preparo (sem segredo): vai também no aviso de credencial, que descarta o
     comentário normal. `pasta` é a da rodada: evidência que resolve para fora dela nem é lida (defesa, como em
@@ -553,20 +486,15 @@ def publicar_teste_usuario(jira, config: Configuracao, ctx: Contexto, relatorio:
     if achadas:
         ordem = [nome for nome, _ in alvos]
         vazada = min(achadas, key=ordem.index)
-        aviso = comentario_aviso(ctx.sombra, MSG_CREDENCIAL_TESTE.format(nome=vazada))
-        if aviso_banco:
-            aviso["content"].append(_paragrafo(_texto(aviso_banco, negrito=True)))
-        comentar(jira, ctx.chave, aviso)
+        comentar(jira, ctx.chave, comentario_aviso(ctx.sombra, MSG_CREDENCIAL_TESTE.format(nome=vazada), aviso_banco))
         return Resultado.CREDENCIAL
     # Evidências antes do relatório: uma recusada não deixa o relatório anexado sem o comentário que o explica.
     nao_anexadas = anexar_evidencias(jira, ctx.chave, [caminho for caminho, _ in legiveis], pasta=pasta)
     anexar(jira, ctx.chave, nome_do_relatorio_qa(ctx.chave), relatorio)
     if nao_anexadas:
-        comentario = {**comentario, "content": comentario["content"] + [_paragrafo(_texto(
+        comentario = {**comentario, "content": comentario["content"] + [adf.paragrafo(adf.texto(
             MSG_EVIDENCIAS_RECUSADAS.format(nomes=", ".join(nao_anexadas))))]}
     comentar(jira, ctx.chave, comentario)
-    if not devolve:
-        return Resultado.TESTE_OK if completo else Resultado.TESTE_INCOMPLETO
-    if not config.devolver or ctx.sombra:
-        return Resultado.TESTE_SEM_DEVOLUCAO
-    return _devolver_ou_avisar(jira, ctx, Resultado.TESTE_DEVOLVIDO)
+    if reprova:
+        return Resultado.TESTE_REPROVADO
+    return Resultado.TESTE_OK if completo else Resultado.TESTE_INCOMPLETO

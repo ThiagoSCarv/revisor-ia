@@ -20,12 +20,20 @@ class Modo(StrEnum):
     CALIBRAGEM = "calibragem"
 
 
+class Etapa(StrEnum):
+    """Etapas independentes de uma rodada; o classificador escolhe quais rodam."""
+    REVISAO = "revisao"
+    TESTE_USUARIO = "teste_usuario"
+
+
 class Resultado(StrEnum):
     OK = "ok"
+    GRAVE = "grave"
     DEVOLVIDO = "devolvido"
-    GRAVE_SEM_DEVOLUCAO = "grave_sem_devolucao"
-    GRAVE_ADIADO = "grave_adiado"
+    # O nome antigo do valor fica no banco; vale para reprovação de qualquer etapa sem devolução.
+    REPROVADO_SEM_DEVOLUCAO = "grave_sem_devolucao"
     DEVOLUCAO_FALHOU = "devolucao_falhou"
+    INCOMPLETO = "incompleto"
     CREDENCIAL = "credencial"
     SEM_BRANCH = "sem_branch"
     DIFF_VAZIO = "diff_vazio"
@@ -36,8 +44,7 @@ class Resultado(StrEnum):
     PARCIAL = "parcial"
     BRANCH_AMBIGUA = "branch_ambigua"
     TESTE_OK = "teste_ok"
-    TESTE_DEVOLVIDO = "teste_devolvido"
-    TESTE_SEM_DEVOLUCAO = "teste_sem_devolucao"
+    TESTE_REPROVADO = "teste_reprovado"
     TESTE_INCOMPLETO = "teste_incompleto"
 
 

@@ -44,6 +44,9 @@ def _mes(banco: Banco, ano_mes: str, saida) -> None:
     print(f"Revisões: {resumo['total']}", file=saida)
     for resultado, quantidade in sorted(resumo["resultados"].items()):
         print(f"  {resultado}: {quantidade}", file=saida)
+    print(f"Rodadas: {resumo['rodadas']}", file=saida)
+    for decisao, quantidade in sorted(resumo["decisoes"].items()):
+        print(f"  {decisao}: {quantidade}", file=saida)
     print(f"Custo equivalente: US$ {resumo['custo']:.2f}", file=saida)
     print(f"Tokens: {resumo['entrada']} de entrada, {resumo['saida']} de saída, {resumo['cache_leitura']} lidos "
           f"do cache, {resumo['cache_gravacao']} gravados no cache", file=saida)

@@ -6,8 +6,15 @@ from .modelos import RegistroRevisao, RevisaoAnterior
 from .constantes import Gravidade, Modo, Resultado
 
 MODO_CALIBRAGEM = Modo.CALIBRAGEM
-RESULTADOS_BASE = (Resultado.OK, Resultado.DEVOLVIDO, Resultado.GRAVE_SEM_DEVOLUCAO, Resultado.DEVOLUCAO_FALHOU,
-                   Resultado.GRAVE_ADIADO)
+# OK e GRAVE são o que a revisão grava desde que a decisão saiu dela; os outros três, das linhas anteriores.
+RESULTADOS_BASE = (Resultado.OK, Resultado.GRAVE, Resultado.DEVOLVIDO, Resultado.REPROVADO_SEM_DEVOLUCAO,
+                   Resultado.DEVOLUCAO_FALHOU)
+VERSAO_DO_ESQUEMA = 1
+# Antes das rodadas, a linha em revisoes já tirava o chamado da fila: cada uma vira uma rodada fechada, uma vez só.
+MIGRACAO_RODADAS = """
+INSERT OR IGNORE INTO rodadas (chave, data_transicao, etapas, decisao, criado_em)
+SELECT chave, data_transicao, 'revisao', resultado, criado_em FROM revisoes WHERE COALESCE(modo, '') != 'calibragem';
+"""
 
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS ciclos (
@@ -49,6 +56,15 @@ CREATE TABLE IF NOT EXISTS tentativas (
     ultimo_erro TEXT,
     PRIMARY KEY (chave, data_transicao)
 );
+CREATE TABLE IF NOT EXISTS rodadas (
+    id INTEGER PRIMARY KEY,
+    chave TEXT NOT NULL,
+    data_transicao TEXT NOT NULL,
+    etapas TEXT NOT NULL,
+    decisao TEXT NOT NULL,
+    criado_em TEXT NOT NULL,
+    UNIQUE (chave, data_transicao)
+);
 CREATE TABLE IF NOT EXISTS avaliacoes (
     revisao_id INTEGER NOT NULL,
     indice INTEGER NOT NULL,
@@ -67,6 +83,14 @@ class Banco:
         self.con = sqlite3.connect(caminho)
         self.con.row_factory = sqlite3.Row
         self.con.executescript(ESQUEMA)
+        self._migrar()
+
+    def _migrar(self) -> None:
+        if self.con.execute("PRAGMA user_version").fetchone()[0] >= VERSAO_DO_ESQUEMA:
+            return
+        with self.con:
+            self.con.execute(MIGRACAO_RODADAS.strip())
+            self.con.execute(f"PRAGMA user_version = {VERSAO_DO_ESQUEMA}")
 
     def ultimo_ciclo_ok(self) -> datetime | None:
         linha = self.con.execute("SELECT inicio FROM ciclos WHERE ok = 1 ORDER BY id DESC LIMIT 1").fetchone()
@@ -82,10 +106,25 @@ class Banco:
             self.con.execute("INSERT INTO ciclos (inicio, fim, ok) VALUES (?, ?, ?)",
                              (inicio.isoformat(), fim.isoformat(), int(ok)))
 
-    def ja_revisado(self, chave: str, data_transicao: str) -> bool:
-        linha = self.con.execute("SELECT 1 FROM revisoes WHERE chave = ? AND data_transicao = ?",
+    def rodada_fechada(self, chave: str, data_transicao: str) -> bool:
+        """A rodada do par terminou (decisão gravada): o chamado sai da fila. Etapa gravada sem decisão (crash, Stop,
+        erro numa etapa seguinte) deixa o chamado pendente."""
+        linha = self.con.execute("SELECT 1 FROM rodadas WHERE chave = ? AND data_transicao = ?",
                                  (chave, data_transicao)).fetchone()
         return linha is not None
+
+    def registrar_rodada(self, chave: str, data_transicao: str, etapas: tuple[str, ...], decisao: str) -> None:
+        with self.con:
+            self.con.execute("INSERT INTO rodadas (chave, data_transicao, etapas, decisao, criado_em) "
+                             "VALUES (?, ?, ?, ?, ?)", (chave, data_transicao, ",".join(etapas), decisao, agora_iso()))
+
+    def revisao_da_rodada(self, chave: str, data_transicao: str) -> tuple[str, dict | None] | None:
+        """(resultado, saida) da revisão já gravada para o par, para a rodada retomada não revisar de novo."""
+        linha = self.con.execute("SELECT resultado, saida_json FROM revisoes WHERE chave = ? AND data_transicao = ?",
+                                 (chave, data_transicao)).fetchone()
+        if linha is None:
+            return None
+        return linha["resultado"], None if linha["saida_json"] is None else json.loads(linha["saida_json"])
 
     def ultima_revisao_base(self, chave: str) -> RevisaoAnterior | None:
         marcadores = ", ".join("?" * len(RESULTADOS_BASE))
@@ -164,5 +203,7 @@ class Banco:
             "SELECT COUNT(*) AS total, COALESCE(SUM(custo_usd), 0) AS custo FROM revisoes "
             "WHERE criado_em LIKE ? AND modo = ?", (filtro, MODO_CALIBRAGEM)).fetchone()
         limites = self.con.execute("SELECT COUNT(*) FROM limites WHERE quando LIKE ?", (filtro,)).fetchone()[0]
+        decisoes = {linha["decisao"]: linha["n"] for linha in self.con.execute(
+            "SELECT decisao, COUNT(*) AS n FROM rodadas WHERE criado_em LIKE ? GROUP BY decisao", (filtro,))}
         return {"total": sum(resultados.values()), "resultados": resultados, **dict(somas), "limites": limites,
-                "calibragem": dict(calibragem)}
+                "calibragem": dict(calibragem), "rodadas": sum(decisoes.values()), "decisoes": decisoes}

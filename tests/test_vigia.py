@@ -1,9 +1,8 @@
 from datetime import datetime, timedelta, timezone
 
-from conftest import FakeJira, historico, saida
+from conftest import FakeJira, historico
 from revisor_ia.banco import Banco
 from revisor_ia.config import STATUS_TESTE
-from revisor_ia.modelos import RegistroRevisao
 from revisor_ia.vigia import Pendente, _data, jql, minutos_da_janela, pendentes, ultima_transicao
 
 AGORA = datetime(2026, 12, 14, 13, 0, tzinfo=timezone.utc)
@@ -49,7 +48,7 @@ def test_pendentes_pula_transicao_ja_revisada():
     jira, banco = FakeJira(), Banco(":memory:")
     jira.busca = ["PROJ-1", "PROJ-2"]
     jira.historicos = {"PROJ-1": historico(D1), "PROJ-2": historico(D2)}
-    banco.registrar_revisao(RegistroRevisao("PROJ-1", D1, "ok", saida=saida()))
+    banco.registrar_rodada("PROJ-1", D1, ("revisao",), "ok")
     assert pendentes(jira, banco, AGORA, "PROJ") == [Pendente("PROJ-2", D2)]
     assert '"-15m"' in jira.ultima_jql
 
@@ -58,7 +57,7 @@ def test_nova_passagem_pela_transicao_revisa_de_novo():
     jira, banco = FakeJira(), Banco(":memory:")
     jira.busca = ["PROJ-1"]
     jira.historicos = {"PROJ-1": historico(D1, D2)}
-    banco.registrar_revisao(RegistroRevisao("PROJ-1", D1, "ok", saida=saida()))
+    banco.registrar_rodada("PROJ-1", D1, ("revisao",), "ok")
     assert pendentes(jira, banco, AGORA, "PROJ") == [Pendente("PROJ-1", D2)]
 
 

@@ -1,0 +1,96 @@
+"""Etapa de revisão de código de uma rodada: revisa o diff num worktree, verifica os achados, publica e grava.
+
+Roda sozinha: recebe a `Rodada` e devolve um `Veredito`, sem transicionar o chamado (isso é de `decisao.fechar`).
+"""
+
+import logging
+import time
+
+from . import preparador, publicador
+from .agente import FalhaAgente, LimiteUso, TetoPassos
+from .config import LIMITE_DIFF_CARACTERES, PREFIXO_AGENTE, TENTATIVAS_AGENTE, locais
+from .constantes import Etapa, Resultado
+from .decisao import Rodada, Veredito, aviso_de_devolucao
+from .modelos import Metricas, RegistroRevisao
+from .prompt import montar_prompt
+from .revisor import revisar
+from .verificador import verificar
+
+log = logging.getLogger("revisor_ia")
+
+MSG_FALHA = ("Revisão falhou: o agente não devolveu um resultado válido em {tentativas} tentativas. O chamado segue "
+             "sem revisão.")
+MSG_TETO = "Revisão não concluiu: teto de passos atingido ({passos} passos, custo equivalente US$ {custo:.2f})."
+COMPLETOS = (Resultado.OK, Resultado.GRAVE)
+
+
+def veredito_de(resultado: str, saida: dict | None) -> Veredito:
+    return Veredito(Etapa.REVISAO, resultado, reprova=resultado == Resultado.GRAVE, completo=resultado in COMPLETOS,
+                    saida=saida)
+
+
+class EtapaRevisao:
+    def __init__(self, config, banco, jira, git, revisar=revisar, verificar=verificar, caminho_worktree=None):
+        self.config = config
+        self.banco = banco
+        self.jira = jira
+        self.git = git
+        self.revisar = revisar
+        self.verificar = verificar
+        self.caminho_worktree = caminho_worktree or locais().dir_worktree
+
+    def __call__(self, rodada: Rodada) -> Veredito:
+        pendente, preparo, anterior = rodada.pendente, rodada.preparo, rodada.anterior
+        gravada = self.banco.revisao_da_rodada(pendente.chave, pendente.data_transicao)
+        if gravada:  # rodada retomada: a revisão já foi publicada
+            return veredito_de(*gravada)
+        contexto = publicador.Contexto(chave=pendente.chave, sombra=self.config.sombra, modo=preparo.modo,
+                                       base_incremento=preparo.base_incremento, commit=preparo.head,
+                                       branch=preparo.branch, ignoradas=preparo.ignoradas,
+                                       arquivos_fora=len(preparo.fora))
+        if preparo.vazio:
+            contexto.sem_mudanca = True
+            return self._publicar(rodada, contexto, anterior.saida)
+        nome = f"{PREFIXO_AGENTE}{pendente.chave.lower()}-{int(time.time())}"
+        try:
+            with preparador.worktree(self.git, preparo.head, self.caminho_worktree, self.config.arquivos_segredo):
+                prompt = montar_prompt(rodada.chamado, preparo, anterior, LIMITE_DIFF_CARACTERES)
+                resultado = self.revisar(self.config, prompt, nome)
+                verificacao = self.verificar(self.config, rodada.chamado, preparo, resultado.saida,
+                                             f"{nome}-verificacao")
+        except LimiteUso as erro:
+            self.banco.registrar_limite(pendente.chave, str(erro))
+            raise
+        except TetoPassos as erro:
+            mensagem = MSG_TETO.format(passos=erro.metricas.passos, custo=erro.metricas.custo_usd)
+            return self._avisar(rodada, Resultado.TETO_PASSOS, mensagem, erro.metricas)
+        except FalhaAgente as erro:
+            log.warning("revisão de %s falhou: %s", pendente.chave, erro)
+            return self._avisar(rodada, Resultado.FALHA, MSG_FALHA.format(tentativas=TENTATIVAS_AGENTE),
+                                erro.metricas)
+        contexto.metricas.somar(resultado.metricas)
+        contexto.metricas.somar(verificacao.metricas)
+        contexto.verificacao = verificacao.situacao
+        contexto.descartados = verificacao.descartados
+        contexto.rebaixados = verificacao.rebaixados
+        return self._publicar(rodada, contexto, verificacao.saida)
+
+    def _publicar(self, rodada: Rodada, contexto, saida) -> Veredito:
+        aviso = aviso_de_devolucao(self.config, contexto.sombra, rodada.decide_agora)
+        resultado = publicador.publicar_revisao(self.jira, self.config, contexto, saida, aviso)
+        guardada = None if resultado == Resultado.CREDENCIAL else saida
+        self._registrar(rodada, resultado, guardada, contexto.metricas)
+        return veredito_de(resultado, guardada)
+
+    def _avisar(self, rodada: Rodada, resultado, mensagem, metricas) -> Veredito:
+        publicador.comentar(self.jira, rodada.pendente.chave,
+                            publicador.comentario_aviso(self.config.sombra, mensagem))
+        self._registrar(rodada, resultado, None, metricas)
+        return veredito_de(resultado, None)
+
+    def _registrar(self, rodada: Rodada, resultado, saida, metricas: Metricas) -> None:
+        pendente = rodada.pendente
+        self.banco.registrar_revisao(RegistroRevisao(chave=pendente.chave, data_transicao=pendente.data_transicao,
+                                                     resultado=resultado, saida=saida, metricas=metricas,
+                                                     **rodada.preparo.campos_do_registro()))
+        log.info("%s: revisão %s", pendente.chave, resultado)

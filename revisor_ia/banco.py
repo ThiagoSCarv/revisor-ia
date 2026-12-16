@@ -10,10 +10,16 @@ MODO_CALIBRAGEM = Modo.CALIBRAGEM
 RESULTADOS_BASE = (Resultado.OK, Resultado.GRAVE, Resultado.DEVOLVIDO, Resultado.REPROVADO_SEM_DEVOLUCAO,
                    Resultado.DEVOLUCAO_FALHOU)
 VERSAO_DO_ESQUEMA = 1
-# Antes das rodadas, a linha em revisoes já tirava o chamado da fila: cada uma vira uma rodada fechada, uma vez só.
+# Antes das rodadas, a linha em revisoes já tirava o chamado da fila: cada uma vira uma rodada fechada, uma vez só,
+# no vocabulário de hoje: sem resultado da revisão é INCOMPLETO, e quem parou antes da revisão não tem etapa.
 MIGRACAO_RODADAS = """
 INSERT OR IGNORE INTO rodadas (chave, data_transicao, etapas, decisao, criado_em)
-SELECT chave, data_transicao, 'revisao', resultado, criado_em FROM revisoes WHERE COALESCE(modo, '') != 'calibragem';
+SELECT chave, data_transicao,
+       CASE WHEN resultado IN ('sem_branch', 'diff_vazio', 'branch_ambigua', 'erro_repetido') THEN ''
+            ELSE 'revisao' END,
+       CASE WHEN resultado IN ('falha', 'teto_passos', 'credencial') THEN 'incompleto' ELSE resultado END,
+       criado_em
+FROM revisoes WHERE COALESCE(modo, '') != 'calibragem';
 """
 
 ESQUEMA = """

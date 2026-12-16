@@ -68,6 +68,20 @@ def test_migracao_fecha_as_rodadas_das_revisoes_antigas_uma_vez_so(tmp_path):
     assert not Banco(caminho).rodada_fechada("PROJ-2", "d1")
 
 
+def test_migracao_traduz_os_resultados_antigos_para_o_vocabulario_das_rodadas(tmp_path):
+    caminho = str(tmp_path / "revisor.sqlite")
+    antigo = Banco(caminho)
+    antigo.con.execute("PRAGMA user_version = 0")
+    for chave, resultado in (("PROJ-1", "falha"), ("PROJ-2", "teto_passos"), ("PROJ-3", "credencial"),
+                             ("PROJ-4", "sem_branch"), ("PROJ-5", "devolvido")):
+        antigo.registrar_revisao(RegistroRevisao(chave, "d1", resultado))
+    antigo.con.close()
+    linhas = Banco(caminho).con.execute("SELECT chave, etapas, decisao FROM rodadas ORDER BY chave").fetchall()
+    assert [tuple(linha) for linha in linhas] == [
+        ("PROJ-1", "revisao", "incompleto"), ("PROJ-2", "revisao", "incompleto"),
+        ("PROJ-3", "revisao", "incompleto"), ("PROJ-4", "", "sem_branch"), ("PROJ-5", "revisao", "devolvido")]
+
+
 def test_ultima_revisao_base_so_considera_as_que_rodaram():
     banco = Banco(":memory:")
     banco.registrar_revisao(RegistroRevisao("PROJ-1", "d1", "ok", "feature/PROJ-1", "c1", "m1", "completa",

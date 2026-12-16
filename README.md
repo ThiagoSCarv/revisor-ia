@@ -95,6 +95,10 @@ docker compose exec orquestrador python -m revisor_ia.relatorio avaliar <revisã
 docker compose exec orquestrador python -m revisor_ia.relatorio mes 2026-12
 ```
 
+No `mes`, "Revisões" conta o que a revisão achou (`ok`, `grave`, `falha`...). "Rodadas" conta a decisão de
+cada rodada (`ok`, `devolvido`, `grave_sem_devolucao`, `sem_branch`...). Antes da separação em etapas, a
+revisão gravava a decisão no próprio resultado. Por isso os meses antigos mostram `devolvido` em "Revisões".
+
 Se o serviço gravar `/dados/BLOQUEADO` (um comentário saiu público num projeto service desk), ele para de
 comentar até alguém corrigir a causa e apagar o arquivo. Rodando pelo PyCharm, o arquivo fica em
 `<REVISOR_DIR_BASE>\dados\BLOQUEADO`.

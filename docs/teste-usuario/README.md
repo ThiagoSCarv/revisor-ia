@@ -10,9 +10,15 @@ arquivo:linha. Ainda na mesma rodada, o revisor decide se devolve a tarefa. Moti
 suporte, e as features grandes ficam paradas na VALIDAÇÃO por medo de regressão (permissões, coisas que já
 funcionavam).
 
-Fluxo de uma rodada, uma tarefa por vez:
+Revisão de código e teste de usuário são **etapas independentes** de uma rodada. Cada uma publica o que achou
+e devolve um `Veredito`, sem transicionar. Quem devolve a tarefa é só `decisao.fechar`, uma vez por rodada.
+Quais etapas rodam é escolha de `classificar` no `Ciclo` (hoje `ciclo.etapas_padrao`). É aí que entra o
+classificador da fase 4: só o diff, ou o diff mais o teste de usuário.
 
-1. **Revisão de código.** É a de hoje, mas a devolução fica adiada até o fim (`adiar_devolucao`).
+Fluxo de uma rodada com as duas etapas, uma tarefa por vez:
+
+1. **Revisão de código.** É a de hoje. Se acha grave, o comentário diz que a devolução é decidida no fim da
+   rodada.
 2. **Preparar o banco de dev.** Se a branch acrescenta blocos ao `AtualizarErp`, o revisor apaga de
    `CF_VERSAO_ERP` as linhas acima da versão da master. Assim os blocos da branch rodam quando o ERP sobe.
    Ele só exclui linhas, nunca insere versão antiga e nunca roda DDL. No fim da rodada, apaga de novo as linhas
@@ -22,7 +28,11 @@ Fluxo de uma rodada, uma tarefa por vez:
    - **Planejador** (só leitura): monta o plano a partir do diff e dos catálogos de verificação.
    - **Tester admin**: testa tudo como admin e, no fim, ajusta as permissões do perfil de teste.
    - **Tester permissões**: entra com a conta de teste e confere o que ela pode e o que não pode fazer.
-5. **Fechamento:** relatório + anexos no Jira. A decisão de devolver é tomada só aqui.
+5. **Fechamento do teste:** relatório + anexos no Jira.
+6. **Decisão da rodada** (`decisao.fechar`): se alguma etapa reprovou, um comentário diz quem reprovou e a
+   tarefa é devolvida.
+
+Para o desenho das etapas, veja a seção "Etapas independentes" no fim deste arquivo.
 
 O Cauã quer rodar pelo PyCharm, numa máquina Windows dedicada. Ele quer ver o navegador do teste aberto no
 monitor e uma janela de terminal para cada sessão do Claude.
@@ -34,12 +44,12 @@ Nada disso está ligado no ciclo ainda. Com `REVISOR_TESTE_USUARIO=false` (padr�
 
 | Módulo | O que faz |
 |---|---|
-| `publicador.py` | devolução adiada (`GRAVE_ADIADO`); anexo binário com limite de 20 MB; evidência só de dentro da pasta da rodada; `publicar_teste_usuario`; varredura de vazamento ampliada (zip do trace, senha escapada em JSON/HTML) |
+| `publicador.py` | publica sem transicionar; anexo binário com limite de 20 MB; evidência só de dentro da pasta da rodada; `publicar_teste_usuario`; varredura de vazamento ampliada (zip do trace, senha escapada em JSON/HTML) |
 | `config.py` | 15 variáveis novas do teste (banco, contas de teste, Maven). Senha de teste com menos de 6 caracteres é recusada na partida, porque daria falso positivo de vazamento |
 | `banco_erp.py` | `BancoErp` (PyMySQL ≥ 1.2, TLS obrigatório): ler a versão, listar e apagar acima de uma versão, com rollback se apagar um número de linhas diferente do listado |
 | `migracao.py` | blocos novos da branch em relação à master, colisão de número com a master e checagem de idempotência (o `claude -p` usa o `schema_migracao.json`) |
 | `preparar_banco.py` | `banco_preparado` (context manager): reset antes, devolução no `finally`. Se o banco já estava na versão de outra branch, volta só até a versão inicial. |
-| `relatorio_qa.py` | relatório final, comentário, veredito, `deve_devolver`, `resultado_completo` (teste incompleto não vira "Aprovado") |
+| `relatorio_qa.py` | relatório final, comentário, veredito do teste, `reprova`, `resultado_completo` (teste incompleto não vira "Aprovado") |
 | `config.locais` + `.run/` | rodar pelo PyCharm (`REVISOR_DIR_BASE` absoluto, `revisor.env` em UTF-8, trava de processo único). Veja o README, seção "Rodar pelo PyCharm" |
 
 Planos: `docs/superpowers/plans/2026-12-15-teste-usuario-parte-a.md` (feito) e `...-parte-b.md` (a fazer).
@@ -84,8 +94,8 @@ Cada linha traz o que custa se a decisão estiver errada.
 
 ## Pendências conhecidas
 
-- **Recuperação depois de Stop/crash:** hoje `ja_revisado` marcaria a tarefa como feita. A B5 passa a contar a
-  rodada só quando existe a linha em `testes_usuario`.
+- **Recuperação depois de Stop/crash:** pronta no ciclo. A tarefa só sai da fila com a linha em `rodadas`, e a
+  revisão já gravada é reaproveitada. Falta a B5 dar à etapa de teste o `gravado(pendente)`.
 - **Melhorias menores adiadas:**
   - `anexar_evidencias` lê o arquivo inteiro na memória (até 20 MB);
   - teste de `ExclusaoDivergente` com menos linhas;
@@ -100,3 +110,19 @@ MSYS_NO_PATHCONV=1 docker run --rm -v "C:/workspace/revisor-ia:/app" -w /app pyt
 ```
 
 Use a imagem `python:3.12` completa: a `slim` não tem git, e 79 testes de base falham sem ele.
+
+## Etapas independentes
+
+| Peça | Onde | O que é |
+|---|---|---|
+| `Rodada` | `decisao.py` | o que toda etapa recebe: pendente, chamado, preparo da branch, revisão anterior, etapas escolhidas e vereditos das que já rodaram |
+| `Veredito` | `decisao.py` | o que toda etapa devolve: `etapa`, `resultado` (o gravado por ela), `reprova`, `completo`, `saida` |
+| `fechar` | `decisao.py` | junta os vereditos e devolve a tarefa se alguma etapa reprovou; único lugar que transiciona |
+| `aviso_de_devolucao` | `decisao.py` | o texto de devolução que o comentário de uma etapa reprovada mostra |
+| `EtapaRevisao` | `etapa_revisao.py` | a revisão como etapa; `gravado(pendente)` reaproveita a revisão de uma rodada retomada |
+| `classificar` | `Ciclo(..., classificar=)` | `(config, chamado, preparo) -> etapas`; hoje `etapas_padrao` (só revisão) |
+| `agente.py` | | execução do `claude -p` comum a todas as etapas |
+| `rodadas` | SQLite | uma linha por rodada fechada, com as etapas e a decisão; é ela que tira a tarefa da fila |
+
+Uma etapa nova (o teste de usuário na B5) é um chamável `(Rodada) -> Veredito` passado ao `Ciclo`. Ela publica
+o próprio comentário, grava o próprio resultado e nunca chama `decisao.devolver`.

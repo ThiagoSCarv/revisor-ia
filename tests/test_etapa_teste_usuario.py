@@ -7,8 +7,9 @@ from test_relatorio_qa import saida_teste
 
 from revisor_ia.bancada import TesteDaRodada
 from revisor_ia.banco import Banco
+from revisor_ia.config import locais
 from revisor_ia.constantes import Etapa, GravidadeTeste, ResultadoTeste
-from revisor_ia.etapa_teste_usuario import Destino, PublicacaoDoTeste, veredito_do_teste
+from revisor_ia.etapa_teste_usuario import Destino, PublicacaoDoTeste, arquivar, veredito_do_teste
 from revisor_ia.modelos import Chamado, Metricas
 from revisor_ia.preparador import Preparo
 from revisor_ia.preparar_banco import PreparoBanco
@@ -88,3 +89,35 @@ def test_aviso_do_banco_sai_com_a_infra(destino):
 def test_infra_sem_aviso_do_banco_nao_comenta(destino):
     PublicacaoDoTeste(config_qa(), destino).avisar_infra("PROJ-1", None)
     assert destino.jira.comentarios == []
+
+
+@pytest.fixture
+def base(tmp_path, monkeypatch):
+    monkeypatch.setenv("REVISOR_DIR_BASE", str(tmp_path / "base"))
+    pasta = tmp_path / "base" / "trabalho" / "qa" / "proj-1-20261214100000" / "teste"
+    (pasta / "tests").mkdir(parents=True)
+    (pasta / "tests" / "c01.spec.ts").write_text("test('c01')", encoding="utf-8")
+    (pasta / "plano.md").write_text("# Plano", encoding="utf-8")
+    return pasta
+
+
+def test_arquivar_guarda_a_suite_por_chave_e_a_pasta_por_rodada(base):
+    arquivar(base, PENDENTE)
+    dados = Path(locais().dir_dados)
+    assert (dados / "suite" / "PROJ-1" / "c01.spec.ts").read_text(encoding="utf-8") == "test('c01')"
+    assert (dados / "qa" / "proj-1-20261214100000" / "plano.md").is_file()
+    assert not base.exists()
+
+
+def test_a_suite_da_rodada_nova_substitui_a_anterior(base):
+    antiga = Path(locais().dir_dados) / "suite" / "PROJ-1"
+    antiga.mkdir(parents=True)
+    (antiga / "velho.spec.ts").write_text("x", encoding="utf-8")
+    arquivar(base, PENDENTE)
+    assert sorted(item.name for item in antiga.iterdir()) == ["c01.spec.ts"]
+
+
+def test_arquivar_sem_a_pasta_so_loga(tmp_path, caplog, monkeypatch):
+    monkeypatch.setenv("REVISOR_DIR_BASE", str(tmp_path / "base"))
+    arquivar(tmp_path / "nao-existe" / "teste", PENDENTE)
+    assert "não foi arquivada" in caplog.text

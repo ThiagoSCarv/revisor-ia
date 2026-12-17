@@ -7,13 +7,15 @@ compartilhado.
 """
 
 import logging
+import shutil
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from . import publicador
 from .bancada import TesteDaRodada
 from .banco import Banco
-from .config import Configuracao
+from .config import Configuracao, locais
 from .constantes import Etapa, ResultadoTeste
 from .decisao import aviso_de_devolucao
 from .log_do_erp import credenciais_do_teste
@@ -29,6 +31,9 @@ log = logging.getLogger("revisor_ia")
 COMPLETOS = (ResultadoTeste.TESTE_OK, ResultadoTeste.TESTE_REPROVADO)
 MSG_INFRA = ("Teste de usuário não terminou: falha de infraestrutura ao subir o ERP da branch. Ele roda de novo no "
              "próximo ciclo.")
+PASTA_DOS_TESTES = "tests"  # onde o tester escreve os .spec.ts (`tester/playwright.config.ts`)
+PASTA_DA_SUITE = "suite"
+PASTA_DAS_RODADAS = "qa"
 
 
 def veredito_do_teste(resultado: ResultadoTeste) -> Veredito:
@@ -50,6 +55,27 @@ def custo_total(teste: TesteDaRodada) -> Metricas:
     for execucao in teste.execucoes:
         total.somar(execucao.metricas)
     return total
+
+
+def arquivar(pasta: Path, pendente: Pendente) -> None:
+    """A suíte vai para `<dados>/suite/<CHAVE>/` (a da rodada nova substitui a anterior), e a pasta da rodada, com
+    as evidências, para `<dados>/qa/<rodada>/`. A rodada já foi publicada: um erro aqui só vai para o log, e o
+    `erp_qa.limpar_sobras` do ciclo seguinte apaga o que ficou em `<trabalho>/qa/`."""
+    dados = Path(locais().dir_dados)
+    try:
+        _substituir(pasta / PASTA_DOS_TESTES, dados / PASTA_DA_SUITE / pendente.chave, shutil.copytree)
+        _substituir(pasta, dados / PASTA_DAS_RODADAS / pasta.parent.name, shutil.move)
+    except OSError as erro:
+        log.warning("a pasta do teste de %s não foi arquivada: %s", pendente.chave, erro)
+
+
+def _substituir(origem: Path, destino: Path, levar) -> None:
+    """`levar(origem, destino)` depois de apagar o destino; sem a origem, levanta `FileNotFoundError`."""
+    if not origem.is_dir():
+        raise FileNotFoundError(origem)
+    shutil.rmtree(destino, ignore_errors=True)
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    levar(str(origem), str(destino))
 
 
 class PublicacaoDoTeste:

@@ -96,8 +96,10 @@ def agora_utc() -> datetime:
 
 
 def etapas_padrao(config, chamado, preparo) -> tuple[Etapa, ...]:
-    """Quais etapas rodam na rodada. Ponto de troca do classificador (fase 4). O teste de usuário entra aqui quando
-    o executor dele for montado em `__main__.py` (B5)."""
+    """Quais etapas rodam na rodada. Ponto de troca do classificador (fase 4): hoje, a revisão e, com o teste de
+    usuário ligado, ele depois dela."""
+    if config.teste_usuario:
+        return (Etapa.REVISAO, Etapa.TESTE_USUARIO)
     return (Etapa.REVISAO,)
 
 

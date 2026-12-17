@@ -8,6 +8,7 @@ from conftest import (
     RevisarFalso,
     VerificarFalso,
     achado,
+    config_qa,
     config_teste,
     historico,
     saida,
@@ -704,3 +705,11 @@ def test_desistencia_com_grave_e_devolucao_que_falha_registra_devolucao_falhou(c
     _desistir(cenario, RevisarFalso(resultado_ok(saida([achado("grave")]))), devolver=True)
     assert decisao_da_rodada(banco) == "devolucao_falhou" and jira.transicionados == []
     assert "será devolvido" not in textos_dos_comentarios(jira)[-1]
+
+
+def test_etapas_padrao_so_a_revisao_com_o_teste_desligado():
+    assert ciclo_modulo.etapas_padrao(config_teste(), None, None) == (Etapa.REVISAO,)
+
+
+def test_etapas_padrao_revisao_e_depois_o_teste_com_ele_ligado():
+    assert ciclo_modulo.etapas_padrao(config_qa(), None, None) == (Etapa.REVISAO, Etapa.TESTE_USUARIO)

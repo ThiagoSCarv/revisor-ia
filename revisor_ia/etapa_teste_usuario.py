@@ -14,8 +14,8 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from . import publicador
-from .bancada import Bancada, TesteDaRodada
+from . import preparador, publicador
+from .bancada import Bancada, TesteDaRodada, recursos_padrao
 from .banco import Banco
 from .config import Configuracao, locais
 from .constantes import Etapa, ResultadoTeste
@@ -183,3 +183,9 @@ class EtapaTesteUsuario:
         except Infra as erro:
             self.publicacao.avisar_infra(rodada.pendente.chave, erro.aviso_banco)
             raise
+
+
+def montar_etapa(config: Configuracao, banco: Banco, jira, git: preparador.Git) -> EtapaTesteUsuario:
+    """A etapa com os recursos de verdade: Docker, MySQL do ERP, janelas (se ligadas) e o SQLite do serviço."""
+    bancada = Bancada(config, recursos_padrao(config, git, banco))
+    return EtapaTesteUsuario(bancada, PublicacaoDoTeste(config, Destino(jira, banco)))

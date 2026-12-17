@@ -19,7 +19,9 @@ from .config import (
     locais,
 )
 from .constantes import Etapa
+from .devolucao_pendente import devolucao_do_ciclo
 from .etapa_revisao import EtapaRevisao
+from .etapa_teste_usuario import montar_etapa
 from .janela import executor_de
 from .jira import ClienteJira
 from .revisor import revisar
@@ -34,7 +36,9 @@ def executores(config, banco, jira, git) -> dict[Etapa, ExecutorDeEtapa]:
     executar = executor_de(config)
     revisao = EtapaRevisao(config, banco, jira, git, revisar=partial(revisar, executar=executar),
                            verificar=partial(verificar, executar=executar))
-    return {Etapa.REVISAO: revisao}
+    if not config.teste_usuario:
+        return {Etapa.REVISAO: revisao}
+    return {Etapa.REVISAO: revisao, Etapa.TESTE_USUARIO: montar_etapa(config, banco, jira, git)}
 
 
 def laco(config, evento, executar_ciclo) -> None:
@@ -77,12 +81,14 @@ def main() -> int:
     banco = Banco(lugar.arquivo_banco)
     git = preparador.Git(lugar.dir_clone, ambiente)
     ciclo = Ciclo(config, banco, jira, git, executores(config, banco, jira, git))
+    devolver_pendentes = devolucao_do_ciclo(config, banco)
     log.info("revisor ativo; sombra=%s, devolver=%s, só as chaves=%s", config.sombra, config.devolver,
              ", ".join(config.so_chaves) or "todas")
 
     def executar_ciclo() -> None:
         with trava(lugar.arquivo_trava) as obtida:
             if obtida:
+                devolver_pendentes()  # rodada interrompida (Stop, crash) deixou o banco do ERP com a branch
                 preparador.garantir_clone(lugar.dir_clone, config.repo_url, ambiente)
                 ciclo.executar()
 

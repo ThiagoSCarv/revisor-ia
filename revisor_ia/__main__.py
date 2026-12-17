@@ -20,8 +20,10 @@ from .config import (
 )
 from .constantes import Etapa
 from .devolucao_pendente import devolucao_do_ciclo
+from .erp_qa import Docker
 from .etapa_revisao import EtapaRevisao
 from .etapa_teste_usuario import montar_etapa
+from .garantir import exigir_ambiente
 from .janela import executor_de
 from .jira import ClienteJira
 from .revisor import revisar
@@ -67,6 +69,8 @@ def main() -> int:
                 config.exigir_catalogos()
         lugar = locais()
         criar_pastas()
+        if config.ativo:
+            exigir_ambiente(config, lugar, Docker())
     except ConfiguracaoInvalida as erro:
         log.error("configuração inválida: %s", erro)
         return CODIGO_CONFIGURACAO_INVALIDA

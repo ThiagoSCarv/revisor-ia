@@ -1,8 +1,10 @@
 import threading
 
-from conftest import config_qa, config_teste
+import pytest
+from conftest import DockerFalso, config_qa, config_teste
 
 from revisor_ia import __main__ as principal
+from revisor_ia import erp_qa
 from revisor_ia.banco import Banco
 from revisor_ia.config import CODIGO_CONFIGURACAO_INVALIDA, INTERVALO_CICLO_S, INTERVALO_INATIVO_S
 from revisor_ia.constantes import Etapa
@@ -198,3 +200,50 @@ def test_sem_o_teste_so_a_revisao_tem_executor():
 def test_com_o_teste_ligado_a_etapa_de_teste_tem_executor():
     executores = principal.executores(config_qa(), Banco(":memory:"), None, None)
     assert isinstance(executores[Etapa.TESTE_USUARIO], EtapaTesteUsuario)
+
+
+AMBIENTE_SO_REVISAO = {
+    "CLAUDE_CODE_OAUTH_TOKEN": "a", "REVISOR_JIRA_URL": "https://jira.teste", "REVISOR_JIRA_EMAIL": "e",
+    "REVISOR_JIRA_TOKEN": "b", "REVISOR_BITBUCKET_TOKEN": "c", "REVISOR_REPO_URL": "https://repo.teste/x.git",
+    "REVISOR_PROJETO": "PROJ", "REVISOR_ATIVO": "true",
+}
+
+
+class PassouDaPartida(Exception):
+    pass
+
+
+def _ligado_com_docker(monkeypatch, docker):
+    for nome, valor in AMBIENTE_SO_REVISAO.items():
+        monkeypatch.setenv(nome, valor)
+    for nome in ("ANTHROPIC_API_KEY", "REVISOR_TESTE_USUARIO"):
+        monkeypatch.delenv(nome, raising=False)
+    monkeypatch.setattr(principal, "Docker", lambda: erp_qa.Docker(docker))
+    monkeypatch.setattr(principal.signal, "signal", lambda *_: None)
+
+    def passou(*_):
+        raise PassouDaPartida
+
+    monkeypatch.setattr(principal.preparador, "ambiente_git", passou)
+
+
+def test_main_ligado_com_o_docker_parado_devolve_2_antes_de_montar_o_servico(monkeypatch):
+    _ligado_com_docker(monkeypatch, DockerFalso({("version",): (1, "", "Cannot connect to the Docker daemon")}))
+    assert principal.main() == CODIGO_CONFIGURACAO_INVALIDA
+
+
+def test_main_ligado_com_a_maquina_pronta_segue_para_o_servico(monkeypatch):
+    _ligado_com_docker(monkeypatch, DockerFalso())
+    with pytest.raises(PassouDaPartida):
+        principal.main()
+
+
+def test_main_desligado_nao_pergunta_ao_docker(monkeypatch):
+    monkeypatch.setenv("REVISOR_ATIVO", "false")
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    docker = DockerFalso()
+    monkeypatch.setattr(principal, "Docker", lambda: erp_qa.Docker(docker))
+    monkeypatch.setattr(principal.signal, "signal", lambda *_: None)
+    monkeypatch.setattr(principal, "laco", lambda *_: None)
+    assert principal.main() == 0
+    assert docker.chamadas == []

@@ -9,6 +9,7 @@ compartilhado.
 import logging
 import shutil
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -64,7 +65,8 @@ def arquivar(pasta: Path, pendente: Pendente) -> None:
     `erp_qa.limpar_sobras` do ciclo seguinte apaga o que ficou em `<trabalho>/qa/`."""
     dados = Path(locais().dir_dados)
     try:
-        _substituir(pasta / PASTA_DOS_TESTES, dados / PASTA_DA_SUITE / pendente.chave, shutil.copytree)
+        _substituir(pasta / PASTA_DOS_TESTES, dados / PASTA_DA_SUITE / pendente.chave,
+                    partial(shutil.copytree, symlinks=True))  # a suíte é do tester: link continua link
         _substituir(pasta, dados / PASTA_DAS_RODADAS / pasta.parent.name, shutil.move)
     except OSError as erro:
         log.warning("a pasta do teste de %s não foi arquivada: %s", pendente.chave, erro)

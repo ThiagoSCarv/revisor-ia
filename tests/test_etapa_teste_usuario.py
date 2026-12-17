@@ -132,6 +132,17 @@ def test_arquivar_sem_a_pasta_so_loga(tmp_path, caplog, monkeypatch):
     assert "não foi arquivada" in caplog.text
 
 
+def test_arquivar_nao_segue_os_links_que_o_tester_deixou(base, tmp_path):
+    fora = tmp_path / "fora"
+    fora.mkdir()
+    (fora / "segredo.txt").write_text("segredo", encoding="utf-8")
+    (base / "tests" / "atalho").symlink_to(fora, target_is_directory=True)
+    arquivar(base, PENDENTE)
+    arquivado = Path(locais().dir_dados) / "suite" / "PROJ-1" / "atalho"
+    assert arquivado.is_symlink()
+    assert not (arquivado.parent / "segredo.txt").exists()
+
+
 def etapa(destino, bancada):
     return EtapaTesteUsuario(bancada, PublicacaoDoTeste(config_qa(), destino))
 

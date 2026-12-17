@@ -260,8 +260,9 @@ def _resetar(preparo: PreparoBanco, banco: BancoErp) -> None:
 @contextmanager
 def banco_preparado(analise: AnaliseMigracao, banco: BancoErp, idempotencia: dict | None,
                     pendencia: Pendencia = SEM_PENDENCIA) -> Iterator[PreparoBanco]:
-    """`pendencia` é anotada antes do `yield` e esquecida só depois de o banco ser devolvido: uma devolução
-    interrompida (Ctrl-C, Stop) deixa a anotação para `devolucao_pendente.devolver_pendentes`."""
+    """`pendencia` é anotada antes do `yield` e esquecida só depois de o banco ser devolvido sem aviso: uma
+    devolução interrompida (Ctrl-C, Stop) ou que falhou deixa a anotação para
+    `devolucao_pendente.devolver_pendentes`."""
     preparo = PreparoBanco(analise)
     if not analise.novas:  # sem bloco novo o banco nem é tocado; colisão com a master ainda vira achado
         if analise.problema:
@@ -278,7 +279,8 @@ def banco_preparado(analise: AnaliseMigracao, banco: BancoErp, idempotencia: dic
         yield preparo
     finally:
         _devolver(preparo, banco)
-        pendencia.esquecer()
+        if preparo.falha_ao_devolver is None:  # devolução que falhou fica anotada para o próximo ciclo
+            pendencia.esquecer()
 
 
 def devolver_anotada(devolucao: DevolucaoPendente, banco: BancoErp) -> str | None:

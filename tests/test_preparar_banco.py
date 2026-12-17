@@ -1,4 +1,5 @@
 import logging
+import sqlite3
 
 import pytest
 from test_migracao import HEAD, GitFalso, atualizar_erp, bloco
@@ -112,6 +113,29 @@ def test_devolucao_interrompida_deixa_a_anotacao():
     with pytest.raises(KeyboardInterrupt), banco_preparado(_analise(), banco, IDEMPOTENTE, pendencia):
         banco.acrescentar("206.2")
     assert [evento for evento, _ in pendencia.eventos] == ["anotar"]
+
+
+def test_devolucao_que_falha_deixa_a_anotacao():
+    banco = _BancoFalso(["206.0", "206.1"], erros=[None, RuntimeError("caiu")])
+    pendencia = PendenciaFalsa()
+    with banco_preparado(_analise(), banco, IDEMPOTENTE, pendencia) as preparo:
+        banco.acrescentar("206.2")
+    assert [evento for evento, _ in pendencia.eventos] == ["anotar"]
+    assert preparo.falha_ao_devolver
+
+
+class PendenciaQueNaoAnota(PendenciaFalsa):
+    def anotar(self, preparo):
+        raise sqlite3.OperationalError("database is locked")
+
+
+def test_anotacao_que_falha_ainda_devolve_o_banco_do_erp():
+    banco = _BancoFalso(["206.0", "206.1", "206.2"])
+    with pytest.raises(sqlite3.OperationalError), banco_preparado(_analise(), banco, IDEMPOTENTE,
+                                                                  PendenciaQueNaoAnota()):
+        pass
+    assert [linha.versao for linha in banco.linhas] == ["206.0", "206.1"]
+    assert banco.leituras == 1  # a devolução rodou: o reset não lê, só o fim lê a versão
 
 
 def test_sem_versao_inicial_nao_ha_devolucao_a_anotar():

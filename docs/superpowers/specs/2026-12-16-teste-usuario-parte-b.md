@@ -2,8 +2,8 @@
 
 Data: 16/12/2026. Base: `main` em `ba42edf` (Parte A e refatoração `etapas-desacopladas` já na main).
 
-**Estado:** B1 a B4 na `main` em `9d3ec40` (PRs #11, #12, #13 e #16). B5 feita na branch
-`feature/teste-usuario-b5` (plano `docs/superpowers/plans/2026-12-17-teste-usuario-b5-etapa.md`). B6 sem plano. As
+**Estado:** B1 a B5 na `main` em `824d16b` (PRs #11, #12, #13, #16 e #17; plano da B5:
+`docs/superpowers/plans/2026-12-17-teste-usuario-b5-etapa.md`). B6 sem plano. As
 seções abaixo descrevem o que está implementado; o que ainda é da B6 está marcado assim.
 
 Esta spec é a fonte da verdade da Parte B dentro do repo. Ela substitui o `DESIGN.md` §6–7 e as decisões D21–D24
@@ -292,7 +292,7 @@ também quando a revisão deu `FALHA` ou `TETO_PASSOS`: uma etapa não depende d
 | B2 | `tester/` (imagem e kit), `prompts_qa.py`, `schema_planejador.json`, `PapelDoTester`, `REVISOR_DIR_CATALOGOS`, `REVISOR_PORTA_NOVNC` | — | na main (#12) |
 | B3 | `erp_qa.py`, `erp-qa/`, `saida_qa.py`, `saida-qa/`, `REVISOR_PORTA_ERP_QA`, órfãos e sobras | — | na main (#13) |
 | B4 | `bancada.py`, `sessoes_qa.py`, `tester_qa.py`, `novnc_qa.py`, `log_do_erp.py`, `ExecucoesDoTeste`, `catalogos` em `comando_docker` | B1, B2, B3 | na main (#16) |
-| B5 | `etapa_teste_usuario.py`, `testes_usuario`, marcador, montagem em `__main__.py` | B4 | feita na `feature/teste-usuario-b5` |
+| B5 | `etapa_teste_usuario.py`, `testes_usuario`, marcador, montagem em `__main__.py` | B4 | na main (#17) |
 | B6 | `garantir.py`, `preparar-maquina.ps1` (4 imagens), README | B5 | sem plano |
 
 Conferências manuais que ficaram pendentes:

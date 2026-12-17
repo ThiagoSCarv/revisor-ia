@@ -13,19 +13,23 @@ import os
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 from . import erp_qa, migracao, preparador
+from .banco import Banco
 from .banco_erp import BancoErp, conectar_pymysql
 from .config import Configuracao, locais
 from .constantes import GravidadeTeste, PapelDoTester
+from .devolucao_pendente import PendenciaDaRodada
 from .erp_qa import ErpNaoSubiu, Infra, NomeDaRodada, UrlsDoErp
 from .log_do_erp import log_publicavel
 from .modelos import Metricas
-from .preparar_banco import PreparoBanco, banco_preparado, conferir_versao
+from .preparar_banco import SEM_PENDENCIA, Pendencia, PreparoBanco, banco_preparado, conferir_versao
 from .relatorio_qa import ExecucaoDoTester, ExecucoesDoTeste
 from .rodada import Rodada
 from .sessoes_qa import AlvoDoTeste, Executores, Plano, SessoesDoTeste, executores_padrao, nao_rodou
+from .vigia import Pendente
 
 MODO_DA_PASTA = 0o777  # o tester (uid 10001) grava numa pasta criada pelo usuário do host
 MSG_SEM_PLANO = "não rodou: o planejador não devolveu o plano ({motivo})"
@@ -36,6 +40,11 @@ ACHADO_DO_ERP = {"caso": PAPEL_DO_ERP, "gravidade": GravidadeTeste.BLOQUEANTE, "
                  "evidencias": []}
 
 
+def sem_pendencia(pendente: Pendente) -> Pendencia:
+    """Sem anotar a devolução: os testes que não olham o marcador."""
+    return SEM_PENDENCIA
+
+
 @dataclass(frozen=True)
 class Recursos:
     """O que a bancada usa de fora; os testes trocam cada um por um falso."""
@@ -43,6 +52,7 @@ class Recursos:
     banco_erp: BancoErp
     executores: Executores
     subir_erp: Callable[..., AbstractContextManager[UrlsDoErp]] = erp_qa.erp_no_ar
+    pendencia: Callable[[Pendente], Pendencia] = sem_pendencia
 
 
 @dataclass(frozen=True)
@@ -56,9 +66,11 @@ class TesteDaRodada:
     metricas: Metricas
 
 
-def recursos_padrao(config: Configuracao, git: preparador.Git) -> Recursos:
-    """Os de verdade: o MySQL do ERP com o usuário de escrita (só DELETE em CF_VERSAO_ERP), o Docker e as janelas."""
-    return Recursos(git, BancoErp(conectar_pymysql(config)), executores_padrao(config))
+def recursos_padrao(config: Configuracao, git: preparador.Git, banco: Banco) -> Recursos:
+    """Os de verdade: o MySQL do ERP com o usuário de escrita (só DELETE em CF_VERSAO_ERP), o Docker, as janelas e
+    a devolução anotada no SQLite do serviço."""
+    return Recursos(git, BancoErp(conectar_pymysql(config)), executores_padrao(config),
+                    pendencia=partial(PendenciaDaRodada, banco))
 
 
 def criar_pasta(nome: NomeDaRodada) -> Path:
@@ -106,19 +118,21 @@ class Bancada:
     def testar(self, rodada: Rodada) -> TesteDaRodada:
         nome = NomeDaRodada.da_pendente(rodada.pendente)
         alvo = AlvoDoTeste(rodada, nome, criar_pasta(nome), rodada.preparo.head)
+        pendencia = self.recursos.pendencia(rodada.pendente)
         git = self.recursos.git
         with preparador.worktree(git, alvo.head, locais().dir_worktree, self.config.arquivos_segredo):
             analise = migracao.analisar(git, alvo.head)
             idempotencia, metricas = self._sessoes().idempotencia(analise, nome)
-            preparo, plano, desfecho = self._no_banco(alvo, analise, idempotencia)
+            preparo, plano, desfecho = self._no_banco(alvo, analise, idempotencia, pendencia)
         return concluir(alvo, preparo, plano, desfecho, metricas)
 
     def _sessoes(self) -> SessoesDoTeste:
         return SessoesDoTeste(self.config, self.recursos.executores)
 
     def _no_banco(self, alvo: AlvoDoTeste, analise: migracao.AnaliseMigracao,
-                  idempotencia: dict | None) -> tuple[PreparoBanco, Plano, ExecucoesDoTeste | Infra]:
-        with banco_preparado(analise, self.recursos.banco_erp, idempotencia) as preparo:
+                  idempotencia: dict | None,
+                  pendencia: Pendencia) -> tuple[PreparoBanco, Plano, ExecucoesDoTeste | Infra]:
+        with banco_preparado(analise, self.recursos.banco_erp, idempotencia, pendencia) as preparo:
             plano = self._sessoes().planejar(alvo, preparo)
             desfecho = self._com_plano(alvo, preparo, plano)
         return preparo, plano, desfecho

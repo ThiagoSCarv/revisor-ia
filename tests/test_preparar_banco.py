@@ -1,4 +1,5 @@
 import logging
+import sqlite3
 
 import pytest
 from test_migracao import HEAD, GitFalso, atualizar_erp, bloco
@@ -6,7 +7,14 @@ from test_migracao import HEAD, GitFalso, atualizar_erp, bloco
 from revisor_ia import migracao
 from revisor_ia.banco_erp import ExclusaoDivergente, LinhaVersao, SemLinhaDaMaster, VersaoAlheia
 from revisor_ia.migracao import AnaliseMigracao
-from revisor_ia.preparar_banco import MSG_BANCO_NAO_DEVOLVIDO, PreparoBanco, banco_preparado, conferir_versao
+from revisor_ia.modelos import DevolucaoPendente
+from revisor_ia.preparar_banco import (
+    MSG_BANCO_NAO_DEVOLVIDO,
+    PreparoBanco,
+    banco_preparado,
+    conferir_versao,
+    devolver_anotada,
+)
 from revisor_ia.relatorio_qa import montar_relatorio
 
 IDEMPOTENTE = {"idempotente": True, "mysql_e_oracle": True, "motivos": []}
@@ -71,6 +79,79 @@ def _subir_o_erp_e_falhar(banco, erro):
     """Corpo do `with banco_preparado`: o ERP da branch acrescenta uma versão e quebra."""
     banco.acrescentar("206.2")
     raise erro
+
+
+class PendenciaFalsa:
+    """Grava o que `banco_preparado` anotou e quando esqueceu."""
+
+    def __init__(self):
+        self.eventos = []
+
+    def anotar(self, preparo):
+        self.eventos.append(("anotar", preparo.devolucao("PROJ-1", "d")))
+
+    def esquecer(self):
+        self.eventos.append(("esquecer", None))
+
+
+DEVOLUCAO_DA_MASTER = DevolucaoPendente("PROJ-1", "d", "206.1", ("206.2", "206.3"), "206.1")
+
+
+def test_anota_a_devolucao_depois_do_reset_e_esquece_depois_de_devolver():
+    banco = _BancoFalso(["206.0", "206.1", "206.2"])
+    pendencia = PendenciaFalsa()
+    with banco_preparado(_analise(), banco, IDEMPOTENTE, pendencia):
+        assert pendencia.eventos == [("anotar", DEVOLUCAO_DA_MASTER)]
+        banco.acrescentar("206.2")
+    assert pendencia.eventos[-1] == ("esquecer", None)
+    assert [linha.versao for linha in banco.linhas] == ["206.0", "206.1"]
+
+
+def test_devolucao_interrompida_deixa_a_anotacao():
+    banco = _BancoFalso(["206.0", "206.1"], erros=[None, KeyboardInterrupt()])
+    pendencia = PendenciaFalsa()
+    with pytest.raises(KeyboardInterrupt), banco_preparado(_analise(), banco, IDEMPOTENTE, pendencia):
+        banco.acrescentar("206.2")
+    assert [evento for evento, _ in pendencia.eventos] == ["anotar"]
+
+
+def test_devolucao_que_falha_deixa_a_anotacao():
+    banco = _BancoFalso(["206.0", "206.1"], erros=[None, RuntimeError("caiu")])
+    pendencia = PendenciaFalsa()
+    with banco_preparado(_analise(), banco, IDEMPOTENTE, pendencia) as preparo:
+        banco.acrescentar("206.2")
+    assert [evento for evento, _ in pendencia.eventos] == ["anotar"]
+    assert preparo.falha_ao_devolver
+
+
+class PendenciaQueNaoAnota(PendenciaFalsa):
+    def anotar(self, preparo):
+        raise sqlite3.OperationalError("database is locked")
+
+
+def test_anotacao_que_falha_ainda_devolve_o_banco_do_erp():
+    banco = _BancoFalso(["206.0", "206.1", "206.2"])
+    with pytest.raises(sqlite3.OperationalError), banco_preparado(_analise(), banco, IDEMPOTENTE,
+                                                                  PendenciaQueNaoAnota()):
+        pass
+    assert [linha.versao for linha in banco.linhas] == ["206.0", "206.1"]
+    assert banco.leituras == 1  # a devolução rodou: o reset não lê, só o fim lê a versão
+
+
+def test_sem_versao_inicial_nao_ha_devolucao_a_anotar():
+    assert PreparoBanco(_analise()).devolucao("PROJ-1", "d") is None
+
+
+def test_devolver_anotada_apaga_so_as_versoes_da_branch():
+    banco = _BancoFalso(["206.0", "206.1", "206.2"])
+    assert devolver_anotada(DEVOLUCAO_DA_MASTER, banco) is None
+    assert [linha.versao for linha in banco.linhas] == ["206.0", "206.1"]
+
+
+def test_devolver_anotada_com_versao_alheia_nao_apaga_e_avisa():
+    banco = _BancoFalso(["206.1", "206.2", "300.0"])
+    assert "NÃO foi devolvido" in devolver_anotada(DEVOLUCAO_DA_MASTER, banco)
+    assert len(banco.linhas) == 3
 
 
 def test_reset_exclui_antes_do_yield_e_devolve_no_fim():

@@ -1,6 +1,6 @@
-# Teste de usuário — estado em 16/12
+# Teste de usuário — estado em 17/12
 
-Passagem para o Thiago. Branch `feature/teste-usuario`, a partir de `main` (`af17784`).
+Passagem para o Thiago. Branch `feature/teste-usuario-b5`, a partir de `main` (`9d3ec40`).
 
 ## O que é
 
@@ -39,8 +39,8 @@ monitor e uma janela de terminal para cada sessão do Claude.
 
 ## Pronto (Parte A): 26 commits, 513 testes, ruff limpo
 
-Nada disso está ligado no ciclo ainda. Com `REVISOR_TESTE_USUARIO=false` (padrão), o revisor funciona como em
-`main`. Todos os testes usam fakes: nada tocou o Jira, o banco nem o ERP de verdade.
+Com `REVISOR_TESTE_USUARIO=true`, a etapa roda depois da revisão em toda rodada (B5). Com `false` (padrão), o
+revisor funciona como em `main`. Todos os testes usam fakes: nada tocou o Jira, o banco nem o ERP de verdade.
 
 | Módulo | O que faz |
 |---|---|
@@ -54,10 +54,11 @@ Nada disso está ligado no ciclo ainda. Com `REVISOR_TESTE_USUARIO=false` (padr�
 | `config.locais` + `.run/` | rodar pelo PyCharm (`REVISOR_DIR_BASE` absoluto, `revisor.env` em UTF-8, trava de processo único). Veja o README, seção "Rodar pelo PyCharm" |
 
 Planos: `docs/superpowers/plans/2026-12-15-teste-usuario-parte-a.md` (feito) e
-`docs/superpowers/plans/2026-12-16-teste-usuario-b4-bancada.md` (B4, feita). Spec da Parte B, com o estado de cada
+`docs/superpowers/plans/2026-12-16-teste-usuario-b4-bancada.md` (B4, feita) e
+`docs/superpowers/plans/2026-12-17-teste-usuario-b5-etapa.md` (B5, feita). Spec da Parte B, com o estado de cada
 entrega: `docs/superpowers/specs/2026-12-16-teste-usuario-parte-b.md`.
 
-## Parte B: B1–B4 feitas, faltam B5 e B6
+## Parte B: B1–B5 feitas, falta a B6
 
 O plano original é `docs/superpowers/plans/2026-12-15-teste-usuario-parte-b.md`; a spec acima manda quando divergem:
 
@@ -67,7 +68,7 @@ O plano original é `docs/superpowers/plans/2026-12-15-teste-usuario-parte-b.md`
 | B2 | prompts do planejador e dos testers, catálogos e kit do tester (Playwright visível, MCP sem `--headless`) |
 | B3 | ERP da branch em container (`127.0.0.1:8090`), com erro de infra separado de erro da branch |
 | B4 | rodar o planejador e os testers (`bancada.py`, sem publicar): feita |
-| B5 | rodada completa ligada ao `Ciclo`, recuperação depois de um Stop ou crash, tabela `testes_usuario` |
+| B5 | rodada completa ligada ao `Ciclo`, recuperação depois de um Stop ou crash, tabela `testes_usuario`: feita |
 | B6 | `scripts/preparar-maquina.ps1`, checagem do ambiente ao iniciar, README |
 
 Nada roda de verdade até a B6. O primeiro teste real é com `REVISOR_SOMBRA=true` e `REVISOR_DEVOLVER=false`.
@@ -97,8 +98,8 @@ Cada linha traz o que custa se a decisão estiver errada.
 
 ## Pendências conhecidas
 
-- **Recuperação depois de Stop/crash:** pronta no ciclo. A tarefa só sai da fila com a linha em `rodadas`, e a
-  revisão já gravada é reaproveitada. Falta a B5 dar à etapa de teste o `gravado(pendente)`.
+- **Recuperação depois de Stop/crash:** pronta. A etapa de teste reaproveita o teste gravado (`gravado`) e o ciclo
+  devolve o banco que uma rodada interrompida deixou (`devolucao_pendente.py`).
 - **Melhorias menores adiadas:**
   - `anexar_evidencias` lê o arquivo inteiro na memória (até 20 MB);
   - teste de `ExclusaoDivergente` com menos linhas;
@@ -123,10 +124,10 @@ Use a imagem `python:3.12` completa: a `slim` não tem git, e 79 testes de base 
 | `fechar` | `decisao.py` | junta os vereditos e devolve a tarefa se alguma etapa reprovou; único lugar que transiciona |
 | `aviso_de_devolucao` | `decisao.py` | o texto de devolução que o comentário de uma etapa reprovada mostra |
 | `EtapaRevisao` | `etapa_revisao.py` | a revisão como etapa; `gravado(pendente)` reaproveita a revisão de uma rodada retomada |
-| `classificar` | `Ciclo(..., classificar=)` | `(config, chamado, preparo) -> etapas`; hoje `etapas_padrao` (só revisão) |
+| `classificar` | `Ciclo(..., classificar=)` | `(config, chamado, preparo) -> etapas`; hoje `etapas_padrao` (revisão e, com a variável ligada, o teste) |
 | `agente.py` | | execução do `claude -p` comum a todas as etapas |
 | `rodadas` | SQLite | uma linha por rodada fechada, com as etapas e a decisão; é ela que tira a tarefa da fila |
 
-Uma etapa nova (o teste de usuário na B5) é um `ExecutorDeEtapa` (`rodada.py`): `(Rodada) -> Veredito` mais o
+Uma etapa nova (como o teste de usuário, na B5) é um `ExecutorDeEtapa` (`rodada.py`): `(Rodada) -> Veredito` mais o
 `gravado(pendente)` obrigatório. Monta-se em `__main__.py` e entra no dicionário de executores passado ao `Ciclo`.
 Ela publica o próprio comentário, grava o próprio resultado e nunca chama `decisao.devolver`.

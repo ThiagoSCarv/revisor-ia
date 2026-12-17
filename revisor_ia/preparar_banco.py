@@ -13,9 +13,11 @@ import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from typing import Protocol
 
 from .banco_erp import TABELA_VERSAO, BancoErp, LinhaVersao, SemLinhaDaMaster, VersaoAlheia
 from .migracao import AnaliseMigracao, acima_de
+from .modelos import DevolucaoPendente
 
 log = logging.getLogger("revisor_ia")
 
@@ -72,6 +74,34 @@ class PreparoBanco:
 
     def descrever_analise(self) -> list[str]:
         return self.analise.descrever()
+
+    def devolucao(self, chave: str, data_transicao: str) -> DevolucaoPendente | None:
+        """O que a devolução precisa depois de um crash; None sem a versão do início (aí o fim nunca apaga)."""
+        if self.versao_inicial is None:
+            return None
+        return DevolucaoPendente(chave, data_transicao, self.analise.versao_master, tuple(self.analise.novas),
+                                 self.versao_inicial)
+
+
+class Pendencia(Protocol):
+    """Quem guarda, fora da memória, que o banco ainda não voltou: a devolução sobrevive a um crash."""
+
+    def anotar(self, preparo: PreparoBanco) -> None: ...
+
+    def esquecer(self) -> None: ...
+
+
+class _SemPendencia:
+    """Sem anotação: um crash no meio deixa a devolução por fazer à mão (o comportamento da B4)."""
+
+    def anotar(self, preparo: PreparoBanco) -> None:
+        pass
+
+    def esquecer(self) -> None:
+        pass
+
+
+SEM_PENDENCIA = _SemPendencia()
 
 
 def _versoes(linhas: list[LinhaVersao]) -> str:
@@ -228,7 +258,11 @@ def _resetar(preparo: PreparoBanco, banco: BancoErp) -> None:
 
 
 @contextmanager
-def banco_preparado(analise: AnaliseMigracao, banco: BancoErp, idempotencia: dict | None) -> Iterator[PreparoBanco]:
+def banco_preparado(analise: AnaliseMigracao, banco: BancoErp, idempotencia: dict | None,
+                    pendencia: Pendencia = SEM_PENDENCIA) -> Iterator[PreparoBanco]:
+    """`pendencia` é anotada antes do `yield` e esquecida só depois de o banco ser devolvido sem aviso: uma
+    devolução interrompida (Ctrl-C, Stop) ou que falhou deixa a anotação para
+    `devolucao_pendente.devolver_pendentes`."""
     preparo = PreparoBanco(analise)
     if not analise.novas:  # sem bloco novo o banco nem é tocado; colisão com a master ainda vira achado
         if analise.problema:
@@ -241,9 +275,21 @@ def banco_preparado(analise: AnaliseMigracao, banco: BancoErp, idempotencia: dic
     if not preparo.resetou:
         _ler_versao_inicial(preparo, banco)
     try:
+        pendencia.anotar(preparo)
         yield preparo
     finally:
         _devolver(preparo, banco)
+        if preparo.falha_ao_devolver is None:  # devolução que falhou fica anotada para o próximo ciclo
+            pendencia.esquecer()
+
+
+def devolver_anotada(devolucao: DevolucaoPendente, banco: BancoErp) -> str | None:
+    """A devolução de uma rodada interrompida, com as mesmas regras do fim de `banco_preparado`. Devolve o aviso de
+    `falha_ao_devolver`, ou None se o banco voltou ou não tinha o que devolver."""
+    analise = AnaliseMigracao(devolucao.versao_master, list(devolucao.novas), None, "")
+    preparo = PreparoBanco(analise, versao_inicial=devolucao.versao_inicial)
+    _devolver(preparo, banco)
+    return preparo.falha_ao_devolver
 
 
 def conferir_versao(preparo: PreparoBanco, banco: BancoErp) -> str | None:

@@ -3,7 +3,7 @@ import sqlite3
 from datetime import UTC, datetime
 
 from .constantes import Decisao, Etapa, Gravidade, Modo, ResultadoRevisao
-from .modelos import RegistroRevisao, RevisaoAnterior
+from .modelos import DevolucaoPendente, RegistroRevisao, RegistroTeste, RevisaoAnterior
 
 # OK e GRAVE são o que a revisão grava desde que a decisão saiu dela; os outros três são decisões, que as linhas
 # gravadas antes das rodadas guardavam em `revisoes.resultado`.
@@ -76,6 +76,31 @@ CREATE TABLE IF NOT EXISTS avaliacoes (
     indice INTEGER NOT NULL,
     certo INTEGER NOT NULL,
     PRIMARY KEY (revisao_id, indice)
+);
+CREATE TABLE IF NOT EXISTS testes_usuario (
+    id INTEGER PRIMARY KEY,
+    chave TEXT NOT NULL,
+    data_transicao TEXT NOT NULL,
+    commit_testado TEXT,
+    resultado TEXT NOT NULL,
+    custo_usd REAL,
+    tokens_entrada INTEGER,
+    tokens_saida INTEGER,
+    tokens_cache_leitura INTEGER,
+    tokens_cache_gravacao INTEGER,
+    passos INTEGER,
+    duracao_ms INTEGER,
+    criado_em TEXT NOT NULL,
+    UNIQUE (chave, data_transicao)
+);
+CREATE TABLE IF NOT EXISTS devolucoes_pendentes (
+    chave TEXT NOT NULL,
+    data_transicao TEXT NOT NULL,
+    versao_master TEXT NOT NULL,
+    novas TEXT NOT NULL,
+    versao_inicial TEXT NOT NULL,
+    criado_em TEXT NOT NULL,
+    PRIMARY KEY (chave, data_transicao)
 );
 """
 
@@ -158,6 +183,46 @@ class Banco:
         if cursor.lastrowid is None:  # após um INSERT bem-sucedido o sqlite sempre informa o id
             raise RuntimeError("sqlite não informou o id da revisão gravada")
         return cursor.lastrowid
+
+    def registrar_teste_usuario(self, registro: RegistroTeste) -> None:
+        metricas = registro.metricas
+        with self.con:
+            self.con.execute(
+                "INSERT INTO testes_usuario (chave, data_transicao, commit_testado, resultado, custo_usd, "
+                "tokens_entrada, tokens_saida, tokens_cache_leitura, tokens_cache_gravacao, passos, duracao_ms, "
+                "criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (registro.chave, registro.data_transicao, registro.commit, registro.resultado, metricas.custo_usd,
+                 metricas.tokens_entrada, metricas.tokens_saida, metricas.cache_leitura, metricas.cache_gravacao,
+                 metricas.passos, metricas.duracao_ms, agora_iso()))
+
+    def teste_da_rodada(self, chave: str, data_transicao: str) -> str | None:
+        """O resultado do teste de usuário já gravado para o par, para a rodada retomada não testar de novo."""
+        linha = self.con.execute("SELECT resultado FROM testes_usuario WHERE chave = ? AND data_transicao = ?",
+                                 (chave, data_transicao)).fetchone()
+        if linha is None:
+            return None
+        return str(linha["resultado"])
+
+    def anotar_devolucao(self, devolucao: DevolucaoPendente) -> None:
+        """O banco do ERP saiu da versão inicial: até `esquecer_devolucao`, um crash deixa a devolução por fazer."""
+        with self.con:
+            self.con.execute(
+                "INSERT OR REPLACE INTO devolucoes_pendentes (chave, data_transicao, versao_master, novas, "
+                "versao_inicial, criado_em) VALUES (?, ?, ?, ?, ?, ?)",
+                (devolucao.chave, devolucao.data_transicao, devolucao.versao_master, ",".join(devolucao.novas),
+                 devolucao.versao_inicial, agora_iso()))
+
+    def devolucoes_pendentes(self) -> list[DevolucaoPendente]:
+        linhas = self.con.execute("SELECT chave, data_transicao, versao_master, novas, versao_inicial "
+                                  "FROM devolucoes_pendentes ORDER BY criado_em").fetchall()
+        return [DevolucaoPendente(linha["chave"], linha["data_transicao"], linha["versao_master"],
+                                  tuple(versao for versao in linha["novas"].split(",") if versao),
+                                  linha["versao_inicial"]) for linha in linhas]
+
+    def esquecer_devolucao(self, chave: str, data_transicao: str) -> None:
+        with self.con:
+            self.con.execute("DELETE FROM devolucoes_pendentes WHERE chave = ? AND data_transicao = ?",
+                             (chave, data_transicao))
 
     def registrar_limite(self, chave: str, mensagem: str) -> None:
         with self.con:

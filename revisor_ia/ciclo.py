@@ -96,16 +96,21 @@ def agora_utc() -> datetime:
 
 
 def etapas_padrao(config, chamado, preparo) -> tuple[Etapa, ...]:
-    """Quais etapas rodam na rodada. Ponto de troca do classificador (fase 4). O teste de usuário entra aqui quando
-    o executor dele for montado em `__main__.py` (B5)."""
+    """Quais etapas rodam na rodada. Ponto de troca do classificador (fase 4): hoje, a revisão e, com o teste de
+    usuário ligado, ele depois dela."""
+    if config.teste_usuario:
+        return (Etapa.REVISAO, Etapa.TESTE_USUARIO)
     return (Etapa.REVISAO,)
 
 
 class Ciclo:
     def __init__(self, config, banco, jira, git, executores: Mapping[Etapa, ExecutorDeEtapa], agora=agora_utc,
-                 arquivo_bloqueio=None, remover_orfaos=remover_orfaos, classificar=etapas_padrao):
+                 arquivo_bloqueio=None, remover_orfaos=remover_orfaos, classificar=etapas_padrao,
+                 devolver_pendentes=lambda: None):
         """`executores` liga cada `Etapa` ao executor dela (contrato em `rodada.ExecutorDeEtapa`), montados por quem
-        cria o ciclo. `classificar(config, chamado, preparo)` escolhe quais etapas rodam na rodada."""
+        cria o ciclo. `classificar(config, chamado, preparo)` escolhe quais etapas rodam na rodada.
+        `devolver_pendentes()` devolve o banco do ERP que uma rodada interrompida deixou; roda depois de os
+        containers órfãos saírem, para nenhum deles reaplicar a migração."""
         self.config = config
         self.banco = banco
         self.jira = jira
@@ -115,6 +120,7 @@ class Ciclo:
         self.arquivo_bloqueio = arquivo_bloqueio or locais().arquivo_bloqueio
         self.remover_orfaos = remover_orfaos
         self.classificar = classificar
+        self.devolver_pendentes = devolver_pendentes
 
     def executar(self) -> None:
         if not self.config.ativo:
@@ -124,6 +130,7 @@ class Ciclo:
             return
         self.remover_orfaos()
         erp_qa.limpar_sobras(self.git)
+        self.devolver_pendentes()
         inicio = self.agora()
         try:
             preparador.buscar(self.git)

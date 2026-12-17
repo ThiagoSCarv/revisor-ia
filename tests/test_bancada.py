@@ -1,5 +1,6 @@
 import os
 import stat
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -10,9 +11,11 @@ from test_relatorio_qa import saida_teste
 
 from revisor_ia import agente, erp_qa, novnc_qa, preparador
 from revisor_ia.bancada import Bancada, Recursos, recursos_padrao
+from revisor_ia.banco import Banco
 from revisor_ia.banco_erp import BancoErp
 from revisor_ia.config import locais
 from revisor_ia.constantes import Etapa, GravidadeTeste
+from revisor_ia.devolucao_pendente import PendenciaDaRodada
 from revisor_ia.erp_qa import ErpNaoSubiu, Infra
 from revisor_ia.migracao import ARQUIVO_ATUALIZAR_ERP
 from revisor_ia.modelos import Chamado
@@ -140,6 +143,22 @@ def test_com_migracao_reseta_confere_a_versao_e_devolve_o_banco(repo):
     assert teste.metricas.custo_usd == pytest.approx(1.0)
 
 
+def test_a_devolucao_fica_anotada_enquanto_o_erp_esta_no_ar(repo):
+    rodada = rodada_da_branch(repo, "206.2")
+    banco = Banco(":memory:")
+    vistas = []
+    subir = SubirErpFalso(ao_subir=lambda: vistas.append(banco.devolucoes_pendentes()))
+    planejador = ExecutarFalso(resultado_cli(structured_output=IDEMPOTENTE),
+                               resultado_cli(structured_output=PLANO_QA))
+    tester = ExecutarFalso(*[resultado_cli(structured_output=saida_teste())] * 2)
+    recursos = Recursos(repo.git, _BancoFalso(["206.0", "206.1"]), Executores(planejador, tester), subir,
+                        partial(PendenciaDaRodada, banco))
+    Bancada(config_qa(), recursos).testar(rodada)
+    (anotadas,) = vistas
+    assert [(devolucao.chave, devolucao.versao_inicial) for devolucao in anotadas] == [("PROJ-1", "206.1")]
+    assert banco.devolucoes_pendentes() == []
+
+
 def test_infra_sobe_depois_de_devolver_o_banco_com_o_aviso_da_devolucao(repo):
     rodada = rodada_da_branch(repo, "206.2")
     banco = _BancoFalso(["206.0", "206.1"], erros=[None, RuntimeError("caiu")])
@@ -205,7 +224,8 @@ def test_o_banco_volta_a_master_em_todo_caminho_da_bancada(repo, tmp_path, camin
 
 
 def test_recursos_padrao_sem_janelas_nao_mostram_a_tela(repo):
-    recursos = recursos_padrao(config_qa(janelas=False), repo.git)
+    recursos = recursos_padrao(config_qa(janelas=False), repo.git, Banco(":memory:"))
+    assert recursos.pendencia.func is PendenciaDaRodada
     assert recursos.subir_erp is erp_qa.erp_no_ar and isinstance(recursos.banco_erp, BancoErp)
     assert recursos.executores.executar is agente.executar_docker
     assert recursos.executores.executar_tester.keywords == {"timeout_s": 3600}
@@ -213,6 +233,6 @@ def test_recursos_padrao_sem_janelas_nao_mostram_a_tela(repo):
 
 
 def test_recursos_padrao_com_janelas_abrem_o_novnc_so_de_olhar(repo):
-    mostrar = recursos_padrao(config_qa(janelas=True), repo.git).executores.mostrar
+    mostrar = recursos_padrao(config_qa(janelas=True), repo.git, Banco(":memory:")).executores.mostrar
     assert mostrar.func is novnc_qa.mostrar_em_segundo_plano
     assert mostrar.args == ("http://127.0.0.1:6080/vnc.html?autoconnect=1&view_only=1", erp_qa.aguardar_pronto)

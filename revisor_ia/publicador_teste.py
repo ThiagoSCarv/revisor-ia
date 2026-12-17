@@ -8,10 +8,14 @@ from . import adf
 from .config import Configuracao
 from .constantes import ResultadoTeste
 from .credenciais import alvos_da_conferencia, procurar_credencial, textos
+from .log_do_erp import credenciais_do_teste
 from .publicador import Contexto, FalhaComentario, anexar, comentar, comentario_aviso, recusa_vira_falha_comentario
 
 MSG_CREDENCIAL_TESTE = ("Teste de usuário descartado: o relatório, o comentário ou uma evidência continha a credencial "
                         "\"{nome}\". Nada foi anexado. Responsável pelo revisor: troque essa credencial.")
+MSG_SEM_CONFERENCIA_TESTE = ("Teste de usuário não publicado: o settings.xml do Maven (REVISOR_MAVEN_SETTINGS) não "
+                             "pôde ser lido, ou tem usuário ou senha que não se confere pelo texto (placeholder "
+                             "${...} ou senha cifrada {...}). Nada foi anexado.")
 MSG_EVIDENCIAS_RECUSADAS = "Evidências que não puderam ser anexadas (recusadas pelo Jira ou ilegíveis): {nomes}."
 LIMITE_ANEXO_BYTES = 20_000_000
 LIMITE_ZIP_DESCOMPACTADO = 200_000_000
@@ -173,11 +177,17 @@ def publicar_teste_usuario(jira, config: Configuracao, ctx: Contexto, relatorio:
     descarta a publicação inteira; a credencial reportada é a primeira na ordem de conferência entre as achadas.
     `completo` é falso quando algum tester não rodou ou parou no meio: sem reprovação, o resultado é TESTE_INCOMPLETO,
     nunca TESTE_OK.
+    As credenciais conferidas são as de `log_do_erp.credenciais_do_teste`, que incluem as do `settings.xml`; sem ele
+    legível, só o aviso sai.
     `aviso_banco` é o falha_ao_devolver do preparo (sem segredo): vai também no aviso de credencial, que descarta o
     comentário normal. `pasta` é a da rodada: evidência que resolve para fora dela nem é lida (defesa, como em
     `evidencias_validas`), e o nome no Jira é o caminho relativo a ela (`nome_da_evidencia`).
     """
-    alvos = alvos_da_conferencia(config.credenciais(), config.credenciais_teste())
+    credenciais = credenciais_do_teste(config)
+    if credenciais is None:  # sem conferir o token do Artifactory, nada sai
+        comentar(jira, ctx.chave, comentario_aviso(ctx.sombra, MSG_SEM_CONFERENCIA_TESTE, aviso_banco))
+        return ResultadoTeste.CREDENCIAL
+    alvos = alvos_da_conferencia(credenciais, config.credenciais_teste())
     legiveis, _ = _conferir_evidencias(_dentro_da_pasta(evidencias, pasta), pasta, alvos)
     no_texto = procurar_credencial("\n".join(textos({
         "relatorio": relatorio, "comentario": comentario,

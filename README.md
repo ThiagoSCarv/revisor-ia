@@ -122,8 +122,9 @@ Para rodar direto na máquina (Windows), sem o `docker compose` para o orquestra
 5. Execute a configuração `revisor-ia` (já vem em `.run/`). Ela lê o `revisor.env` da pasta do projeto, e o vigia
    passa a consultar o Jira a cada 3 minutos.
 
-A etapa de teste de usuário (`REVISOR_TESTE_USUARIO`) depende da parte B, que ainda não foi feita: deixe-a em
-`false`.
+A etapa de teste de usuário (`REVISOR_TESTE_USUARIO`) está ligada ao ciclo (B1–B5): com `true`, ela roda depois da
+revisão em toda rodada. Deixe-a em `false` até a B6 (preparo da máquina e checagem do ambiente). Depois, comece
+com `REVISOR_SOMBRA=true` e `REVISOR_DEVOLVER=false`.
 
 ## Teste de usuário (em construção)
 
@@ -131,9 +132,10 @@ Na mesma rodada da revisão, o revisor vai preparar o banco de dev e subir o ERP
 tarefa como um usuário real (Playwright visível no monitor) e publicar um relatório só, com prints e vídeo. A
 decisão de devolver fica para o fim.
 
-- **Parte A** (orquestrador: banco, migração, anexos, relatório, PyCharm): pronta, mas ainda **não ligada no
-  ciclo**. Com `REVISOR_TESTE_USUARIO=false`, o revisor funciona como antes.
-- **Parte B** (janelas, ERP em container, planejador e testers, ligação no ciclo): a fazer.
+- **Parte A** (orquestrador: banco, migração, anexos, relatório, PyCharm): pronta.
+- **Parte B** (janelas, ERP em container, planejador e testers, ligação no ciclo): B1–B5 prontas. Com
+  `REVISOR_TESTE_USUARIO=false`, o revisor funciona como antes. Falta a B6 (preparo da máquina e checagem do
+  ambiente).
 
 **`settings.xml` do Artifactory (`REVISOR_MAVEN_SETTINGS`): use um token só de leitura, criado para esta
 máquina.** O `pom.xml` da branch revisada roda no build do ERP com esse arquivo montado, e um plugin malicioso

@@ -1,10 +1,12 @@
 import threading
 
-from conftest import config_teste
+from conftest import config_qa, config_teste
 
 from revisor_ia import __main__ as principal
+from revisor_ia.banco import Banco
 from revisor_ia.config import CODIGO_CONFIGURACAO_INVALIDA, INTERVALO_CICLO_S, INTERVALO_INATIVO_S
 from revisor_ia.constantes import Etapa
+from revisor_ia.etapa_teste_usuario import EtapaTesteUsuario
 
 
 class EventoFalso:
@@ -187,3 +189,12 @@ def test_main_com_teste_ligado_e_sem_catalogos_devolve_2(monkeypatch):
     monkeypatch.setattr(principal.signal, "signal", lambda *_: None)
     monkeypatch.setattr(principal.preparador, "ambiente_git", nao_devia_passar_da_configuracao)
     assert principal.main() == CODIGO_CONFIGURACAO_INVALIDA
+
+
+def test_sem_o_teste_so_a_revisao_tem_executor():
+    assert set(principal.executores(config_teste(), Banco(":memory:"), None, None)) == {Etapa.REVISAO}
+
+
+def test_com_o_teste_ligado_a_etapa_de_teste_tem_executor():
+    executores = principal.executores(config_qa(), Banco(":memory:"), None, None)
+    assert isinstance(executores[Etapa.TESTE_USUARIO], EtapaTesteUsuario)

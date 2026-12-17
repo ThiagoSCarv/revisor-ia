@@ -11,8 +11,8 @@ Rodada = um chamado + a data em que ele entrou em teste. `__main__.py` monta os 
 3. `preparador.py`: clone, branch `feature|bugfix|hotfix/<CHAVE>`, diff (inteiro ou incremental) e worktree.
 4. Etapas, cada uma um `ExecutorDeEtapa` (`rodada.py`):
    - `revisao` → `etapa_revisao.py`: `revisor.py` acha, `verificador.py` tenta refutar, `publicador.py` publica.
-   - `teste_usuario` → parte B: `bancada.py` roda o teste sem publicar (B4); a etapa que publica é a B5, ainda não
-     ligada (`docs/teste-usuario/README.md`).
+   - `teste_usuario` → `etapa_teste_usuario.py`: `bancada.py` roda o teste, `PublicacaoDoTeste` publica
+     (`publicador_teste.py`) e grava, `arquivar` guarda a suíte e as evidências.
 5. `decisao.py`: junta os `Veredito`s e decide se o chamado volta.
 
 ## Invariantes
@@ -27,6 +27,8 @@ Rodada = um chamado + a data em que ele entrou em teste. `__main__.py` monta os 
 - O que vai ao Jira passa por `publicador.py` (revisão) ou `publicador_teste.py` (teste de usuário), que conferem
   credenciais com `credenciais.py` antes de publicar e sobem `ComentarioPublico` se o comentário sair público.
 - `banco_erp.py`: a única escrita é DELETE em `CF_VERSAO_ERP`.
+- `banco_preparado` anota a devolução do banco antes de entregar o preparo e só a apaga depois de devolver: não
+  mexa no banco do ERP fora dele.
 - `preparador.limpar_config_da_branch` / `copiar_config_do_master` tratam o `CLAUDE.md` e o `.claude/` do
   repositório **revisado**, não os deste projeto.
 
@@ -48,4 +50,6 @@ Rodada = um chamado + a data em que ele entrou em teste. `__main__.py` monta os 
 | log do ERP que pode virar achado | `log_do_erp.py` |
 | sessões do teste de usuário (idempotência, planejador, testers) | `sessoes_qa.py` |
 | o teste de usuário de uma rodada, sem publicar | `bancada.py` |
+| o teste de usuário como etapa da rodada | `etapa_teste_usuario.py` |
+| devolução do banco do ERP depois de um crash | `devolucao_pendente.py` |
 | CLIs fora do serviço | `calibrar.py`, `relatorio.py` |

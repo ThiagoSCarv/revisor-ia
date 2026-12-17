@@ -1,13 +1,15 @@
 import contextlib
 from dataclasses import replace
+from pathlib import Path
 
 from revisor_ia.config import Configuracao
 
+SETTINGS_MAVEN_TESTE = str(Path(__file__).parent / "settings-maven-teste.xml")
 CONFIG_PADRAO = Configuracao(
     ativo=True, devolver=True, sombra=False,
     oauth_claude="oauth-segredo-123", jira_url="https://jira.teste", jira_email="servico@teste",
     jira_token="jira-segredo-456", bitbucket_token="bb-segredo-789", repo_url="https://bitbucket.teste/app.git",
-    modelo="claude-opus-5-5", effort="high", max_turns=40, projeto="PROJ",
+    modelo="claude-opus-5-5", effort="high", max_turns=40, projeto="PROJ", maven_settings=SETTINGS_MAVEN_TESTE,
 )
 
 
@@ -147,7 +149,6 @@ class FakeJira:
 
 import os
 import subprocess
-from pathlib import Path
 
 import pytest
 
@@ -336,3 +337,18 @@ def locais_do_container(monkeypatch, tmp_path_factory):
     vazio.write_text("", encoding="utf-8")
     monkeypatch.delenv("REVISOR_DIR_BASE", raising=False)
     monkeypatch.setenv("REVISOR_ENV_ARQUIVO", str(vazio))
+
+
+class BancadaFalsa:
+    """No lugar de `bancada.Bancada`: devolve o `TesteDaRodada` dado, ou levanta `erro`; grava as rodadas."""
+
+    def __init__(self, teste=None, erro=None):
+        self.teste = teste
+        self.erro = erro
+        self.rodadas = []
+
+    def testar(self, rodada):
+        self.rodadas.append(rodada)
+        if self.erro:
+            raise self.erro
+        return self.teste

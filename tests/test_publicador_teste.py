@@ -124,6 +124,24 @@ def config_qa(**campos):
                         banco_leitura_senha="leitura-000", **campos)
 
 
+def test_token_do_settings_no_relatorio_descarta_a_publicacao(tmp_path):
+    jira = FakeJira()
+    resultado = publicar_teste_usuario(jira, config_qa(), contexto(), "o token é maven-segredo-1", comentario_qa(),
+                                       [], False, completo=True, aviso_banco=None, pasta=tmp_path)
+    assert resultado == ResultadoTeste.CREDENCIAL and jira.anexos == []
+    assert "senha do servidor 1 do settings.xml" in textos_dos_comentarios(jira)[0]
+
+
+def test_sem_settings_legivel_so_avisa_e_nao_anexa(tmp_path):
+    jira = FakeJira()
+    config = config_qa(maven_settings=str(tmp_path / "sumiu.xml"))
+    resultado = publicar_teste_usuario(jira, config, contexto(), RELATORIO, comentario_qa(), [], False,
+                                       completo=True, aviso_banco="o banco não voltou", pasta=tmp_path)
+    assert resultado == ResultadoTeste.CREDENCIAL and jira.anexos == []
+    (texto,) = textos_dos_comentarios(jira)
+    assert "settings.xml" in texto and "o banco não voltou" in texto
+
+
 def test_teste_aprovado_anexa_relatorio_e_evidencias_e_comenta(tmp_path):
     jira = FakeJira()
     print_ = _arquivo(tmp_path, "falhou.png")

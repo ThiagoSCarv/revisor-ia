@@ -65,10 +65,18 @@ def arquivar(pasta: Path, pendente: Pendente) -> None:
     as evidências, para `<dados>/qa/<rodada>/`. A rodada já foi publicada: um erro aqui só vai para o log, e o
     `erp_qa.limpar_sobras` do ciclo seguinte apaga o que ficou em `<trabalho>/qa/`."""
     dados = Path(locais().dir_dados)
-    if (pasta / PASTA_DOS_TESTES).is_dir():  # sem plano ou sem ERP não há suíte: a anterior fica
-        _guardar(pasta / PASTA_DOS_TESTES, dados / PASTA_DA_SUITE / pendente.chave,
-                 partial(shutil.copytree, symlinks=True), pendente)  # a suíte é do tester: link continua link
+    _guardar_a_suite(pasta / PASTA_DOS_TESTES, dados / PASTA_DA_SUITE / pendente.chave, pendente)
     _guardar(pasta, dados / PASTA_DAS_RODADAS / pasta.parent.name, shutil.move, pendente)
+
+
+def _guardar_a_suite(suite: Path, destino: Path, pendente: Pendente) -> None:
+    """Sem plano ou sem ERP não há suíte: a anterior fica. A suíte é do tester: link dentro dela continua link, e
+    a própria pasta trocada por um link não é copiada."""
+    if suite.is_symlink():
+        log.warning("a suíte de %s era um link e não foi arquivada: %s", pendente.chave, suite)
+        return
+    if suite.is_dir():
+        _guardar(suite, destino, partial(shutil.copytree, symlinks=True), pendente)
 
 
 def _guardar(origem: Path, destino: Path, levar: Callable[[str, str], object], pendente: Pendente) -> None:

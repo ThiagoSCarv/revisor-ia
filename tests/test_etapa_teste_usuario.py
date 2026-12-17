@@ -152,6 +152,20 @@ def test_rodada_sem_suite_ainda_guarda_o_plano_e_mantem_a_suite_anterior(base):
     assert [item.name for item in antiga.iterdir()] == ["velho.spec.ts"]
 
 
+def test_suite_trocada_por_um_link_nao_e_copiada_mas_a_rodada_e_guardada(base, tmp_path, caplog):
+    fora = tmp_path / "fora"
+    fora.mkdir()
+    (fora / "segredo.txt").write_text("segredo", encoding="utf-8")
+    shutil.rmtree(base / "tests")
+    (base / "tests").symlink_to(fora, target_is_directory=True)
+    arquivar(base, PENDENTE)
+    dados = Path(locais().dir_dados)
+    assert not (dados / "suite" / "PROJ-1").exists()
+    assert not (dados / "suite" / "PROJ-1" / "segredo.txt").exists()
+    assert (dados / "qa" / "proj-1-20261214100000" / "plano.md").is_file()
+    assert "era um link" in caplog.text
+
+
 def test_arquivar_nao_segue_os_links_que_o_tester_deixou(base, tmp_path):
     fora = tmp_path / "fora"
     fora.mkdir()

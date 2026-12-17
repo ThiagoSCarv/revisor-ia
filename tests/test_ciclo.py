@@ -3,6 +3,7 @@ from datetime import UTC
 
 import pytest
 from conftest import (
+    BancadaFalsa,
     FakeJira,
     RepoTeste,
     RevisarFalso,
@@ -14,6 +15,8 @@ from conftest import (
     saida,
     textos_dos_comentarios,
 )
+from test_etapa_teste_usuario import BLOQUEANTE, montar_teste
+from test_relatorio_qa import saida_teste
 
 from revisor_ia import ciclo as ciclo_modulo
 from revisor_ia.agente import ErroDocker, LimiteUso, TetoPassos
@@ -22,6 +25,7 @@ from revisor_ia.ciclo import Ciclo, trava
 from revisor_ia.constantes import Etapa, ResultadoTeste
 from revisor_ia.decisao import MSG_DECISAO_NO_FIM
 from revisor_ia.etapa_revisao import EtapaRevisao
+from revisor_ia.etapa_teste_usuario import Destino, EtapaTesteUsuario, PublicacaoDoTeste
 from revisor_ia.jira import ErroJira
 from revisor_ia.modelos import Metricas
 from revisor_ia.publicador import ComentarioPublico, FalhaComentario
@@ -47,7 +51,7 @@ def cenario(tmp_path):
 
 
 def ciclo(cenario, revisar, verificar=None, agora=None, remover_orfaos=lambda: None, etapas=None,
-          testar_usuario=None, **config):
+          testar_usuario=None, devolver_pendentes=None, **config):
     repo, jira, banco, caminho = cenario
     configuracao = config_teste(**config)
     executores = {Etapa.REVISAO: EtapaRevisao(configuracao, banco, jira, repo.git, revisar,
@@ -55,6 +59,8 @@ def ciclo(cenario, revisar, verificar=None, agora=None, remover_orfaos=lambda: N
     if testar_usuario is not None:
         executores[Etapa.TESTE_USUARIO] = testar_usuario
     extra = {"agora": agora} if agora else {}
+    if devolver_pendentes is not None:
+        extra["devolver_pendentes"] = devolver_pendentes
     if etapas is not None:
         extra["classificar"] = lambda *_: etapas
     return Ciclo(configuracao, banco, jira, repo.git, executores, arquivo_bloqueio=caminho + ".bloqueado",
@@ -360,6 +366,40 @@ def test_ciclo_bloqueado_nao_registra_ciclo_nem_remove_orfaos(cenario):
     chamadas = []
     ciclo(cenario, RevisarFalso(resultado_ok()), remover_orfaos=lambda: chamadas.append(1)).executar()
     assert banco.con.execute("SELECT COUNT(*) FROM ciclos").fetchone()[0] == 0 and chamadas == []
+
+
+def test_o_banco_pendente_so_e_devolvido_depois_de_remover_os_orfaos(cenario, monkeypatch):
+    chamadas = []
+    monkeypatch.setattr(ciclo_modulo.erp_qa, "limpar_sobras", lambda git: chamadas.append("sobras"))
+    ciclo(cenario, RevisarFalso(resultado_ok()), remover_orfaos=lambda: chamadas.append("orfaos"),
+          devolver_pendentes=lambda: chamadas.append("devolver")).executar()
+    assert chamadas == ["orfaos", "sobras", "devolver"]
+
+
+def test_ciclo_bloqueado_nao_devolve_o_banco_pendente(cenario):
+    chamadas = []
+    open(cenario[3] + ".bloqueado", "w", encoding="utf-8").close()
+    ciclo(cenario, RevisarFalso(resultado_ok()), devolver_pendentes=lambda: chamadas.append(1)).executar()
+    assert chamadas == []
+
+
+def test_revisao_e_teste_de_verdade_devolvem_o_chamado_uma_vez(cenario, tmp_path, monkeypatch):
+    repo, jira, banco, caminho = cenario
+    monkeypatch.setenv("REVISOR_DIR_BASE", str(tmp_path / "base"))
+    pasta = tmp_path / "base" / "trabalho" / "qa" / "proj-1-20261214100000" / "teste"
+    (pasta / "admin").mkdir(parents=True)
+    (pasta / "admin" / "erro.png").write_bytes(b"png")
+    configuracao = config_qa()
+    bancada = BancadaFalsa(montar_teste(pasta, saida_teste(achados=[BLOQUEANTE]), saida_teste()))
+    executores = {
+        Etapa.REVISAO: EtapaRevisao(configuracao, banco, jira, repo.git, RevisarFalso(resultado_ok()),
+                                    VerificarFalso(), caminho),
+        Etapa.TESTE_USUARIO: EtapaTesteUsuario(bancada, PublicacaoDoTeste(configuracao, Destino(jira, banco))),
+    }
+    Ciclo(configuracao, banco, jira, repo.git, executores, arquivo_bloqueio=caminho + ".bloqueado",
+          remover_orfaos=lambda: None).executar()
+    assert jira.transicionados == [("PROJ-1", "31")] and decisao_da_rodada(banco) == "devolvido"
+    assert banco.teste_da_rodada("PROJ-1", D1) == "teste_reprovado"
 
 
 def test_ciclo_ativo_remove_orfaos_antes_de_revisar(cenario):

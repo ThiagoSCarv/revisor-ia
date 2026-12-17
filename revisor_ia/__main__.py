@@ -80,15 +80,14 @@ def main() -> int:
     jira = ClienteJira(config.jira_url, config.jira_email, config.jira_token)
     banco = Banco(lugar.arquivo_banco)
     git = preparador.Git(lugar.dir_clone, ambiente)
-    ciclo = Ciclo(config, banco, jira, git, executores(config, banco, jira, git))
-    devolver_pendentes = devolucao_do_ciclo(config, banco)
+    ciclo = Ciclo(config, banco, jira, git, executores(config, banco, jira, git),
+                  devolver_pendentes=devolucao_do_ciclo(config, banco))
     log.info("revisor ativo; sombra=%s, devolver=%s, só as chaves=%s", config.sombra, config.devolver,
              ", ".join(config.so_chaves) or "todas")
 
     def executar_ciclo() -> None:
         with trava(lugar.arquivo_trava) as obtida:
             if obtida:
-                devolver_pendentes()  # rodada interrompida (Stop, crash) deixou o banco do ERP com a branch
                 preparador.garantir_clone(lugar.dir_clone, config.repo_url, ambiente)
                 ciclo.executar()
 

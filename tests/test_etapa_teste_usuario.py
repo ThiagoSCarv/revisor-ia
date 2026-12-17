@@ -23,6 +23,7 @@ from revisor_ia.etapa_teste_usuario import (
 from revisor_ia.modelos import Chamado, Metricas
 from revisor_ia.preparador import Preparo
 from revisor_ia.preparar_banco import PreparoBanco
+from revisor_ia.publicador import ComentarioPublico
 from revisor_ia.relatorio_qa import ExecucaoDoTester, ExecucoesDoTeste
 from revisor_ia.rodada import Rodada
 from revisor_ia.vigia import Pendente
@@ -81,6 +82,14 @@ def test_credencial_nao_reprova_nem_completa(tmp_path, destino):
     assert veredito.resultado == ResultadoTeste.CREDENCIAL
     assert not veredito.reprova and not veredito.completo
     assert destino.banco.teste_da_rodada(PENDENTE.chave, PENDENTE.data_transicao) == "credencial"
+
+
+def test_comentario_publico_sobe_e_nao_grava_o_teste(tmp_path, destino):
+    destino.jira.publico = True
+    teste = montar_teste(tmp_path, saida_teste(), saida_teste())
+    with pytest.raises(ComentarioPublico):
+        PublicacaoDoTeste(config_qa(), destino).publicar(rodada_de_teste(), teste)
+    assert destino.banco.teste_da_rodada(PENDENTE.chave, PENDENTE.data_transicao) is None
 
 
 def test_gravado_devolve_o_veredito_da_rodada_ja_publicada(tmp_path, destino):

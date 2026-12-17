@@ -87,6 +87,23 @@ def _substituir(origem: Path, destino: Path, levar: Callable[[str, str], object]
     levar(str(origem), str(destino))
 
 
+def contexto_do_teste(config: Configuracao, rodada: Rodada, teste: TesteDaRodada) -> publicador.Contexto:
+    preparo = rodada.preparo
+    return publicador.Contexto(chave=rodada.pendente.chave, sombra=config.sombra, commit=preparo.head,
+                               branch=preparo.branch, metricas=teste.metricas)
+
+
+def documentos_do_teste(config: Configuracao, rodada: Rodada, teste: TesteDaRodada, recusadas: list[str],
+                        contexto: publicador.Contexto) -> tuple[str, dict]:
+    """O relatório (anexo) e o comentário (ADF) do teste."""
+    relatorio = montar_relatorio(contexto.chave, teste.preparo_banco, saida_da_revisao(rodada),
+                                 list(teste.execucoes), recusadas, contexto, perguntas=teste.perguntas)
+    comentario = montar_comentario_qa(contexto.chave, config.sombra, list(teste.execucoes),
+                                      aviso_devolucao=aviso_de_devolucao(config, rodada.decide_agora),
+                                      preparo_banco=teste.preparo_banco)
+    return relatorio, comentario
+
+
 class PublicacaoDoTeste:
     def __init__(self, config: Configuracao, destino: Destino):
         self.config = config
@@ -118,25 +135,11 @@ class PublicacaoDoTeste:
         publicaveis, recusadas = evidencias_publicaveis(teste.execucoes.evidencias(teste.pasta),
                                                         credenciais_do_teste(self.config) or {},
                                                         self.config.credenciais_teste(), pasta=teste.pasta)
-        contexto = self._contexto(rodada, teste)
-        relatorio, comentario = self._documentos(rodada, teste, recusadas, contexto)
+        contexto = contexto_do_teste(self.config, rodada, teste)
+        relatorio, comentario = documentos_do_teste(self.config, rodada, teste, recusadas, contexto)
         return publicar_teste_usuario(self.destino.jira, self.config, contexto, relatorio, comentario, publicaveis,
                                       teste.execucoes.reprova(), completo=teste.execucoes.completo(),
                                       aviso_banco=teste.preparo_banco.falha_ao_devolver, pasta=teste.pasta)
-
-    def _documentos(self, rodada: Rodada, teste: TesteDaRodada, recusadas: Any,
-                    contexto: publicador.Contexto) -> tuple[str, dict]:
-        relatorio = montar_relatorio(contexto.chave, teste.preparo_banco, saida_da_revisao(rodada),
-                                     list(teste.execucoes), recusadas, contexto, perguntas=teste.perguntas)
-        comentario = montar_comentario_qa(contexto.chave, self.config.sombra, list(teste.execucoes),
-                                          aviso_devolucao=aviso_de_devolucao(self.config, rodada.decide_agora),
-                                          preparo_banco=teste.preparo_banco)
-        return relatorio, comentario
-
-    def _contexto(self, rodada: Rodada, teste: TesteDaRodada) -> publicador.Contexto:
-        preparo = rodada.preparo
-        return publicador.Contexto(chave=rodada.pendente.chave, sombra=self.config.sombra, commit=preparo.head,
-                                   branch=preparo.branch, metricas=teste.metricas)
 
     def _gravar(self, rodada: Rodada, teste: TesteDaRodada, resultado: ResultadoTeste) -> None:
         pendente = rodada.pendente

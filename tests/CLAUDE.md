@@ -13,6 +13,8 @@ temporários.
 | saída de agente | `saida(...)`, `achado(...)`, `resultado_cli(...)` (JSON final do `claude -p`) |
 | execução do agente | `ExecutarFalso(*respostas)` no lugar do subprocess; `RevisarFalso` e `VerificarFalso` no lugar das etapas |
 | leitura do que foi publicado | `textos_dos_comentarios(jira)` |
+| settings.xml do Maven | `SETTINGS_MAVEN_TESTE` (já em `CONFIG_PADRAO`; senha `maven-segredo-1`) |
+| bancada do teste de usuário | `BancadaFalsa(teste, erro)` no lugar de `Bancada` |
 
 Duas fixtures `autouse` isolam todo teste: `git_isolado` (sem config global do git) e `locais_do_container`
 (sem `REVISOR_DIR_BASE`, `.env` vazio). O banco do ERP é sqlite em memória (`test_banco_erp.py`).

@@ -2,9 +2,9 @@
 
 Data: 16/12/2026. Base: `main` em `ba42edf` (Parte A e refatoração `etapas-desacopladas` já na main).
 
-**Estado:** B1, B2 e B3 na `main` em `46e2f1a` (PRs #11, #12 e #13). B4 feita na branch `feature/teste-usuario-b4`
-(plano `docs/superpowers/plans/2026-12-16-teste-usuario-b4-bancada.md`). B5 e B6 sem plano. As seções abaixo
-descrevem o que está implementado; o que ainda é da B5–B6 está marcado assim.
+**Estado:** B1 a B4 na `main` em `9d3ec40` (PRs #11, #12, #13 e #16). B5 feita na branch
+`feature/teste-usuario-b5` (plano `docs/superpowers/plans/2026-12-17-teste-usuario-b5-etapa.md`). B6 sem plano. As
+seções abaixo descrevem o que está implementado; o que ainda é da B6 está marcado assim.
 
 Esta spec é a fonte da verdade da Parte B dentro do repo. Ela substitui o `DESIGN.md` §6–7 e as decisões D21–D24
 do `DECISOES.md`, que ficam fora do repo, na máquina do Cauã. O plano antigo
@@ -128,12 +128,13 @@ Conteúdo fixo do kit do tester:
 |---|---|---|
 | `revisor_ia/erp_qa.py` | **Feito (B3).** `erp_no_ar(config, git, head, rodada: NomeDaRodada, ...)` é um context manager que entrega `UrlsDoErp` (interna `http://erp:8080`, externa `http://127.0.0.1:<porta>`). `NomeDaRodada.da_pendente(pendente)` dá o nome seguro do container, da saída, da rede e da pasta (ex.: `proj-1-20261214100000`). Cria a rede `--internal` e a worktree do ERP (`git -c core.autocrlf=false worktree add --detach`), sobe a saída (`saida_qa.saida_no_ar`), sobe o ERP na `bridge` com `-d` e sem `--rm` (o log sobrevive à falha), faz `docker network connect --alias erp`, espera o `/wicket` responder 200 com teto de 600 s — e para quando o `docker inspect` diz explicitamente que o container parou — e remove ERP, saída, repasse do noVNC (B4), worktree e rede no `finally`; a pasta `qa/<rodada>/` só sai se estiver vazia (`rmdir`), para a pasta do teste sobreviver até a B5 arquivá-la. Depois da espera, `falha_do_erp(log, EstadoDoContainer)` decide entre `Infra` e `ErpNaoSubiu` (§5). `docker` com código diferente de zero vira `Infra`; `docker` ausente ou travado vira `ErroDocker`. Sem `REVISOR_DIR_BASE`, sobe `Infra` sem chamar o Docker. `limpar_sobras(git)`, chamado por `Ciclo.executar` logo depois de `remover_orfaos`, apaga as worktrees de rodadas interrompidas em `qa/`. Os prefixos e as imagens ficam em `config.py`. | `preparador.Git`, `config`, `saida_qa` |
 | `revisor_ia/saida_qa.py` + `saida-qa/` | **Feito (B3).** `saida_no_ar(config, rodada, docker)` sobe `revisor-saida-<rodada>` (`alpine:3.21`, tinyproxy 1.11 e socat, uid 10001) na `bridge` com `--cap-drop ALL`, `no-new-privileges`, `--read-only`, 64 MB e sem `--publish`; liga na rede da rodada com o apelido `saida` e remove no `finally`. tinyproxy: `FilterDefaultDeny Yes`, filtro só `^api\.anthropic\.com$`, só `ConnectPort 443`, `LogLevel Warning`. socat: `saida:3306` → `BANCO_HOST:BANCO_PORTA`. Se um dos dois morrer, o container sai com 1. `ambiente_da_saida()` é o que a B4 põe no tester: `HTTPS_PROXY`/`https_proxy`, `NO_PROXY`/`no_proxy=erp,localhost,127.0.0.1`, `QA_BANCO_HOST=saida`, `QA_BANCO_PORTA=3306`. | `erp_qa.Docker` |
-| `revisor_ia/bancada.py` | **Feito (B4).** `Bancada(config, recursos).testar(rodada) -> TesteDaRodada` (preparo do banco, execuções, perguntas sem gabarito, pasta da rodada, métricas do planejador e da idempotência). Não publica nem grava. `ErpNaoSubiu` vira uma `ExecucaoDoTester` de papel `ERP` com achado bloqueante. `Infra` sobe depois da devolução do banco, com `aviso_banco`. `recursos_padrao(config, git)` monta os de verdade. O marcador fica na etapa (B5), em volta de `testar`. | `migracao`, `preparar_banco`, `erp_qa`, `sessoes_qa`, `log_do_erp` |
+| `revisor_ia/bancada.py` | **Feito (B4).** `Bancada(config, recursos).testar(rodada) -> TesteDaRodada` (preparo do banco, execuções, perguntas sem gabarito, pasta da rodada, métricas do planejador e da idempotência). Não publica nem grava. `ErpNaoSubiu` vira uma `ExecucaoDoTester` de papel `ERP` com achado bloqueante. `Infra` sobe depois da devolução do banco, com `aviso_banco`. `recursos_padrao(config, git, banco)` monta os de verdade. `Recursos.pendencia` anota a devolução do banco (B5). | `migracao`, `preparar_banco`, `erp_qa`, `sessoes_qa`, `log_do_erp` |
 | `ExecucoesDoTeste` (em `relatorio_qa.py`) | **Feito (B4).** Coleção de primeira classe de `ExecucaoDoTester`, com `reprova()`, `completo()` e `evidencias(pasta)`. Recebe as funções soltas `reprova`, `resultado_completo` e `evidencias_validas`. | `relatorio_qa` |
-| `revisor_ia/etapa_teste_usuario.py` | `EtapaTesteUsuario(bancada, publicacao)`, com 2 variáveis de instância, implementa `ExecutorDeEtapa`: `__call__(rodada) -> Veredito` e `gravado(pendente) -> Veredito \| None`. | `rodada` |
-| `PublicacaoDoTeste` (em `etapa_teste_usuario.py`) | Monta o relatório (`montar_relatorio`) e o comentário (`montar_comentario_qa`), chama `publicador_teste.publicar_teste_usuario`, grava em `testes_usuario` e responde ao `gravado`. | `relatorio_qa`, `publicador_teste`, `banco` |
-| `revisor_ia/banco.py` (muda) | Tabela `testes_usuario`, `registrar_teste_usuario(...)` e `teste_da_rodada(chave, data_transicao)`. Também o marcador "reset pendente": gravar, ler e apagar. | — |
-| `revisor_ia/__main__.py` (muda) | Monta `EtapaTesteUsuario` no dicionário de executores quando `config.teste_usuario`. Usa o executor de janela quando `config.janelas`. Antes do primeiro ciclo, roda `remover_orfaos` e a devolução pendente do `.137`. | — |
+| `revisor_ia/etapa_teste_usuario.py` | **Feito (B5).** `EtapaTesteUsuario(bancada, publicacao)`, com 2 variáveis de instância, implementa `ExecutorDeEtapa`: `__call__(rodada) -> Veredito` e `gravado(pendente) -> Veredito \| None`. Com `Infra`, comenta só o aviso de banco não devolvido (`avisar_infra`) e sobe de novo. `arquivar` leva a suíte e as evidências para `<dados>`. `montar_etapa(config, banco, jira, git)` monta a etapa com os recursos de verdade. | `rodada` |
+| `PublicacaoDoTeste` (em `etapa_teste_usuario.py`) | **Feito (B5).** `PublicacaoDoTeste(config, destino)` recebe `Destino(jira, banco)`. Monta o relatório (`montar_relatorio`) e o comentário (`montar_comentario_qa`), chama `publicador_teste.publicar_teste_usuario`, grava em `testes_usuario` e responde ao `gravado`. Os auxiliares são as funções do módulo `contexto_do_teste` e `documentos_do_teste`. | `relatorio_qa`, `publicador_teste`, `banco` |
+| `revisor_ia/banco.py` (muda) | **Feito (B5).** Tabela `testes_usuario`, `registrar_teste_usuario(...)` e `teste_da_rodada(chave, data_transicao)`. Tabela `devolucoes_pendentes`: `anotar_devolucao`, `devolucoes_pendentes` e `esquecer_devolucao`. | — |
+| `revisor_ia/devolucao_pendente.py` | **Feito (B5).** `PendenciaDaRodada`, `devolver_pendentes` e `devolucao_do_ciclo`, que roda no começo de todo ciclo, sob a trava. | `banco`, `preparar_banco` |
+| `revisor_ia/__main__.py` (muda) | **Feito (B5).** Monta `EtapaTesteUsuario` no dicionário de executores quando `config.teste_usuario`. Usa o executor de janela quando `config.janelas`. No começo de cada ciclo, sob a trava, roda a devolução pendente do `.137`. | — |
 
 ### Preparo da máquina
 
@@ -154,7 +155,8 @@ Conteúdo fixo do kit do tester:
 
 1. **Análise da migração** (`migracao.py`): blocos novos da branch e colisão com a master. A idempotência é
    conferida por um `claude -p` no container do revisor, com o `schema_migracao.json`.
-2. **Marcador "reset pendente"** gravado no SQLite (B5, em volta de `bancada.testar`).
+2. **Marcador** gravado no SQLite por `banco_preparado`, logo depois do reset, com a master, as versões da branch e
+   a versão inicial (B5).
 3. **`banco_preparado`** (reset).
 4. **Planejador** no container do revisor, só para leitura, com os catálogos. `plano_md` vai para
    `<pasta>/plano.md`. A revisão da rodada (`rodada.veredito(Etapa.REVISAO)`), se houver, é só contexto. Ele
@@ -163,16 +165,21 @@ Conteúdo fixo do kit do tester:
 5. Com plano, **`erp_no_ar`** e `conferir_versao` (a divergência entra nos achados do banco). **Tester admin.**
    **Tester permissões** só roda se o admin terminou sem `falha`. A pasta da rodada é
    `<dir_trabalho>/qa/<rodada>/teste`, montada em `/rodada`.
-6. Saindo de `erp_no_ar`, o ERP para. Saindo de `banco_preparado`, o banco é devolvido. Depois o marcador é
-   apagado.
+6. Saindo de `erp_no_ar`, o ERP para. Saindo de `banco_preparado`, o banco é devolvido e o marcador apagado, mas
+   só se a devolução não deixou aviso. Se ela foi interrompida ou falhou, o marcador fica para o próximo ciclo.
 7. **`PublicacaoDoTeste`**: `evidencias_validas`, `evidencias_publicaveis`, relatório, comentário,
    `publicar_teste_usuario` e gravação em `testes_usuario`. A ordem e o tratamento de `ComentarioPublico` são os
    mesmos da revisão.
-8. **Arquivos:** `<pasta>/tests` vai para `<dados>/suite/<CHAVE>/`, e a pasta da rodada para
-   `<dados>/qa/<rodada>/`.
+8. **Arquivos** (`arquivar`): `<pasta>/tests` vai para `<dados>/suite/<CHAVE>/`, e a pasta da rodada para
+   `<dados>/qa/<rodada>/`. A pasta é do tester e é hostil: a suíte é copiada com `copytree(symlinks=True)`, e os
+   links ficam links, nunca são seguidos. Se `<pasta>/tests` é um link, a suíte não é copiada (fica um aviso no
+   log). Se `tests/` não existe, a suíte anterior continua. A pasta da rodada é arquivada em todos os casos,
+   sem depender da suíte.
 
-Veredito: `reprova = execucoes.reprova()`, `completo = execucoes.completo()`, e `resultado` é o que
-`publicar_teste_usuario` devolveu (`TESTE_OK`, `TESTE_REPROVADO`, `TESTE_INCOMPLETO` ou `CREDENCIAL`).
+Veredito (B5): `reprova = resultado == TESTE_REPROVADO` e `completo = resultado in (TESTE_OK, TESTE_REPROVADO)`,
+onde `resultado` é o que `publicar_teste_usuario` devolveu (`TESTE_OK`, `TESTE_REPROVADO`, `TESTE_INCOMPLETO` ou
+`CREDENCIAL`). Assim, com `CREDENCIAL` (publicação descartada) a etapa não reprova nem completa, e o chamado não
+volta sem um comentário que explique o motivo.
 
 A etapa **nunca transiciona** e nunca importa `decisao.devolver`. Quem decide é `decisao.fechar`. O teste roda
 também quando a revisão deu `FALHA` ou `TETO_PASSOS`: uma etapa não depende da outra.
@@ -181,14 +188,14 @@ também quando a revisão deu `FALHA` ou `TETO_PASSOS`: uma etapa não depende d
 
 | Caso | O que acontece |
 |---|---|
-| `Infra`: sinal de rede, npm, disco ou banco no fim do log, sem diferenciar maiúsculas (`Could not resolve dependencies`, `Could not transfer artifact`, `Connection refused`, `UnknownHostException`, `ENOTFOUND`, `ENOSPC`, `No space left on device`, `Communications link failure` etc.); teto de 600 s com o container ainda no ar; OOM (`OOMKilled` ou código 137); Docker sem estado legível; log vazio | A etapa sobe `Infra` sem publicar e sem gravar. `_falha_local` conta a tentativa. O banco é devolvido no `finally`. Se `falha_ao_devolver` estiver preenchido, sai `comentario_aviso` mesmo assim. |
+| `Infra`: sinal de rede, npm, disco ou banco no fim do log, sem diferenciar maiúsculas (`Could not resolve dependencies`, `Could not transfer artifact`, `Connection refused`, `UnknownHostException`, `ENOTFOUND`, `ENOSPC`, `No space left on device`, `Communications link failure` etc.); teto de 600 s com o container ainda no ar; OOM (`OOMKilled` ou código 137); Docker sem estado legível; log vazio | A etapa comenta só o aviso de banco não devolvido (`avisar_infra`) e sobe `Infra`, sem gravar. `_falha_local` conta a tentativa. O banco é devolvido no `finally`. |
 | `ErpNaoSubiu`: o container parou e o log não tem sinal de infra (ex.: erro de compilação) | `docker rm -f`. Achado bloqueante com o fim do log, que termina com o motivo. Os testers não rodam. `TESTE_REPROVADO`. |
 | Tester com `TetoPassos` ou timeout (`config.timeout_teste_s`) | `ExecucaoDoTester.falha`, com `saida=None`: o `error_max_turns` não traz `structured_output`. O tester não tenta de novo. Resultado `TESTE_INCOMPLETO`. |
 | Planejador sem plano | Os dois testers ficam com `falha` ("o planejador não devolveu o plano"), o ERP não sobe e o banco é devolvido. `TESTE_INCOMPLETO`. |
 | Saída do tester fora do schema | `ExecucaoDoTester.falha`, igual ao caso acima. |
 | Janela fechada à mão | O visor morre sem `result`. `executar_em_janela` devolve "janela fechada sem resultado" e o caso é tratado como `FalhaAgente`. O container é removido pelo nome. |
 | `LimiteUso` ou `ErroDocker` | Sobem como erro global (`ERROS_GLOBAIS`). O banco é devolvido, nada é gravado e a tarefa fica pendente. |
-| Stop ou crash do PyCharm | No começo de cada ciclo (sob a trava), `remover_orfaos` apaga `revisor-agente-`, `revisor-tester-`, `revisor-erp-`, `revisor-saida-`, `revisor-novnc-` e as redes `revisor-qa-`, e `erp_qa.limpar_sobras` apaga as worktrees em `qa/`. Se houver o marcador, a devolução do `.137` roda antes do primeiro ciclo. |
+| Stop ou crash do PyCharm | No começo de cada ciclo (sob a trava), `remover_orfaos` apaga `revisor-agente-`, `revisor-tester-`, `revisor-erp-`, `revisor-saida-`, `revisor-novnc-` e as redes `revisor-qa-`, e `erp_qa.limpar_sobras` apaga as worktrees em `qa/`. Se houver marcador, `devolver_pendentes` devolve o banco no começo do ciclo; se falhar, o marcador fica e o log diz o que corrigir. |
 | Última tentativa sem terminar | Já tratado: `Ciclo._desistir` decide com os vereditos gravados. A etapa de teste não grava nada ao desistir. |
 
 ## 6. Fronteira de confiança
@@ -208,6 +215,8 @@ também quando a revisão deu `FALHA` ou `TETO_PASSOS`: uma etapa não depende d
   valor na linha de comando.
 - Nunca entram o token do Jira, o do Bitbucket ou a senha de escrita do banco.
 - O que vai ao Jira passa por `credenciais.py`, por meio de `publicador_teste.py`.
+- A pasta que o tester escreve é hostil: o host nunca segue os links dela. `arquivar` copia com
+  `copytree(symlinks=True)`, ignora `tests` se for um link e arquiva a pasta da rodada de qualquer jeito.
 
 ### Container do ERP
 
@@ -248,9 +257,9 @@ também quando a revisão deu `FALHA` ou `TETO_PASSOS`: uma etapa não depende d
 3. **O `pom.xml` da branch roda no build com o `settings.xml` montado.** Um plugin malicioso pode ler o arquivo.
    Mitigação obrigatória: o README exige um token **só de leitura** do Artifactory para essa máquina.
    O `settings.xml` fica montado no ERP durante todo o teste, não só no build: uma página da branch pode mostrar o
-   token, e o tester pode copiá-lo num achado, num `.md`, num trace ou num screenshot. A B5 junta
-   `log_do_erp.credenciais_do_maven` aos alvos de `publicar_teste_usuario` e `evidencias_publicaveis` (com `None`,
-   não publica). Num PNG o token não se acha pelo texto: aí só vale o token só de leitura.
+   token, e o tester pode copiá-lo num achado, num `.md`, num trace ou num screenshot. `log_do_erp.credenciais_do_teste`
+   junta essas credenciais às do serviço em `log_publicavel` e `publicar_teste_usuario`; sem o `settings.xml`
+   legível, nada se publica (B5). Num PNG o token não se acha pelo texto: aí só vale o token só de leitura.
 4. **O VNC não tem senha.** Ele só ouve em `127.0.0.1`, e a máquina é dedicada.
 5. **Primeira subida com o cache do Maven vazio pode passar dos 600 s** e dar `ErpNaoSubiu` sem culpa da branch.
    A conferência manual da B3 mede esse tempo; se não couber, a B6 aquece o cache antes do primeiro teste real.
@@ -282,8 +291,8 @@ também quando a revisão deu `FALHA` ou `TETO_PASSOS`: uma etapa não depende d
 | B1 | `visor.py`, `janela.py`, `agente.para_stream_json`, `REVISOR_JANELAS` | — | na main (#11) |
 | B2 | `tester/` (imagem e kit), `prompts_qa.py`, `schema_planejador.json`, `PapelDoTester`, `REVISOR_DIR_CATALOGOS`, `REVISOR_PORTA_NOVNC` | — | na main (#12) |
 | B3 | `erp_qa.py`, `erp-qa/`, `saida_qa.py`, `saida-qa/`, `REVISOR_PORTA_ERP_QA`, órfãos e sobras | — | na main (#13) |
-| B4 | `bancada.py`, `sessoes_qa.py`, `tester_qa.py`, `novnc_qa.py`, `log_do_erp.py`, `ExecucoesDoTeste`, `catalogos` em `comando_docker` | B1, B2, B3 | feita na `feature/teste-usuario-b4` |
-| B5 | `etapa_teste_usuario.py`, `testes_usuario`, marcador, montagem em `__main__.py` | B4 | sem plano |
+| B4 | `bancada.py`, `sessoes_qa.py`, `tester_qa.py`, `novnc_qa.py`, `log_do_erp.py`, `ExecucoesDoTeste`, `catalogos` em `comando_docker` | B1, B2, B3 | na main (#16) |
+| B5 | `etapa_teste_usuario.py`, `testes_usuario`, marcador, montagem em `__main__.py` | B4 | feita na `feature/teste-usuario-b5` |
 | B6 | `garantir.py`, `preparar-maquina.ps1` (4 imagens), README | B5 | sem plano |
 
 Conferências manuais que ficaram pendentes:

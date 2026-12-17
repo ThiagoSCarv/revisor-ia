@@ -49,3 +49,13 @@ class RegistroRevisao:
     modo: str | None = None
     saida: dict | None = None
     metricas: Metricas = field(default_factory=Metricas)
+
+
+@dataclass(frozen=True)
+class RegistroTeste:
+    """O que a etapa de teste de usuário grava em `testes_usuario`: o resultado publicado e o custo da rodada."""
+    chave: str
+    data_transicao: str
+    commit: str
+    resultado: str
+    metricas: Metricas

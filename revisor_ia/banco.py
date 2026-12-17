@@ -3,7 +3,7 @@ import sqlite3
 from datetime import UTC, datetime
 
 from .constantes import Decisao, Etapa, Gravidade, Modo, ResultadoRevisao
-from .modelos import RegistroRevisao, RevisaoAnterior
+from .modelos import RegistroRevisao, RegistroTeste, RevisaoAnterior
 
 # OK e GRAVE são o que a revisão grava desde que a decisão saiu dela; os outros três são decisões, que as linhas
 # gravadas antes das rodadas guardavam em `revisoes.resultado`.
@@ -76,6 +76,22 @@ CREATE TABLE IF NOT EXISTS avaliacoes (
     indice INTEGER NOT NULL,
     certo INTEGER NOT NULL,
     PRIMARY KEY (revisao_id, indice)
+);
+CREATE TABLE IF NOT EXISTS testes_usuario (
+    id INTEGER PRIMARY KEY,
+    chave TEXT NOT NULL,
+    data_transicao TEXT NOT NULL,
+    commit_testado TEXT,
+    resultado TEXT NOT NULL,
+    custo_usd REAL,
+    tokens_entrada INTEGER,
+    tokens_saida INTEGER,
+    tokens_cache_leitura INTEGER,
+    tokens_cache_gravacao INTEGER,
+    passos INTEGER,
+    duracao_ms INTEGER,
+    criado_em TEXT NOT NULL,
+    UNIQUE (chave, data_transicao)
 );
 """
 
@@ -158,6 +174,25 @@ class Banco:
         if cursor.lastrowid is None:  # após um INSERT bem-sucedido o sqlite sempre informa o id
             raise RuntimeError("sqlite não informou o id da revisão gravada")
         return cursor.lastrowid
+
+    def registrar_teste_usuario(self, registro: RegistroTeste) -> None:
+        metricas = registro.metricas
+        with self.con:
+            self.con.execute(
+                "INSERT INTO testes_usuario (chave, data_transicao, commit_testado, resultado, custo_usd, "
+                "tokens_entrada, tokens_saida, tokens_cache_leitura, tokens_cache_gravacao, passos, duracao_ms, "
+                "criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (registro.chave, registro.data_transicao, registro.commit, registro.resultado, metricas.custo_usd,
+                 metricas.tokens_entrada, metricas.tokens_saida, metricas.cache_leitura, metricas.cache_gravacao,
+                 metricas.passos, metricas.duracao_ms, agora_iso()))
+
+    def teste_da_rodada(self, chave: str, data_transicao: str) -> str | None:
+        """O resultado do teste de usuário já gravado para o par, para a rodada retomada não testar de novo."""
+        linha = self.con.execute("SELECT resultado FROM testes_usuario WHERE chave = ? AND data_transicao = ?",
+                                 (chave, data_transicao)).fetchone()
+        if linha is None:
+            return None
+        return str(linha["resultado"])
 
     def registrar_limite(self, chave: str, mensagem: str) -> None:
         with self.con:

@@ -3,8 +3,8 @@ from datetime import UTC, datetime, timedelta
 from conftest import achado, saida
 
 from revisor_ia.banco import RESULTADOS_BASE, Banco
-from revisor_ia.constantes import Decisao, Etapa, ResultadoRevisao
-from revisor_ia.modelos import Metricas, RegistroRevisao
+from revisor_ia.constantes import Decisao, Etapa, ResultadoRevisao, ResultadoTeste
+from revisor_ia.modelos import Metricas, RegistroRevisao, RegistroTeste
 
 AGORA = datetime(2026, 12, 14, 13, 0, tzinfo=UTC)
 
@@ -154,3 +154,16 @@ def test_graves_repetidos_do_mesmo_chamado_aparecem_uma_vez_pela_revisao_mais_an
 def test_grave_e_os_resultados_antigos_com_saida_contam_como_revisao_base():
     assert {ResultadoRevisao.OK, ResultadoRevisao.GRAVE, Decisao.DEVOLVIDO, Decisao.REPROVADO_SEM_DEVOLUCAO,
             Decisao.DEVOLUCAO_FALHOU} == set(RESULTADOS_BASE)
+
+
+D_TESTE = "2026-12-14T10:00:00.000-0300"
+
+
+def test_teste_de_usuario_gravado_volta_pela_rodada():
+    banco = Banco(":memory:")
+    banco.registrar_teste_usuario(RegistroTeste("PROJ-1", D_TESTE, "abc123", ResultadoTeste.TESTE_REPROVADO,
+                                                Metricas(custo_usd=1.5, passos=7)))
+    assert banco.teste_da_rodada("PROJ-1", D_TESTE) == "teste_reprovado"
+    assert banco.teste_da_rodada("PROJ-1", "2026-12-15T10:00:00.000-0300") is None
+    linha = banco.con.execute("SELECT commit_testado, custo_usd, passos FROM testes_usuario").fetchone()
+    assert tuple(linha) == ("abc123", 1.5, 7)

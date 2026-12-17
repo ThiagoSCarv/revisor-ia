@@ -30,6 +30,7 @@ from .config import (
     PREFIXO_TESTER,
     Configuracao,
     locais,
+    na_maquina,
 )
 from .constantes import LIMITE_MENSAGEM_ERRO
 from .novnc_qa import novnc_no_ar
@@ -294,7 +295,7 @@ class Docker:
 def _pasta_no_host(rodada: NomeDaRodada) -> str:
     """Só no modo PyCharm a pasta de trabalho é um caminho do host, que o `docker run -v` consegue montar."""
     lugar = locais()
-    if lugar.origem_trabalho != lugar.dir_trabalho:
+    if not na_maquina(lugar):
         raise Infra(MSG_SEM_BASE)
     return rodada.pasta_do_erp(lugar.dir_trabalho)
 

@@ -11,6 +11,7 @@ from revisor_ia.config import (
     carregar_arquivo_env,
     criar_pastas,
     locais,
+    na_maquina,
 )
 
 
@@ -361,3 +362,8 @@ def test_catalogos_que_sao_arquivo_recusam_a_partida(tmp_path):
     arquivo.write_text("# catálogo", encoding="utf-8")
     with pytest.raises(ConfiguracaoInvalida, match="não existe"):
         carregar({"REVISOR_DIR_CATALOGOS": str(arquivo)}).exigir_catalogos()
+
+
+def test_na_maquina_so_com_a_base_definida():
+    assert na_maquina(locais({"REVISOR_DIR_BASE": "/srv/revisor"})) is True
+    assert na_maquina(locais({})) is False

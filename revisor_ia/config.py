@@ -96,6 +96,12 @@ def locais(ambiente=None) -> Locais:
                   origem_trabalho=trabalho)
 
 
+def na_maquina(lugar: Locais) -> bool:
+    """Com `REVISOR_DIR_BASE`, a pasta de trabalho é um caminho do host, que o `docker run -v` consegue montar; no
+    modo container, ela é o volume `revisor-trabalho`."""
+    return lugar.origem_trabalho == lugar.dir_trabalho
+
+
 def criar_pastas(ambiente=None) -> None:
     amb = os.environ if ambiente is None else ambiente
     if not _valor(amb, "REVISOR_DIR_BASE"):

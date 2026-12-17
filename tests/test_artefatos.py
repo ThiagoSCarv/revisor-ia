@@ -1,3 +1,4 @@
+import codecs
 import json
 import os
 import re
@@ -8,7 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from revisor_ia.config import DIR_RODADA_TESTER
+from revisor_ia.config import DIR_RODADA_TESTER, IMAGEM_AGENTE, IMAGEM_ERP_QA, IMAGEM_SAIDA_QA, IMAGEM_TESTER
+from revisor_ia.erp_qa import VOLUME_MAVEN, VOLUME_NODE
+from revisor_ia.garantir import IMAGENS_DA_REVISAO, IMAGENS_DO_TESTE
 from revisor_ia.prompts_qa import ARQUIVO_DA_SESSAO
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -447,3 +450,42 @@ def test_kit_do_tester_nao_tem_senha_com_valor():
     arquivos = [arquivo for arquivo in TESTER.iterdir() if arquivo.is_file()]
     assert [arquivo.name for arquivo in arquivos if SENHA_COM_VALOR.search(arquivo.read_text(encoding="utf-8"))] == []
     assert "password: process.env.QA_BANCO_SENHA" in texto_do_tester("consultar.mjs")
+
+
+PREPARO = RAIZ / "scripts/preparar-maquina.ps1"
+PASTA_DA_IMAGEM = {IMAGEM_AGENTE: "agente", IMAGEM_TESTER: "tester", IMAGEM_ERP_QA: "erp-qa",
+                   IMAGEM_SAIDA_QA: "saida-qa"}
+
+
+def _versao_do_claude_no_ci():
+    texto = (RAIZ / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    return re.search(r"CLAUDE_CODE_VERSAO: .*'(\d+\.\d+\.\d+)'", texto).group(1)
+
+
+def test_preparo_monta_cada_imagem_que_a_partida_confere():
+    texto = PREPARO.read_text(encoding="utf-8-sig")
+    assert set(PASTA_DA_IMAGEM) == set(IMAGENS_DA_REVISAO + IMAGENS_DO_TESTE)
+    for imagem, pasta in PASTA_DA_IMAGEM.items():
+        assert f"'{imagem}'" in texto and f"'{pasta}'" in texto
+        assert (RAIZ / pasta / "Dockerfile").is_file()
+
+
+def test_preparo_cria_os_volumes_do_erp_e_usa_a_versao_do_claude_do_ci():
+    texto = PREPARO.read_text(encoding="utf-8-sig")
+    assert f"'{VOLUME_MAVEN}'" in texto and f"'{VOLUME_NODE}'" in texto
+    assert f"$ClaudeCodeVersao = '{_versao_do_claude_no_ci()}'" in texto
+
+
+def test_preparo_nunca_pede_nem_grava_credencial():
+    texto = PREPARO.read_text(encoding="utf-8-sig")
+    assert not SENHA_COM_VALOR.search(texto)
+    for comando in ("Read-Host", "Get-Credential", "Get-Content", "Set-Content", "Out-File", "Add-Content"):
+        assert comando not in texto
+
+
+def test_preparo_para_no_primeiro_erro_e_tem_bom_para_o_windows_powershell():
+    """O Windows PowerShell 5.1 lê .ps1 sem BOM como ANSI: os acentos das mensagens virariam lixo."""
+    assert PREPARO.read_bytes().startswith(codecs.BOM_UTF8)
+    texto = PREPARO.read_text(encoding="utf-8-sig")
+    assert "$ErrorActionPreference = 'Stop'" in texto
+    assert texto.count("$LASTEXITCODE -ne 0") >= 2  # o `docker version` e o `docker` de cada passo

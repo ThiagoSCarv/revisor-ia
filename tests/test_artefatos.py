@@ -489,3 +489,13 @@ def test_preparo_para_no_primeiro_erro_e_tem_bom_para_o_windows_powershell():
     texto = PREPARO.read_text(encoding="utf-8-sig")
     assert "$ErrorActionPreference = 'Stop'" in texto
     assert texto.count("$LASTEXITCODE -ne 0") >= 2  # o `docker version` e o `docker` de cada passo
+
+
+def test_readme_lista_para_o_linux_os_mesmos_passos_do_preparo():
+    texto = (RAIZ / "README.md").read_text(encoding="utf-8")
+    for imagem, pasta in PASTA_DA_IMAGEM.items():
+        assert re.search(rf"^\s*docker build -t {re.escape(imagem)} .*\b{pasta}$", texto, re.MULTILINE), imagem
+    assert f"CLAUDE_CODE_VERSAO={_versao_do_claude_no_ci()}" in texto
+    for volume in (VOLUME_MAVEN, VOLUME_NODE):
+        assert f"docker volume create {volume}" in texto
+    assert "Deixe-a em `false` até a B6" not in texto

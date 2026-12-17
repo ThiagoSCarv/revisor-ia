@@ -1,3 +1,4 @@
+import shutil
 from pathlib import Path
 
 import pytest
@@ -130,6 +131,16 @@ def test_arquivar_sem_a_pasta_so_loga(tmp_path, caplog, monkeypatch):
     monkeypatch.setenv("REVISOR_DIR_BASE", str(tmp_path / "base"))
     arquivar(tmp_path / "nao-existe" / "teste", PENDENTE)
     assert "não foi arquivada" in caplog.text
+
+
+def test_rodada_sem_suite_ainda_guarda_o_plano_e_mantem_a_suite_anterior(base):
+    antiga = Path(locais().dir_dados) / "suite" / "PROJ-1"
+    antiga.mkdir(parents=True)
+    (antiga / "velho.spec.ts").write_text("x", encoding="utf-8")
+    shutil.rmtree(base / "tests")
+    arquivar(base, PENDENTE)
+    assert (Path(locais().dir_dados) / "qa" / "proj-1-20261214100000" / "plano.md").is_file()
+    assert [item.name for item in antiga.iterdir()] == ["velho.spec.ts"]
 
 
 def test_arquivar_nao_segue_os_links_que_o_tester_deixou(base, tmp_path):

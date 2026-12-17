@@ -8,6 +8,7 @@ compartilhado.
 
 import logging
 import shutil
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -64,15 +65,20 @@ def arquivar(pasta: Path, pendente: Pendente) -> None:
     as evidências, para `<dados>/qa/<rodada>/`. A rodada já foi publicada: um erro aqui só vai para o log, e o
     `erp_qa.limpar_sobras` do ciclo seguinte apaga o que ficou em `<trabalho>/qa/`."""
     dados = Path(locais().dir_dados)
+    if (pasta / PASTA_DOS_TESTES).is_dir():  # sem plano ou sem ERP não há suíte: a anterior fica
+        _guardar(pasta / PASTA_DOS_TESTES, dados / PASTA_DA_SUITE / pendente.chave,
+                 partial(shutil.copytree, symlinks=True), pendente)  # a suíte é do tester: link continua link
+    _guardar(pasta, dados / PASTA_DAS_RODADAS / pasta.parent.name, shutil.move, pendente)
+
+
+def _guardar(origem: Path, destino: Path, levar: Callable[[str, str], object], pendente: Pendente) -> None:
     try:
-        _substituir(pasta / PASTA_DOS_TESTES, dados / PASTA_DA_SUITE / pendente.chave,
-                    partial(shutil.copytree, symlinks=True))  # a suíte é do tester: link continua link
-        _substituir(pasta, dados / PASTA_DAS_RODADAS / pasta.parent.name, shutil.move)
+        _substituir(origem, destino, levar)
     except OSError as erro:
         log.warning("a pasta do teste de %s não foi arquivada: %s", pendente.chave, erro)
 
 
-def _substituir(origem: Path, destino: Path, levar) -> None:
+def _substituir(origem: Path, destino: Path, levar: Callable[[str, str], object]) -> None:
     """`levar(origem, destino)` depois de apagar o destino; sem a origem, levanta `FileNotFoundError`."""
     if not origem.is_dir():
         raise FileNotFoundError(origem)

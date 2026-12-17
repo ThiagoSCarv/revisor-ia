@@ -29,6 +29,16 @@ def test_credenciais_do_maven_sao_o_usuario_e_a_senha_de_cada_servidor(config):
     }
 
 
+def test_credenciais_do_teste_juntam_as_do_servico_e_as_do_settings(config):
+    credenciais = log_do_erp.credenciais_do_teste(config)
+    assert credenciais["token do Jira"] == "jira-segredo-456"
+    assert credenciais["senha do servidor 1 do settings.xml"] == "token-artifactory-segredo"
+
+
+def test_credenciais_do_teste_sem_settings_legivel_sao_none(tmp_path):
+    assert log_do_erp.credenciais_do_teste(config_qa(maven_settings=str(tmp_path / "sumiu.xml"))) is None
+
+
 @pytest.mark.parametrize("conteudo", [None, "<settings><servers>"])
 def test_settings_que_nao_se_le_nao_tem_credencial_conhecida(tmp_path, conteudo):
     caminho = tmp_path / "settings.xml"

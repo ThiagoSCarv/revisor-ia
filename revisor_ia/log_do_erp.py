@@ -49,13 +49,21 @@ def credenciais_do_maven(caminho: str) -> dict[str, str] | None:
     return None
 
 
-def log_publicavel(log: str, config: Configuracao) -> str:
-    """O log neutralizado, ou a frase que diz por que ele foi omitido."""
+def credenciais_do_teste(config: Configuracao) -> dict[str, str] | None:
+    """As credenciais do serviço mais as do `settings.xml`: o que nenhum texto do teste de usuário pode levar ao
+    Jira. None se o `settings.xml` não se confere pelo texto: aí nada do teste se publica."""
     do_maven = credenciais_do_maven(config.maven_settings)
     if do_maven is None:
+        return None
+    return {**config.credenciais(), **do_maven}
+
+
+def log_publicavel(log: str, config: Configuracao) -> str:
+    """O log neutralizado, ou a frase que diz por que ele foi omitido."""
+    credenciais = credenciais_do_teste(config)
+    if credenciais is None:
         return MSG_LOG_SEM_CONFERENCIA
-    alvos = alvos_da_conferencia({**config.credenciais(), **do_maven}, config.credenciais_teste())
-    vazada = procurar_credencial(log, alvos)
+    vazada = procurar_credencial(log, alvos_da_conferencia(credenciais, config.credenciais_teste()))
     if vazada:
         return MSG_LOG_OMITIDO.format(nome=vazada)
     return neutralizar(log)

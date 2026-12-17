@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<settings xmlns="http://maven.apache.org/SETTINGS/1.0.0">
+  <servers>
+    <server><id>artifactory</id><username>leitor-maven</username><password>maven-segredo-1</password></server>
+  </servers>
+</settings>

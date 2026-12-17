@@ -1,15 +1,24 @@
 from pathlib import Path
 
 import pytest
-from conftest import FakeJira, config_qa, textos_dos_comentarios
+from conftest import BancadaFalsa, FakeJira, config_qa, textos_dos_comentarios
 from test_preparar_banco import _analise
 from test_relatorio_qa import saida_teste
 
+from revisor_ia import etapa_teste_usuario
+from revisor_ia.agente import LimiteUso
 from revisor_ia.bancada import TesteDaRodada
 from revisor_ia.banco import Banco
 from revisor_ia.config import locais
 from revisor_ia.constantes import Etapa, GravidadeTeste, ResultadoTeste
-from revisor_ia.etapa_teste_usuario import Destino, PublicacaoDoTeste, arquivar, veredito_do_teste
+from revisor_ia.erp_qa import Infra
+from revisor_ia.etapa_teste_usuario import (
+    Destino,
+    EtapaTesteUsuario,
+    PublicacaoDoTeste,
+    arquivar,
+    veredito_do_teste,
+)
 from revisor_ia.modelos import Chamado, Metricas
 from revisor_ia.preparador import Preparo
 from revisor_ia.preparar_banco import PreparoBanco
@@ -121,3 +130,45 @@ def test_arquivar_sem_a_pasta_so_loga(tmp_path, caplog, monkeypatch):
     monkeypatch.setenv("REVISOR_DIR_BASE", str(tmp_path / "base"))
     arquivar(tmp_path / "nao-existe" / "teste", PENDENTE)
     assert "não foi arquivada" in caplog.text
+
+
+def etapa(destino, bancada):
+    return EtapaTesteUsuario(bancada, PublicacaoDoTeste(config_qa(), destino))
+
+
+def test_roda_a_bancada_publica_e_arquiva(base, destino):
+    bancada = BancadaFalsa(montar_teste(base, saida_teste(), saida_teste()))
+    rodada = rodada_de_teste()
+    veredito = etapa(destino, bancada)(rodada)
+    assert bancada.rodadas == [rodada] and veredito.resultado == ResultadoTeste.TESTE_OK
+    assert (Path(locais().dir_dados) / "suite" / "PROJ-1" / "c01.spec.ts").is_file()
+
+
+def test_retomada_devolve_o_gravado_sem_testar_de_novo(tmp_path, destino):
+    PublicacaoDoTeste(config_qa(), destino).publicar(rodada_de_teste(), montar_teste(tmp_path, saida_teste()))
+    comentarios = len(destino.jira.comentarios)
+    bancada = BancadaFalsa(erro=AssertionError("não devia testar"))
+    veredito = etapa(destino, bancada)(rodada_de_teste())
+    assert veredito.etapa == Etapa.TESTE_USUARIO and bancada.rodadas == []
+    assert len(destino.jira.comentarios) == comentarios
+
+
+def test_infra_avisa_o_banco_nao_devolvido_sobe_e_nao_grava(destino):
+    infra = Infra("Could not transfer artifact")
+    infra.aviso_banco = "ATENÇÃO: o banco do ERP NÃO voltou"
+    with pytest.raises(Infra):
+        etapa(destino, BancadaFalsa(erro=infra))(rodada_de_teste())
+    assert "NÃO voltou" in textos_dos_comentarios(destino.jira)[0]
+    assert destino.banco.teste_da_rodada(PENDENTE.chave, PENDENTE.data_transicao) is None
+
+
+def test_limite_de_uso_sobe_sem_comentar_nem_gravar(destino):
+    with pytest.raises(LimiteUso):
+        etapa(destino, BancadaFalsa(erro=LimiteUso("limit reached")))(rodada_de_teste())
+    assert destino.jira.comentarios == []
+    assert destino.banco.teste_da_rodada(PENDENTE.chave, PENDENTE.data_transicao) is None
+
+
+def test_a_etapa_nunca_transiciona_o_chamado():
+    fonte = Path(etapa_teste_usuario.__file__).read_text(encoding="utf-8")
+    assert "devolver(" not in fonte and "transicionar" not in fonte

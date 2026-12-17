@@ -13,11 +13,12 @@ from pathlib import Path
 from typing import Any
 
 from . import publicador
-from .bancada import TesteDaRodada
+from .bancada import Bancada, TesteDaRodada
 from .banco import Banco
 from .config import Configuracao, locais
 from .constantes import Etapa, ResultadoTeste
 from .decisao import aviso_de_devolucao
+from .erp_qa import Infra
 from .log_do_erp import credenciais_do_teste
 from .modelos import Metricas, RegistroTeste
 from .publicador_teste import evidencias_publicaveis, publicar_teste_usuario
@@ -135,3 +136,31 @@ class PublicacaoDoTeste:
                                  custo_total(teste))
         self.destino.banco.registrar_teste_usuario(registro)
         log.info("%s: teste de usuário %s", pendente.chave, resultado)
+
+
+class EtapaTesteUsuario:
+    """O `rodada.ExecutorDeEtapa` do teste de usuário."""
+
+    def __init__(self, bancada: Bancada, publicacao: PublicacaoDoTeste):
+        self.bancada = bancada
+        self.publicacao = publicacao
+
+    def gravado(self, pendente: Pendente) -> Veredito | None:
+        return self.publicacao.gravado(pendente)
+
+    def __call__(self, rodada: Rodada) -> Veredito:
+        gravado = self.gravado(rodada.pendente)
+        if gravado:  # rodada retomada: o teste já foi publicado
+            return gravado
+        teste = self._testar(rodada)
+        veredito = self.publicacao.publicar(rodada, teste)
+        arquivar(teste.pasta, rodada.pendente)
+        return veredito
+
+    def _testar(self, rodada: Rodada) -> TesteDaRodada:
+        """`Infra` sobe para o ciclo contar a tentativa; antes, o aviso de banco não devolvido, se houver."""
+        try:
+            return self.bancada.testar(rodada)
+        except Infra as erro:
+            self.publicacao.avisar_infra(rodada.pendente.chave, erro.aviso_banco)
+            raise

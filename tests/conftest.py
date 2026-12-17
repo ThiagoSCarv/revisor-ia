@@ -337,3 +337,18 @@ def locais_do_container(monkeypatch, tmp_path_factory):
     vazio.write_text("", encoding="utf-8")
     monkeypatch.delenv("REVISOR_DIR_BASE", raising=False)
     monkeypatch.setenv("REVISOR_ENV_ARQUIVO", str(vazio))
+
+
+class BancadaFalsa:
+    """No lugar de `bancada.Bancada`: devolve o `TesteDaRodada` dado, ou levanta `erro`; grava as rodadas."""
+
+    def __init__(self, teste=None, erro=None):
+        self.teste = teste
+        self.erro = erro
+        self.rodadas = []
+
+    def testar(self, rodada):
+        self.rodadas.append(rodada)
+        if self.erro:
+            raise self.erro
+        return self.teste

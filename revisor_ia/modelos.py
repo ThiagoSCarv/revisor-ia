@@ -59,3 +59,14 @@ class RegistroTeste:
     commit: str
     resultado: str
     metricas: Metricas
+
+
+@dataclass(frozen=True)
+class DevolucaoPendente:
+    """O que a devolução do banco do ERP precisa para rodar depois de um crash: a versão da master, as versões da
+    branch (as únicas que ela apaga) e a versão em que o banco estava antes da rodada."""
+    chave: str
+    data_transicao: str
+    versao_master: str
+    novas: tuple[str, ...]
+    versao_inicial: str

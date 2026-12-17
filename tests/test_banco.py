@@ -4,7 +4,7 @@ from conftest import achado, saida
 
 from revisor_ia.banco import RESULTADOS_BASE, Banco
 from revisor_ia.constantes import Decisao, Etapa, ResultadoRevisao, ResultadoTeste
-from revisor_ia.modelos import Metricas, RegistroRevisao, RegistroTeste
+from revisor_ia.modelos import DevolucaoPendente, Metricas, RegistroRevisao, RegistroTeste
 
 AGORA = datetime(2026, 12, 14, 13, 0, tzinfo=UTC)
 
@@ -167,3 +167,16 @@ def test_teste_de_usuario_gravado_volta_pela_rodada():
     assert banco.teste_da_rodada("PROJ-1", "2026-12-15T10:00:00.000-0300") is None
     linha = banco.con.execute("SELECT commit_testado, custo_usd, passos FROM testes_usuario").fetchone()
     assert tuple(linha) == ("abc123", 1.5, 7)
+
+
+DEVOLUCAO = DevolucaoPendente("PROJ-1", D_TESTE, "206.1", ("206.2", "206.3"), "206.1")
+
+
+def test_devolucao_anotada_sobrevive_ao_processo_ate_ser_esquecida(tmp_path):
+    caminho = str(tmp_path / "revisor.sqlite")
+    Banco(caminho).anotar_devolucao(DEVOLUCAO)
+    reaberto = Banco(caminho)
+    reaberto.anotar_devolucao(DEVOLUCAO)  # a nova tentativa da mesma rodada substitui a anotação
+    assert reaberto.devolucoes_pendentes() == [DEVOLUCAO]
+    reaberto.esquecer_devolucao("PROJ-1", D_TESTE)
+    assert Banco(caminho).devolucoes_pendentes() == []

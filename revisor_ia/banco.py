@@ -3,7 +3,7 @@ import sqlite3
 from datetime import UTC, datetime
 
 from .constantes import Decisao, Etapa, Gravidade, Modo, ResultadoRevisao
-from .modelos import RegistroRevisao, RegistroTeste, RevisaoAnterior
+from .modelos import DevolucaoPendente, RegistroRevisao, RegistroTeste, RevisaoAnterior
 
 # OK e GRAVE são o que a revisão grava desde que a decisão saiu dela; os outros três são decisões, que as linhas
 # gravadas antes das rodadas guardavam em `revisoes.resultado`.
@@ -92,6 +92,15 @@ CREATE TABLE IF NOT EXISTS testes_usuario (
     duracao_ms INTEGER,
     criado_em TEXT NOT NULL,
     UNIQUE (chave, data_transicao)
+);
+CREATE TABLE IF NOT EXISTS devolucoes_pendentes (
+    chave TEXT NOT NULL,
+    data_transicao TEXT NOT NULL,
+    versao_master TEXT NOT NULL,
+    novas TEXT NOT NULL,
+    versao_inicial TEXT NOT NULL,
+    criado_em TEXT NOT NULL,
+    PRIMARY KEY (chave, data_transicao)
 );
 """
 
@@ -193,6 +202,27 @@ class Banco:
         if linha is None:
             return None
         return str(linha["resultado"])
+
+    def anotar_devolucao(self, devolucao: DevolucaoPendente) -> None:
+        """O banco do ERP saiu da versão inicial: até `esquecer_devolucao`, um crash deixa a devolução por fazer."""
+        with self.con:
+            self.con.execute(
+                "INSERT OR REPLACE INTO devolucoes_pendentes (chave, data_transicao, versao_master, novas, "
+                "versao_inicial, criado_em) VALUES (?, ?, ?, ?, ?, ?)",
+                (devolucao.chave, devolucao.data_transicao, devolucao.versao_master, ",".join(devolucao.novas),
+                 devolucao.versao_inicial, agora_iso()))
+
+    def devolucoes_pendentes(self) -> list[DevolucaoPendente]:
+        linhas = self.con.execute("SELECT chave, data_transicao, versao_master, novas, versao_inicial "
+                                  "FROM devolucoes_pendentes ORDER BY criado_em").fetchall()
+        return [DevolucaoPendente(linha["chave"], linha["data_transicao"], linha["versao_master"],
+                                  tuple(versao for versao in linha["novas"].split(",") if versao),
+                                  linha["versao_inicial"]) for linha in linhas]
+
+    def esquecer_devolucao(self, chave: str, data_transicao: str) -> None:
+        with self.con:
+            self.con.execute("DELETE FROM devolucoes_pendentes WHERE chave = ? AND data_transicao = ?",
+                             (chave, data_transicao))
 
     def registrar_limite(self, chave: str, mensagem: str) -> None:
         with self.con:

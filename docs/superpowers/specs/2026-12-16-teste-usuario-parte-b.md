@@ -3,8 +3,9 @@
 Data: 16/12/2026. Base: `main` em `ba42edf` (Parte A e refatoração `etapas-desacopladas` já na main).
 
 **Estado:** B1 a B5 na `main` em `824d16b` (PRs #11, #12, #13, #16 e #17; plano da B5:
-`docs/superpowers/plans/2026-12-17-teste-usuario-b5-etapa.md`). B6 sem plano. As
-seções abaixo descrevem o que está implementado; o que ainda é da B6 está marcado assim.
+`docs/superpowers/plans/2026-12-17-teste-usuario-b5-etapa.md`). B6 feita na branch `feature/teste-usuario-b6`
+(plano `docs/superpowers/plans/2026-12-17-teste-usuario-b6-maquina.md`). As seções abaixo descrevem o que está
+implementado.
 
 Esta spec é a fonte da verdade da Parte B dentro do repo. Ela substitui o `DESIGN.md` §6–7 e as decisões D21–D24
 do `DECISOES.md`, que ficam fora do repo, na máquina do Cauã. O plano antigo
@@ -138,17 +139,22 @@ Conteúdo fixo do kit do tester:
 
 ### Preparo da máquina
 
-- `revisor_ia/garantir.py`: `garantir_ambiente(executar=subprocess.run) -> list[str]` diz o que falta (Docker,
-  as imagens `revisor-ia-agente`, `revisor-ia-tester`, `revisor-ia-erp-qa` e `revisor-ia-saida-qa`, a pasta de
-  catálogos e, com o teste ligado, `REVISOR_DIR_BASE`). Se faltar algo, a partida para com
-  `CODIGO_CONFIGURACAO_INVALIDA`.
-- `scripts/preparar-maquina.ps1`: confere Docker Desktop e Git, monta as 4 imagens e cria os volumes
-  `revisor-maven` e `revisor-node`. Nunca pede nem grava credencial.
+- `revisor_ia/garantir.py`: **Feito (B6).** `faltas_do_ambiente(config, lugar, docker) -> list[str]` diz o que
+  falta, uma frase por item: o Docker (`docker version`), a imagem `revisor-ia-agente` e, com o teste ligado, as
+  imagens `revisor-ia-tester`, `revisor-ia-erp-qa` e `revisor-ia-saida-qa` e o `REVISOR_DIR_BASE`
+  (`config.na_maquina`). Com o Docker parado, as imagens não são conferidas. A pasta de catálogos fica com
+  `exigir_catalogos`. `__main__.main` chama `exigir_ambiente` depois de `criar_pastas`, só com `REVISOR_ATIVO=true`;
+  se faltar algo, a partida para com `CODIGO_CONFIGURACAO_INVALIDA`.
+  - Mudanças em relação ao desenho inicial: a assinatura usa o `Docker` de `erp_qa.py` (ambiente mínimo do
+    Windows, timeout e `docker` ausente), em vez de `garantir_ambiente(executar=subprocess.run)`; a pasta de
+    catálogos não entra no `garantir`; sem o teste ligado, só a imagem `revisor-ia-agente` é exigida.
+- `scripts/preparar-maquina.ps1`: **Feito (B6).** Confere Docker Desktop e Git, monta as 4 imagens e cria os
+  volumes `revisor-maven` e `revisor-node`. Nunca pede nem grava credencial.
 - `erp-qa/Dockerfile` + `erp-qa/subir.sh`: `maven:3.9.4-eclipse-temurin-17` com Node 18. Faz `mvn compile` e
   `dependency:build-classpath` com o `settings.xml` de `REVISOR_MAVEN_SETTINGS` (montado só para leitura em
   `/run/erp-qa/settings.xml` por `--mount ...,readonly`; o volume `revisor-maven` guarda só o cache), o build do
   Angular e o `br.com.controlese.jetty.StartApp`. **Feito (B3).**
-- README, seção "Rodar pelo PyCharm": 1. `preparar-maquina.ps1` (ou os comandos no Linux); 2. preencher o
+- README, seção "Rodar pelo PyCharm": **Feito (B6).** 1. `preparar-maquina.ps1` (ou os comandos no Linux); 2. preencher o
   `revisor.env`; 3. Executar.
 
 ## 4. Fluxo de uma rodada com o teste
@@ -263,6 +269,9 @@ também quando a revisão deu `FALHA` ou `TETO_PASSOS`: uma etapa não depende d
 4. **O VNC não tem senha.** Ele só ouve em `127.0.0.1`, e a máquina é dedicada.
 5. **Primeira subida com o cache do Maven vazio pode passar dos 600 s** e dar `ErpNaoSubiu` sem culpa da branch.
    A conferência manual da B3 mede esse tempo; se não couber, a B6 aquece o cache antes do primeiro teste real.
+6. **A partida pode demorar com o Docker travado.** Cada `docker image inspect` tem o timeout de 120 s do
+   `erp_qa.Docker`. Com o daemon respondendo ao `docker version`, mas travado no `inspect`, a partida pode esperar
+   até cerca de 10 min antes de sair com o código 2. O resultado continua seguro, porque o serviço não sobe.
 
 ## 7. Testes
 
@@ -293,7 +302,7 @@ também quando a revisão deu `FALHA` ou `TETO_PASSOS`: uma etapa não depende d
 | B3 | `erp_qa.py`, `erp-qa/`, `saida_qa.py`, `saida-qa/`, `REVISOR_PORTA_ERP_QA`, órfãos e sobras | — | na main (#13) |
 | B4 | `bancada.py`, `sessoes_qa.py`, `tester_qa.py`, `novnc_qa.py`, `log_do_erp.py`, `ExecucoesDoTeste`, `catalogos` em `comando_docker` | B1, B2, B3 | na main (#16) |
 | B5 | `etapa_teste_usuario.py`, `testes_usuario`, marcador, montagem em `__main__.py` | B4 | na main (#17) |
-| B6 | `garantir.py`, `preparar-maquina.ps1` (4 imagens), README | B5 | sem plano |
+| B6 | `garantir.py`, `preparar-maquina.ps1` (4 imagens), README | B5 | feita na `feature/teste-usuario-b6` |
 
 Conferências manuais que ficaram pendentes:
 

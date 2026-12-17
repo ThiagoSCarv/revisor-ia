@@ -180,7 +180,7 @@ A rede da rodada não tem saída: o tester só alcança o ERP, `api.anthropic.co
 container de saída (`saida-qa/`, construído como `docker build -t revisor-ia-saida-qa:fase1 saida-qa`).
 
 Estado, perguntas em aberto e decisões tomadas: [`docs/teste-usuario/README.md`](docs/teste-usuario/README.md).
-Spec da Parte B: docs/superpowers/specs/2026-12-16-teste-usuario-parte-b.md. Planos: docs/superpowers/plans/.
+Spec da Parte B: `docs/superpowers/specs/2026-12-16-teste-usuario-parte-b.md`. Planos: `docs/superpowers/plans/`.
 
 ## Testes
 

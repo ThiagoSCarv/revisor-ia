@@ -1,6 +1,6 @@
 # Teste de usuário — estado em 17/12
 
-Passagem para o Thiago. Branch `feature/teste-usuario-b5`, a partir de `main` (`9d3ec40`).
+Passagem para o Thiago. Branch `feature/teste-usuario-b6`, a partir de `main` (`824d16b`).
 
 ## O que é
 
@@ -58,7 +58,7 @@ Planos: `docs/superpowers/plans/2026-12-15-teste-usuario-parte-a.md` (feito) e
 `docs/superpowers/plans/2026-12-17-teste-usuario-b5-etapa.md` (B5, feita). Spec da Parte B, com o estado de cada
 entrega: `docs/superpowers/specs/2026-12-16-teste-usuario-parte-b.md`.
 
-## Parte B: B1–B5 feitas, falta a B6
+## Parte B: B1–B6 feitas
 
 O plano original é `docs/superpowers/plans/2026-12-15-teste-usuario-parte-b.md`; a spec acima manda quando divergem:
 
@@ -69,9 +69,9 @@ O plano original é `docs/superpowers/plans/2026-12-15-teste-usuario-parte-b.md`
 | B3 | ERP da branch em container (`127.0.0.1:8090`), com erro de infra separado de erro da branch |
 | B4 | rodar o planejador e os testers (`bancada.py`, sem publicar): feita |
 | B5 | rodada completa ligada ao `Ciclo`, recuperação depois de um Stop ou crash, tabela `testes_usuario`: feita |
-| B6 | `scripts/preparar-maquina.ps1`, checagem do ambiente ao iniciar, README |
+| B6 | `scripts/preparar-maquina.ps1`, checagem do ambiente ao iniciar, README: feita |
 
-Nada roda de verdade até a B6. O primeiro teste real é com `REVISOR_SOMBRA=true` e `REVISOR_DEVOLVER=false`.
+O primeiro teste real segue o README, seção "Rodar pelo PyCharm", com `REVISOR_SOMBRA=true` e `REVISOR_DEVOLVER=false`.
 
 ## Perguntas em aberto (para o Cauã)
 

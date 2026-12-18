@@ -34,9 +34,9 @@ em `~/.cache/revisor-ia-xgb/planejamento/`. Não estão neste repositório; os s
 - **O marcador de IA nos commits não tem sinal** (15,1% vs 15,2% de hunks com defeito) e funciona como substituto de autor.
 - **Hindsight × BM25 está em aberto:** o BM25 deu no acaso nos 30 defeitos de teste e o Hindsight foi melhor nos testes
   anteriores do usuário; a busca do Hindsight nunca foi medida do mesmo jeito (D3, P10).
-- **Juntar mem0, Hindsight, Supermemory e MemOS não compensa** para conhecimento de código (seção M).
-- **Verificação formal não entra na revisão** (seção N); só uma sondagem grátis de checagens estritas do compilador (P11).
-- **Dois testes grátis podem dar fatos ao revisor** (seção O): inventário de tela comparado (P12) e checagens metamórficas de listagem (P13).
+- **Juntar mem0, Hindsight, Supermemory e MemOS não compensa** para conhecimento de código (seção L).
+- **Verificação formal não entra na revisão** (seção M); só uma sondagem grátis de checagens estritas do compilador (P11).
+- **Dois testes grátis podem dar fatos ao revisor** (seção N): inventário de tela comparado (P12) e checagens metamórficas de listagem (P13).
 - **Ferramentas descartadas por medida:** regras ast-grep "auto-reparáveis" (T4), semble para achar telas antigas ou
   repetições, MenuEnum como mapa de telas (acrescenta 0 ao `mapa.py`).
 
@@ -190,7 +190,7 @@ defeito, 2 repetições por braço, Haiku em esforço máximo, critério congela
 | D6b | Só o vocabulário: prompt atual trocando só as palavras de falha (bug → diferença/comportamento, defeito → divergência) | ~10-20 | 45 min | É o braço que responde à pergunta do usuário sobre tirar "bug". |
 | D7 | Ablação dentro de B: sem memória nenhuma | ~10 | 45 min | Diz se a memória pesa. |
 | D8 | Sonnet sem memória, no teste, 1 repetição, com o prompt vencedor | ~21 | 1 h | Só se o recall do Haiku ficar muito abaixo. |
-| D9 | Passada de paridade neutra em 5 a 8 chamados migrados do teste | ~8 | 40 min | Script congelado, aspectos não tirados dos defeitos. |
+| D9 | Passada de paridade neutra em 5 a 8 chamados migrados do teste | ~8 | 40 min | Script congelado, aspectos não tirados dos defeitos. Se o inventário de tela (P12) passar, a passada recebe só a diferença dele, como na seção C. |
 | **Total pago** | | **~US$ 50-90 sem D8, +US$ 21 com ele** | **~5-6 h** | |
 
 Pular: mais variações de tamanho da memória (7 × 45 já não mudou nada), mais rodadas do Opus (US$ 1,9 por chamado, sem
@@ -365,20 +365,21 @@ Todos os limiares de abandono acima são palpites ou âncoras de literatura até
 | P7 | Regressão logística no corte por tempo de 2026 | planejador | aprovação (treino estava fora do escopo original) | US$ 0, ~1 h | se um modelo supera o tamanho | pendente (aguarda aprovação) |
 | P8 | Resumo de tipos frequentes a partir dos 648 chamados menos os 42 do bench (Haiku classifica os comentários do QA) | planejador | aprovação | ~US$ 1-3 | resumo fixo do E3 | pendente (aguarda aprovação) |
 | P10 | D3 completo: Hindsight (banco congelado, sem reingerir) e gte só embedding contra o BM25, mesmas consultas, filtro, k e critério | planejador | autorização; conferir que o recall do Hindsight não chama LLM | US$ 0 | Hindsight fica ou sai | pendente (aguarda autorização) |
-| P11 | Sondagem F1: compilar os 8 defeitos de execução com checagens estritas do TypeScript/Angular (seção N) | planejador | autorização; `node_modules` do ERP | US$ 0, algumas horas | se checagem estrita vira portão grátis | pendente (aguarda autorização) |
-| P12 | Inventário de tela: extrator e comparação para os 13 defeitos "elemento faltando" (seção O) | planejador | autorização | US$ 0, ~1 dia | se a paridade pode virar dado determinístico para o revisor | pendente (aguarda autorização) |
-| P13 | Checagens metamórficas de listagem na etapa de teste de usuário (seção O) | planejador | teste de usuário em uso; autorização | US$ 0 de Claude | consulta, filtro e total sem especificação por chamado | pendente (depois do teste de usuário) |
+| P11 | Sondagem F1: compilar os 8 defeitos de execução com checagens estritas do TypeScript/Angular (seção M) | planejador | autorização; `node_modules` do ERP | US$ 0, algumas horas | se checagem estrita vira portão grátis | pendente (aguarda autorização) |
+| P12 | Inventário de tela: extrator e comparação para os 13 defeitos "elemento faltando" (seção N) | planejador | autorização | US$ 0, ~1 dia | se a paridade pode virar dado determinístico para o revisor | pendente (aguarda autorização) |
+| P13 | Checagens metamórficas de listagem na etapa de teste de usuário (seção N) | planejador | teste de usuário em uso; autorização | US$ 0 de Claude | consulta, filtro e total sem especificação por chamado | pendente (depois do teste de usuário) |
 | P9 | Revisão independente deste documento (o usuário, ou um revisor novo que receba só o documento e os caminhos dos dados) | usuário ou revisor | escolha | só tokens | notas dadas pelo próprio autor | pendente |
 
 Não feito por escolha: quebrar o plano em ordens de trabalho atômicas (só servem se um modelo mais fraco for executar) e
-perseguir o status READY da ferramenta de pontuação. Ordem sugerida: P5 + P10 → P1 + P2 → P6 (com P3 e P4 ao lado); P7, P8 e P9
-quando der.
+perseguir o status READY da ferramenta de pontuação. Ordem sugerida: grátis primeiro (P5, P10, P11, P12) → P1 + P2 → P6 (com P3 e P4 ao lado); P7, P8 e P9 quando der;
+P13 depois que o teste de usuário estiver em uso.
 
 ## K. Plano em três passos
 
 1. **Grátis (US$ 0):** já feitos o blame, o oráculo por linha, a linha de base por tamanho e o BM25 (0.3). Faltam a
-   auditoria manual (P1), a logística (P7, exige treino), o resumo de tipos (P8) e os braços Hindsight e gte do D3
-   (P10). Explicar ou tirar os rótulos de 2022.
+   auditoria manual (P1), a logística (P7, exige treino), o resumo de tipos (P8), os braços Hindsight e gte do D3
+   (P10), a sondagem de checagens estritas do compilador (P11) e o inventário de tela (P12). Explicar ou tirar os
+   rótulos de 2022.
 2. **Um teste pago e pareado nos 23 chamados de teste (~US$ 45-80, ~3 h):** D5, depois D6b (só vocabulário), D6 (atual ×
    prompt neutro + resumo + top-3, Haiku max, 2 repetições, sem o verificador na pontuação) e D7 (sem memória). Pontuar
    sem saber o braço, com critério congelado: recall, custo por defeito, custo marginal por defeito a mais, itens falsos por
@@ -388,29 +389,7 @@ quando der.
 
 **A decisão única do usuário: o piso de recall** (P2).
 
-## L. Histórico das passadas e auditorias
-
-O documento foi produzido com a ferramenta de refinamento pontuado `autonomous-self-improvement`: as evidências e a
-aritmética são conferidas por script; as notas por eixo são dadas pelo próprio autor. Notas: 76, 79, 81, 83 e 85; o 85
-(status READY) **foi retirado** na segunda auditoria, porque a alta de dois pontos foi dada pelo autor com erros ainda no
-texto. Situação final: **PARTIAL_HOLD**, com o teto de "limiares não medidos" ativo.
-
-Duas auditorias ("SURE?") acharam e corrigiram erros do autor, já incorporados acima:
-
-- contagem de deriva (29.459, não 37.527: contava hunks em vez de commits);
-- números de autores no mesmo universo dos 584 commits marcados (6 de 11, 42%);
-- ganho do MenuEnum (0, não +1: o `mapa.py` já listava as duas telas);
-- critério do T3 não estritamente atingido;
-- BM25 sem as anotações do próprio chamado (14, não 15, de 30);
-- "metade de ruído" virou "discordância", pendente de auditoria;
-- estimadores da linha de base por tamanho não comparáveis (comparar ganho sobre o acaso);
-- um defeito perdido não custa um ciclo inteiro (o ciclo só é evitado achando todos os defeitos do chamado);
-- um tempo de execução não medido foi retirado.
-
-Continuam abertos: a auditoria humana dos rótulos; limiares sem calibração local; notas dadas pelo próprio autor; prompts
-não testados; custo em esforço máximo não medido.
-
-## M. Juntar mem0, Hindsight, Supermemory e MemOS ajuda no conhecimento de código?
+## L. Juntar mem0, Hindsight, Supermemory e MemOS ajuda no conhecimento de código?
 
 **Veredito: não juntar.** No máximo um repositório de anotações do QA (o que o D3 escolher); conhecimento de estrutura de
 código continua determinístico; vale copiar três regras de desenho.
@@ -454,7 +433,7 @@ top-3 de cada um nos mesmos 30 defeitos e o **limite da união** (conta o defeit
 união ≤ melhor sistema sozinho + 2 de 30. Custo: horas de montagem, US$ 0 de Claude. Palpite: será abandonado, porque todos
 compartilham BM25 e embeddings parecidos.
 
-## N. Verificação formal
+## M. Verificação formal
 
 **Veredito: não acrescentar verificação formal à revisão.** Vale uma sondagem grátis (checagens mais estritas do
 compilador) e uma ideia para depois (checagens executáveis tiradas do chamado, na etapa de teste de usuário).
@@ -497,7 +476,7 @@ confiança.
 conferidas por provador. Todas precisam de especificação que não existe e de verificador para código que essas ferramentas
 não suportam; a paridade (35 de 75) não tem especificação formal nenhuma.
 
-## O. Linguagens declarativas (DSL) e tipos de teste que podem melhorar a detecção
+## N. Linguagens declarativas (DSL) e tipos de teste que podem melhorar a detecção
 
 **Veredito:** dois merecem teste grátis: um **inventário de tela** (formato declarativo pequeno, extraído sem LLM da tela
 antiga e da nova, depois comparado) e **checagens metamórficas genéricas para listagens**. Tudo o que executa fica na etapa
@@ -521,6 +500,33 @@ alavanca de itens falsos por defeito.
 novo do gabarito); contar os defeitos cujo elemento faltante aparece na diferença e o tamanho da diferença por tela.
 Abandonar se achar menos de 5 de 13 ou se a mediana passar de 30 linhas por tela. Custo: US$ 0 de Claude, cerca de um
 dia. Contaminado (as causas já foram lidas): passar justifica um teste para frente em reprovações novas, não a adoção.
+
+## O. Histórico das passadas e auditorias
+
+O documento foi produzido com a ferramenta de refinamento pontuado `autonomous-self-improvement`: as evidências e a
+aritmética são conferidas por script; as notas por eixo são dadas pelo próprio autor. Notas: 76, 79, 81, 83 e 85; o 85
+(status READY) **foi retirado** na segunda auditoria, porque a alta de dois pontos foi dada pelo autor com erros ainda no
+texto. Situação final: **PARTIAL_HOLD**, com o teto de "limiares não medidos" ativo.
+
+Duas auditorias ("SURE?") acharam e corrigiram erros do autor, já incorporados acima:
+
+- contagem de deriva (29.459, não 37.527: contava hunks em vez de commits);
+- números de autores no mesmo universo dos 584 commits marcados (6 de 11, 42%);
+- ganho do MenuEnum (0, não +1: o `mapa.py` já listava as duas telas);
+- critério do T3 não estritamente atingido;
+- BM25 sem as anotações do próprio chamado (14, não 15, de 30);
+- "metade de ruído" virou "discordância", pendente de auditoria;
+- estimadores da linha de base por tamanho não comparáveis (comparar ganho sobre o acaso);
+- um defeito perdido não custa um ciclo inteiro (o ciclo só é evitado achando todos os defeitos do chamado);
+- um tempo de execução não medido foi retirado.
+
+Continuam abertos: a auditoria humana dos rótulos; limiares sem calibração local; notas dadas pelo próprio autor; prompts
+não testados; custo em esforço máximo não medido.
+
+Rodadas depois do envio inicial: o veredito sobre o Hindsight passou de "trocar, salvo prova" para "medir antes de
+decidir" (o usuário relatou resultados melhores que a busca por palavras; P10); junção de sistemas de memória (L),
+verificação formal (M) e DSL e tipos de teste (N) avaliadas com fontes baixadas e conferidas; uma passada de coerência
+alinhou ordem, plano e testes pagos. Nenhuma nota foi reivindicada nessas rodadas.
 
 ## Fontes
 

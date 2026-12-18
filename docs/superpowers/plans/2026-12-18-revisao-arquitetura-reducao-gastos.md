@@ -36,6 +36,7 @@ em `~/.cache/revisor-ia-xgb/planejamento/`. Não estão neste repositório; os s
   anteriores do usuário; a busca do Hindsight nunca foi medida do mesmo jeito (D3, P10).
 - **Juntar mem0, Hindsight, Supermemory e MemOS não compensa** para conhecimento de código (seção M).
 - **Verificação formal não entra na revisão** (seção N); só uma sondagem grátis de checagens estritas do compilador (P11).
+- **Dois testes grátis podem dar fatos ao revisor** (seção O): inventário de tela comparado (P12) e checagens metamórficas de listagem (P13).
 - **Ferramentas descartadas por medida:** regras ast-grep "auto-reparáveis" (T4), semble para achar telas antigas ou
   repetições, MenuEnum como mapa de telas (acrescenta 0 ao `mapa.py`).
 
@@ -365,6 +366,8 @@ Todos os limiares de abandono acima são palpites ou âncoras de literatura até
 | P8 | Resumo de tipos frequentes a partir dos 648 chamados menos os 42 do bench (Haiku classifica os comentários do QA) | planejador | aprovação | ~US$ 1-3 | resumo fixo do E3 | pendente (aguarda aprovação) |
 | P10 | D3 completo: Hindsight (banco congelado, sem reingerir) e gte só embedding contra o BM25, mesmas consultas, filtro, k e critério | planejador | autorização; conferir que o recall do Hindsight não chama LLM | US$ 0 | Hindsight fica ou sai | pendente (aguarda autorização) |
 | P11 | Sondagem F1: compilar os 8 defeitos de execução com checagens estritas do TypeScript/Angular (seção N) | planejador | autorização; `node_modules` do ERP | US$ 0, algumas horas | se checagem estrita vira portão grátis | pendente (aguarda autorização) |
+| P12 | Inventário de tela: extrator e comparação para os 13 defeitos "elemento faltando" (seção O) | planejador | autorização | US$ 0, ~1 dia | se a paridade pode virar dado determinístico para o revisor | pendente (aguarda autorização) |
+| P13 | Checagens metamórficas de listagem na etapa de teste de usuário (seção O) | planejador | teste de usuário em uso; autorização | US$ 0 de Claude | consulta, filtro e total sem especificação por chamado | pendente (depois do teste de usuário) |
 | P9 | Revisão independente deste documento (o usuário, ou um revisor novo que receba só o documento e os caminhos dos dados) | usuário ou revisor | escolha | só tokens | notas dadas pelo próprio autor | pendente |
 
 Não feito por escolha: quebrar o plano em ordens de trabalho atômicas (só servem se um modelo mais fraco for executar) e
@@ -494,6 +497,31 @@ confiança.
 conferidas por provador. Todas precisam de especificação que não existe e de verificador para código que essas ferramentas
 não suportam; a paridade (35 de 75) não tem especificação formal nenhuma.
 
+## O. Linguagens declarativas (DSL) e tipos de teste que podem melhorar a detecção
+
+**Veredito:** dois merecem teste grátis: um **inventário de tela** (formato declarativo pequeno, extraído sem LLM da tela
+antiga e da nova, depois comparado) e **checagens metamórficas genéricas para listagens**. Tudo o que executa fica na etapa
+de teste de usuário, não na revisão.
+
+| # | Tipo | Defeitos que poderia alcançar (tipos manuais, contaminados) | Precisa de especificação por chamado? | Onde roda | Veredito |
+|---|---|---|---|---|---|
+| 1 | **Inventário de tela**: por tela, um JSON com filtros, colunas, ações, mensagens, estado ao abrir, permissões e formato de exportação, extraído por ast-grep + regex do Wicket (`.html` com wicket:id + `.java`) e do Angular (`.html` + `.ts`), depois comparado | "elemento da tela antiga faltando" (13; 12 das 13 causas citam coluna, filtro, campo, botão, mensagem ou lupa: contagem de palavras, não conferência) e parte de "tela se comporta diferente" (22) | não: a tela antiga é a especificação | preparador (host), grátis, determinístico; a diferença vai ao revisor como bloco de dados | **testar (P12)**: formaliza a comparação de paridade mais barata da seção C |
+| 2 | **Checagens metamórficas de listagem**: relações que valem para qualquer listagem, como "acrescentar filtro nunca acrescenta linha", "o total é a soma das linhas", "as páginas juntas dão o resultado sem paginação", "registro inativo ou de outra empresa nunca aparece" | "consulta, filtro, data ou total" (9) e as repetições de inativo/outra empresa | **não**: as relações são genéricas, a vantagem sobre as outras opções executáveis | etapa de teste de usuário (ERP e banco já sobem) | **testar (P13)** quando o teste de usuário estiver em uso. Mesma ideia de oráculo do Pivoted Query Synthesis, que reportou 123 defeitos, 99 corrigidos ou confirmados, em bancos maduros [VERIFICADO: PQS-1] (defeitos do motor, não de aplicação: só analogia) |
+| 3 | Teste diferencial tela antiga × nova no mesmo banco (Playwright) | os 35 de paridade | não | teste de usuário | o oráculo mais forte para paridade [VERIFICADO: MIG-1], mas caro de escrever por tela; fazer o item 1 antes e usar a diferença dele para escolher o que rodar |
+| 4 | Propriedade de ida e volta (salvar e carregar dá o mesmo registro) | "dado perdido ou errado ao salvar/carregar" (7) | não, genérica por formulário | teste de usuário | depois, junto com o item 2 |
+| 5 | Teste escrito por LLM a partir do chamado | os 40 que não são de paridade | sim, o LLM a escreve | teste de usuário, pago | depois. O LIBRO reproduziu 33% dos relatos de defeito do Defects4J (251 de 750) [VERIFICADO: LIBRO-1], mas a partir de relato de defeito já visto; o chamado descreve intenção, o que é mais difícil |
+| 6 | Teste de mutação no código alterado durante a revisão | nenhum diretamente: mede testes, não acha defeito | — | — | **não usar**. O Google o aplica ao código alterado na revisão [VERIFICADO: MUT-1] para melhorar suítes de teste; só ajuda onde há testes |
+| 7 | Critérios de aceite em Gherkin/BDD | os mesmos do item 5 | sim | — | não como DSL: o QA não os escreve hoje; LLM escrevendo a partir do chamado é o item 5 |
+
+Como isso melhora a precisão, não só o recall: o revisor recebe **fatos** (a diferença do inventário, uma checagem
+metamórfica que falhou) em vez de adivinhar, e os itens que reporta ficam ancorados numa diferença observada. É a
+alavanca de itens falsos por defeito.
+
+**Teste grátis do inventário (P12):** montar o extrator para as telas dos 13 defeitos "elemento faltando" (arquivos antigo e
+novo do gabarito); contar os defeitos cujo elemento faltante aparece na diferença e o tamanho da diferença por tela.
+Abandonar se achar menos de 5 de 13 ou se a mediana passar de 30 linhas por tela. Custo: US$ 0 de Claude, cerca de um
+dia. Contaminado (as causas já foram lidas): passar justifica um teste para frente em reprovações novas, não a adoção.
+
 ## Fontes
 
 Todas baixadas e com a citação conferida no texto baixado (PDFs via `pdftotext`).
@@ -534,3 +562,6 @@ Todas baixadas e com a citação conferida no texto baixado (PDFs via `pdftotext
 | NL2PC-1 | Endres et al., nl2postcond: pós-condições formais a partir de linguagem natural | https://arxiv.org/abs/2310.01831 |
 | SPECGEN-1 | SpecGen, especificações formais geradas por LLM | https://arxiv.org/abs/2401.08807 |
 | CLOVER-1 | Clover, geração de código verificável em ciclo fechado | https://arxiv.org/abs/2310.17807 |
+| PQS-1 | Rigger e Su, Pivoted Query Synthesis | https://arxiv.org/abs/2001.04174 |
+| MUT-1 | Petrović et al., teste de mutação em escala (Google) | https://arxiv.org/abs/2102.11378 |
+| LIBRO-1 | Kang et al., LIBRO: reprodução de defeitos com LLM | https://arxiv.org/abs/2209.11515 |

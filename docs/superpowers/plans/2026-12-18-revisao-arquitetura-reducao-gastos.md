@@ -34,6 +34,7 @@ em `~/.cache/revisor-ia-xgb/planejamento/`. Não estão neste repositório; os s
 - **O marcador de IA nos commits não tem sinal** (15,1% vs 15,2% de hunks com defeito) e funciona como substituto de autor.
 - **Hindsight × BM25 está em aberto:** o BM25 deu no acaso nos 30 defeitos de teste e o Hindsight foi melhor nos testes
   anteriores do usuário; a busca do Hindsight nunca foi medida do mesmo jeito (D3, P10).
+- **Juntar mem0, Hindsight, Supermemory e MemOS não compensa** para conhecimento de código (seção M).
 - **Ferramentas descartadas por medida:** regras ast-grep "auto-reparáveis" (T4), semble para achar telas antigas ou
   repetições, MenuEnum como mapa de telas (acrescenta 0 ao `mapa.py`).
 
@@ -404,6 +405,50 @@ Duas auditorias ("SURE?") acharam e corrigiram erros do autor, já incorporados 
 Continuam abertos: a auditoria humana dos rótulos; limiares sem calibração local; notas dadas pelo próprio autor; prompts
 não testados; custo em esforço máximo não medido.
 
+## M. Juntar mem0, Hindsight, Supermemory e MemOS ajuda no conhecimento de código?
+
+**Veredito: não juntar.** No máximo um repositório de anotações do QA (o que o D3 escolher); conhecimento de estrutura de
+código continua determinístico; vale copiar três regras de desenho.
+
+| Sistema | O que importa aqui (README de cada projeto, baixado e conferido) | Custo e infraestrutura |
+|---|---|---|
+| mem0 | extração só acrescenta, sem atualizar nem apagar [VERIFICADO: MEM0-1]; o benchmark divulgado é da plataforma paga, não da versão aberta [VERIFICADO: MEM0-2] | chamada de LLM a cada anotação |
+| Hindsight | a busca já funde vetor, BM25 [VERIFICADO: HSR-2], grafo e tempo por RRF, com reordenador cross-encoder [VERIFICADO: HSR-1]; tem banco para agentes de código montado a partir do histórico do git [VERIFICADO: HSR-3] | guardar usa LLM para extrair fatos [VERIFICADO: HSR-4] |
+| Supermemory | trata atualização, contradição e esquecimento de informação vencida [VERIFICADO: SUPER-2]; recorta código por AST [VERIFICADO: SUPER-1] | extração por LLM; modo local com Ollama |
+| MemOS | "cubos" isolam memória por usuário ou projeto; corrige memória por retorno em linguagem natural [VERIFICADO: MEMOS-2] | auto-hospedado sobe API + Neo4j + Qdrant [VERIFICADO: MEMOS-1] |
+
+Os quatro são feitos e medidos para memória de **conversa** (LoCoMo, LongMemEval, números dos próprios autores); nenhum
+mostra resultado em revisão ou conhecimento de código.
+
+Por que juntar não serve:
+
+1. **Eles se sobrepõem, não se completam.** Os quatro extraem fatos por LLM e fazem busca híbrida. A busca do Hindsight já
+   inclui BM25: a comparação do D3 é "BM25 + três canais" contra "BM25", e juntar acrescenta mais dos mesmos canais.
+2. **O acervo é minúsculo:** 45 anotações hoje, ~650 no máximo. Com 30 defeitos de teste, só um ganho grande seria visível.
+3. **O custo multiplica:** quatro extrações por anotação (Claude, salvo modelo local), quatro servidores, quatro ciclos de
+   atualização.
+4. **Fronteira de confiança:** cada extração parafraseia texto hostil do QA e do chamado sem passar por `neutralizar`;
+   quatro caminhos de paráfrase são quatro caminhos de injeção. Correção por retorno (MemOS) e esquecimento (Supermemory)
+   deixam o texto *mudar* a memória: só podem ser acionados por veredito estruturado do QA, nunca por texto de chamado ou
+   comentário. Nenhum pode virar ferramenta MCP no container do revisor (`agente.py:39`, `:109`): só injeção pelo host.
+5. **Aqui, conhecimento de código é estrutura, não memória.** Tela antiga correspondente (`mapa.py`, MenuEnum), quem chama
+   (codebase-memory) e convenções (CLAUDE.md, `.claude/rules/`) são determinísticos e grátis. Uma memória por LLM os
+   repetiria com paráfrase e envelhecimento. O recorte por AST do Supermemory repete o que ast-grep e codebase-memory dão.
+
+Três regras para copiar, sem sistema novo:
+
+| Regra | De onde | No revisor-ia | Custo |
+|---|---|---|---|
+| Anotação imutável e com o chamado de origem | mem0, só acrescenta | o filtro do próprio chamado em `lembrar()` já depende disso; proibir consolidação que perca a origem | 0 |
+| Anotação vence quando o código que ela cita some | esquecimento do Supermemory | determinístico, sem LLM: marcar como vencida quando o arquivo ou símbolo não existe mais no master (`git ls-files`, ast-grep) | ~1 h, US$ 0 |
+| Um banco isolado por produto ou linha do ERP | cubos do MemOS, bancos do Hindsight | bancos separados se outro ERP for revisado; sem busca entre bancos | 0 |
+
+Se alguém ainda quiser testar a junção (portão, não plano): só depois do D3 (P10) e só se o Hindsight superar o BM25 com
+folga e ainda perder muitos defeitos. Colocar as mesmas 45 anotações no mem0 e no Supermemory com modelo **local**, medir o
+top-3 de cada um nos mesmos 30 defeitos e o **limite da união** (conta o defeito se algum sistema acertar). Abandonar se a
+união ≤ melhor sistema sozinho + 2 de 30. Custo: horas de montagem, US$ 0 de Claude. Palpite: será abandonado, porque todos
+compartilham BM25 e embeddings parecidos.
+
 ## Fontes
 
 Todas baixadas e com a citação conferida no texto baixado (PDFs via `pdftotext`).
@@ -437,3 +482,7 @@ Todas baixadas e com a citação conferida no texto baixado (PDFs via `pdftotext
 | SEMBLE-1, SEMBLE-2 | semble, README | https://raw.githubusercontent.com/MinishLab/semble/main/README.md |
 | GREPAI-1 | grepai, README | https://cdn.jsdelivr.net/gh/yoanbernabeu/grepai@main/README.md |
 | REPOMAP-1, REPOMAP-2 | aider, mapa do repositório | https://aider.chat/docs/repomap.html |
+| MEM0-1, MEM0-2 | mem0, README | https://raw.githubusercontent.com/mem0ai/mem0/main/README.md |
+| HSR-1 a HSR-4 | Hindsight, README | https://raw.githubusercontent.com/vectorize-io/hindsight/main/README.md |
+| SUPER-1, SUPER-2 | Supermemory, README | https://raw.githubusercontent.com/supermemoryai/supermemory/main/README.md |
+| MEMOS-1, MEMOS-2 | MemOS, README | https://raw.githubusercontent.com/MemTensor/MemOS/main/README.md |

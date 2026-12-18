@@ -35,6 +35,7 @@ em `~/.cache/revisor-ia-xgb/planejamento/`. Não estão neste repositório; os s
 - **Hindsight × BM25 está em aberto:** o BM25 deu no acaso nos 30 defeitos de teste e o Hindsight foi melhor nos testes
   anteriores do usuário; a busca do Hindsight nunca foi medida do mesmo jeito (D3, P10).
 - **Juntar mem0, Hindsight, Supermemory e MemOS não compensa** para conhecimento de código (seção M).
+- **Verificação formal não entra na revisão** (seção N); só uma sondagem grátis de checagens estritas do compilador (P11).
 - **Ferramentas descartadas por medida:** regras ast-grep "auto-reparáveis" (T4), semble para achar telas antigas ou
   repetições, MenuEnum como mapa de telas (acrescenta 0 ao `mapa.py`).
 
@@ -363,6 +364,7 @@ Todos os limiares de abandono acima são palpites ou âncoras de literatura até
 | P7 | Regressão logística no corte por tempo de 2026 | planejador | aprovação (treino estava fora do escopo original) | US$ 0, ~1 h | se um modelo supera o tamanho | pendente (aguarda aprovação) |
 | P8 | Resumo de tipos frequentes a partir dos 648 chamados menos os 42 do bench (Haiku classifica os comentários do QA) | planejador | aprovação | ~US$ 1-3 | resumo fixo do E3 | pendente (aguarda aprovação) |
 | P10 | D3 completo: Hindsight (banco congelado, sem reingerir) e gte só embedding contra o BM25, mesmas consultas, filtro, k e critério | planejador | autorização; conferir que o recall do Hindsight não chama LLM | US$ 0 | Hindsight fica ou sai | pendente (aguarda autorização) |
+| P11 | Sondagem F1: compilar os 8 defeitos de execução com checagens estritas do TypeScript/Angular (seção N) | planejador | autorização; `node_modules` do ERP | US$ 0, algumas horas | se checagem estrita vira portão grátis | pendente (aguarda autorização) |
 | P9 | Revisão independente deste documento (o usuário, ou um revisor novo que receba só o documento e os caminhos dos dados) | usuário ou revisor | escolha | só tokens | notas dadas pelo próprio autor | pendente |
 
 Não feito por escolha: quebrar o plano em ordens de trabalho atômicas (só servem se um modelo mais fraco for executar) e
@@ -449,6 +451,49 @@ top-3 de cada um nos mesmos 30 defeitos e o **limite da união** (conta o defeit
 união ≤ melhor sistema sozinho + 2 de 30. Custo: horas de montagem, US$ 0 de Claude. Palpite: será abandonado, porque todos
 compartilham BM25 e embeddings parecidos.
 
+## N. Verificação formal
+
+**Veredito: não acrescentar verificação formal à revisão.** Vale uma sondagem grátis (checagens mais estritas do
+compilador) e uma ideia para depois (checagens executáveis tiradas do chamado, na etapa de teste de usuário).
+
+**O obstáculo é a especificação, não o provador.** Prova exige especificação formal; aqui a especificação é o texto do
+chamado (informal) ou a tela Wicket antiga (comportamento). Pelos tipos dos 75 defeitos (`categorias.py`, feitos depois de
+ler as causas):
+
+| Tipo | Defeitos | De onde sairia uma especificação checável |
+|---|---|---|
+| Elemento da tela antiga faltando | 13 | a tela antiga rodando: teste diferencial, não prova |
+| Tela se comporta diferente | 22 | idem |
+| Consulta, filtro, data ou total errado | 9 | texto do chamado, traduzido por LLM |
+| Falta validação ou restrição | 8 | texto do chamado |
+| Condição ou regra de negócio errada | 8 | texto do chamado |
+| Erro em execução ou arquivo inválido | 8 | em parte regras da linguagem (tipos, nulos), em parte formatos externos (.xls × .xlsx, XML) |
+| Dado perdido ou errado ao salvar/carregar | 7 | propriedade de ida e volta (salvar e carregar dá o mesmo), exige o ERP rodando |
+
+35 de 75 são de paridade: o oráculo é a tela antiga rodando, como o oráculo de comportamento com Playwright
+[VERIFICADO: MIG-1]. Os outros 40 precisam que alguém (ou um LLM) transforme o chamado em propriedade antes.
+
+**O que a literatura mostra.** LLMs escrevem especificações verificáveis em programas pequenos: 279 de 385 no SpecGen
+[VERIFICADO: SPECGEN-1]; o Clover usa programas Dafny "de nível de livro-texto" [VERIFICADO: CLOVER-1]. Nada disso é
+template Angular nem migração Wicket → Angular. O mais próximo é o nl2postcond: pós-condições escritas por LLM a partir da
+intenção em linguagem natural pegaram 64 defeitos históricos reais do Defects4J [VERIFICADO: NL2PC-1]. Pós-condição se
+confere **executando** o código: no revisor-ia isso é geração de teste para a etapa de teste de usuário (que já sobe o ERP
+com banco), não passo da revisão.
+
+**Sondagem grátis (F1, pendência P11).** Parte dos "erros em execução" é o que checagens mais estritas do compilador
+pegam. Exemplo do gabarito: 2411-1, o template lê `dataSource.totalRegistros` antes de `dataSource` existir, o tipo de erro
+que as checagens estritas de template e de nulos do Angular apontam (palpite: depende de como `dataSource` está tipado).
+Na cópia do ERP usada aqui, `tsconfig.app.json` estende um `tsconfig.json` que não está na cópia: a rigidez atual é
+**desconhecida**. Teste: compilar o commit entregue de cada um dos 8 defeitos de execução com `strictNullChecks` e
+`strictTemplates` ligados e contar quais defeitos os erros novos apontam (arquivo e linha), contra a contagem no commit
+corrigido. Custo: US$ 0 de Claude, algumas horas (precisa de `node_modules`). Abandonar se < 2 de 8, ou se cada build gerar
+mais de ~50 erros novos. Se passar: portão determinístico e grátis no preparador, fora do agente e da fronteira de
+confiança.
+
+**Não vale:** provas Dafny/KeY/JML do código do ERP, model checking de telas, especificações formais escritas por LLM e
+conferidas por provador. Todas precisam de especificação que não existe e de verificador para código que essas ferramentas
+não suportam; a paridade (35 de 75) não tem especificação formal nenhuma.
+
 ## Fontes
 
 Todas baixadas e com a citação conferida no texto baixado (PDFs via `pdftotext`).
@@ -486,3 +531,6 @@ Todas baixadas e com a citação conferida no texto baixado (PDFs via `pdftotext
 | HSR-1 a HSR-4 | Hindsight, README | https://raw.githubusercontent.com/vectorize-io/hindsight/main/README.md |
 | SUPER-1, SUPER-2 | Supermemory, README | https://raw.githubusercontent.com/supermemoryai/supermemory/main/README.md |
 | MEMOS-1, MEMOS-2 | MemOS, README | https://raw.githubusercontent.com/MemTensor/MemOS/main/README.md |
+| NL2PC-1 | Endres et al., nl2postcond: pós-condições formais a partir de linguagem natural | https://arxiv.org/abs/2310.01831 |
+| SPECGEN-1 | SpecGen, especificações formais geradas por LLM | https://arxiv.org/abs/2401.08807 |
+| CLOVER-1 | Clover, geração de código verificável em ciclo fechado | https://arxiv.org/abs/2310.17807 |

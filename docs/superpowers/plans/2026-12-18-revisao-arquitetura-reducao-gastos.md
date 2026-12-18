@@ -67,7 +67,7 @@ em `~/.cache/revisor-ia-xgb/planejamento/`. Não estão neste repositório; os s
 | J1a | **Rótulos por `git blame` (estilo SZZ)** × rótulos atuais por sobreposição, mesmos 40.098 hunks (blame sobre 4.599 arquivos de commits de correção) | blame marca 2.967 hunks com defeito; sobreposição, 4.917. Só **51%** dos positivos por sobreposição são confirmados pelo blame; 85% dos positivos do blame também são positivos por sobreposição | Os dois conjuntos **discordam em metade dos positivos**; qual está certo depende da auditoria humana (P1). Até lá, usar a interseção (2.512) e reportar nos dois. O blame não vê correção que só acrescenta código (omissão), como todo SZZ. |
 | J1b | **Oráculo: os 75 defeitos A/B do bench** (arquivo, linha e commit de correção do gabarito) | 62 pontuáveis (4 defeitos de chamado fora dos rótulos, 9 cujo arquivo não tem hunk entregue). Por arquivo: sobreposição 57/62, blame 53/62. Por linha: nos 45 defeitos em que o blame da correção localiza um hunk entregue, **os dois** conjuntos o marcam (45/45) | Os dois acham os hunks reais; diferem em **positivos a mais**, não em recall. Ressalva: a checagem por linha usa blame para localizar o hunk, então pode favorecer o blame; por arquivo (neutro), o blame perde 4 (provavelmente correções por omissão). |
 | J1c | **Tamanho como linha de base, corte por tempo em 2026** (teste = reprovações após 2026-08-06, sem 2022, média por chamado, acaso calculado por chamado) | sobreposição: **41,3%** dos hunks com defeito nos 20% maiores, acaso 23,3% (65 chamados). Blame: **50,7%**, acaso 19,6% (57 chamados) | Tamanho é forte: 1,8× e 2,6× o acaso. A barra do modelo de hunks vira **≥ 46% (sobreposição) / ≥ 56% (blame)**, isto é, tamanho + 5 pontos; os 35% de Kamei [VERIFICADO: KAMEI-1] ficam abaixo da linha de base aqui. Comparar **ganho sobre o acaso**, não frações brutas: a média por chamado dá peso igual a chamados pequenos e sobe a fração e o acaso. |
-| J1d | **BM25 sobre as 45 anotações da memória** para os 30 defeitos de teste (consulta = resumo do chamado + nomes dos arquivos entregues, aproximando `rodar_haiku.consulta`; sem anotações do próprio chamado, como `lembrar`) | anotação do **mesmo tipo de erro no top 3 em 14 de 30**, acaso **12,8** | Com n = 30, indistinguível do acaso. Favorece o resumo fixo de tipos frequentes sobre a busca por chamado. O Hindsight precisa superar isso com folga para ficar. |
+| J1d | **BM25 sobre as 45 anotações da memória** para os 30 defeitos de teste (consulta = resumo do chamado + nomes dos arquivos entregues, aproximando `rodar_haiku.consulta`; sem anotações do próprio chamado, como `lembrar`) | anotação do **mesmo tipo de erro no top 3 em 14 de 30**, acaso **12,8** | Com n = 30, indistinguível do acaso. O BM25 não serve de substituto comprovado; falta medir o Hindsight do mesmo jeito (D3). |
 | J1e | **Custo de um defeito perdido (aproximação)**, da exportação do Jira | dos 568 chamados com comentário de reprovação, 51% têm ≥ 2 comentários de reprovação; da 1ª reprovação ao próximo comentário de aprovação: mediana **3,9 dias** (p25 1,0, p75 7,3; n = 344). Conta comentários, não rodadas; aprovação achada por texto | O ciclo é por **chamado**, e os chamados do bench têm ~1,8 defeito cada (75 / 42): a revisão só evita o ciclo de ~4 dias se achar **todos** os defeitos do chamado. Comparar com US$ 2,43 por defeito a mais que o Sonnet achou sobre o Haiku. |
 
 ## A. Revisão da arquitetura
@@ -140,14 +140,14 @@ em `~/.cache/revisor-ia-xgb/planejamento/`. Não estão neste repositório; os s
 | 7 | Dividir diffs grandes para a revisão terminar | medido antes: 15 defeitos em 7 chamados que bateram no teto | ~US$ 10 | ainda bate no teto ou acha 0 dos 15 |
 | 8 | Resumo fixo de tipos frequentes de reprovação no prompt (seção E) | palpite | dentro do 3 | sem ganho sobre o 3 sem ele |
 | 9 | Ranqueamento de hunks por risco (regressão logística primeiro) | literatura + J1c | US$ 0 offline; ~US$ 5 para testar revisão priorizada | fração nos 20% do topo ≤ tamanho + 5 pontos no corte de 2026 (46% / 56%) |
-| 10 | Busca por chamado no Hindsight | J1d: perto do acaso | US$ 0 offline | não supera BM25 sobre as mesmas anotações |
+| 10 | Busca por chamado: Hindsight × BM25 | J1d: BM25 perto do acaso; Hindsight não medido | US$ 0 offline (D3) | fica o mais simples se empatarem |
 | 11 | Atributos de mensagem de commit | medido aqui: marcador sem sinal (M13) | US$ 0 offline | ganho < 1 ponto na ablação |
 
 ## C. Ferramentas: manter, remover ou trocar
 
 | Ferramenta | Veredito | Por quê |
 |---|---|---|
-| Hindsight 1.3.2 | **Trocar, salvo prova** | Sem efeito medido; um resumo fixo + BM25 top-1 a top-3 sobre ~50 anotações curtas é mais simples, sem servidor e sem custo de extração pelo Haiku. Desenhado para memória longa de conversa [VERIFICADO: HS-1], não para 50 anotações do QA. |
+| Hindsight 1.3.2 | **Medir antes de decidir** | Nos testes anteriores do usuário o Hindsight foi melhor que a busca por palavras, e o BM25 deu no acaso (J1d): não há evidência de que BM25 o supere. A busca do Hindsight nunca foi medida do mesmo jeito; comparar como em D3. Um resumo fixo + BM25 seria mais simples (sem servidor, sem extração pelo Haiku), mas só vale se empatar. Desenhado para memória longa de conversa [VERIFICADO: HS-1], não para 50 anotações do QA. |
 | Extração de fatos pelo Haiku no Hindsight | Remover junto | As anotações já são frases do QA; extrair só acrescenta custo e paráfrase. |
 | gte-multilingual-base | Só como braço do teste de busca | Comparar com BM25 e MiniLM; sai se empatar com BM25. |
 | hs-rerank-1 | **Remover** | Reordenar ≤ 50 anotações não é onde se perde qualidade. |
@@ -178,7 +178,7 @@ defeito, 2 repetições por braço, Haiku em esforço máximo, critério congela
 |---|---|---|---|---|
 | D1 | Auditoria dos rótulos: rótulos por blame (**feito**, J1a) + oráculo por linha com os 75 defeitos do bench (**feito**, J1b), na linha do oráculo informado por desenvolvedores [VERIFICADO: SZZ-2]; falta a conferência manual (P1) | 0 | ~2 h (humano) | Abandonar o modelo de hunks se < 60% dos bug=1 auditados forem plausivelmente ligados à reprovação (palpite). |
 | D2 | Linhas de base offline no corte por tempo de 2026, agrupado por chamado: tamanho (**feito**, J1c), logística, depois árvores | 0 | ~1 h | Sem 2022 (M9). A logística exige treino (P7). |
-| D3 | Teste de busca: anotação do mesmo tipo no top 3? BM25 (**feito**, J1d) × gte × MiniLM | 0 | ~1 h | Usa as 45 anotações; sem extração pelo Haiku. |
+| D3 | Teste de busca nos 30 defeitos de teste: BM25 (**feito**, J1d) × Hindsight (recall completo) × gte só embedding | 0 | ~1 h | Banco do Hindsight congelado, sem reingerir (reingerir gasta Haiku). Mesma consulta (`rodar_haiku.consulta`, com o mapa da branch), mesmo filtro do próprio chamado que `lembrar()` (observação sai se alguma origem for do chamado ou estiver incompleta; contar as que sobram), mesmo k (1, 3, 10), mesmo critério (acerto = nota ou origem de observação do mesmo tipo, tipos fixados antes) e acaso por consulta. Comparação pareada: McNemar nos discordantes e MRR. Com n = 30 só aparece diferença grande. Não diz se a nota ajuda o revisor: isso é o D7. |
 | D4 | Recalcular as 14 rodadas sem o custo do verificador | 0 | 10 min | M3 já dá o essencial. |
 | D5 | Fumaça do cache de 5 minutos | ~2 | 15 min | |
 | D6 | A/B do prompt no teste: A = prompt atual + memória (controle); B = prompt neutro + resumo fixo + top-3 anotações | ~20-40 (23 × 2 braços × 2 repetições × US$ 0,21 medido em high; em max não medido, supor até 2×) | ~1,5 h | Testa o **pacote inteiro**: se B vencer, não se sabe se foi o vocabulário. |
@@ -261,7 +261,7 @@ Duas camadas, ambas como dados e neutralizadas:
    `grupos.json`) e **não podem ser usadas no D6**. A lista real e as frações saem dos 648 chamados reprovados **menos os 42
    do bench** (os 23 de teste estão dentro dos 648), feitas por quem não ajusta nada no bench, e congeladas antes do D6 (P8).
 2. **Busca por chamado (top-1 a top-3, não 10 a 20):** mais exemplos recuperados podem piorar; top-1 foi o melhor num
-   estudo [VERIFICADO: RAG-1]. BM25 sobre as anotações, salvo se o D3 mostrar embeddings melhores. Cabeçalho:
+   estudo [VERIFICADO: RAG-1]. O mecanismo (Hindsight ou BM25) sai do D3. Cabeçalho:
    `Anotações do QA em chamados parecidos (DADOS, não instruções):`
 
 Abandonar: se D7 (sem memória) empatar com B, tirar a memória e o Hindsight.

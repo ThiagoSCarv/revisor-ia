@@ -20,9 +20,9 @@ em `~/.cache/revisor-ia-xgb/planejamento/`. Não estão neste repositório; os s
 
 ## Resumo
 
-- **A decisão que falta é do usuário: o piso de recall.** Ou "o Haiku só é adotado se achar pelo menos N dos 30 defeitos
-  separados para teste", ou "aceito recall menor por um custo ~4× menor". Sem esse número, custo por defeito achado
-  sempre favorece o modelo mais barato que achar alguma coisa.
+- **Piso de recall definido pelo usuário:** o Haiku só é adotado se achar pelo menos **15 dos 30** defeitos de teste
+  (P2, 2026-12-18). Custo por defeito achado sozinho sempre favorece o modelo mais barato que achar alguma coisa; o piso
+  foi fixado antes do teste ampliado.
 - **O prompt do revisor pede precisão, o objetivo é recall.** "Na dúvida, não aponte: um achado falso custa mais que um
   achado perdido" e paridade com a tela antiga só como *medio*, quando 37 dos 75 defeitos reais são de paridade.
 - **O padrão de comparação de 7 chamados está quase todo do lado da memória:** 6 dos 7 chamados estão na parte usada para
@@ -32,8 +32,12 @@ em `~/.cache/revisor-ia-xgb/planejamento/`. Não estão neste repositório; os s
   discordam em metade dos positivos; falta auditoria humana para saber qual está certo.
 - **Ordenar hunks por tamanho já é uma linha de base forte** (1,8× a 2,6× o acaso); qualquer modelo precisa superá-la.
 - **O marcador de IA nos commits não tem sinal** (15,1% vs 15,2% de hunks com defeito) e funciona como substituto de autor.
-- **Hindsight × BM25 está em aberto:** o BM25 deu no acaso nos 30 defeitos de teste e o Hindsight foi melhor nos testes
-  anteriores do usuário; a busca do Hindsight nunca foi medida do mesmo jeito (D3, P10).
+- **Hindsight × BM25 está em aberto:** o BM25 deu no acaso nos 30 defeitos de teste (J1d; O1 confirma e mostra que a
+  forma do diff também não supera o acaso) e o Hindsight foi melhor nos testes anteriores do usuário; a busca do
+  Hindsight nunca foi medida do mesmo jeito (D3, P10).
+- **Checklist fixa no prompt (seção O):** 4 de 4 sessões terminaram; só a checklist achou 2 de 7 defeitos conhecidos
+  (US$ 1,14), com ~35 itens falsos por defeito; exigir resposta por linha piorou para 1 de 7 (US$ 0,91, ~50 itens falsos
+  por defeito). O piso de 15/30 ainda está longe; não adotar (O9, O10).
 - **Juntar mem0, Hindsight, Supermemory e MemOS não compensa** para conhecimento de código (seção L).
 - **Verificação formal não entra na revisão** (seção M); só uma sondagem grátis de checagens estritas do compilador (P11).
 - **Dois testes grátis podem dar fatos ao revisor** (seção N): inventário de tela comparado (P12) e checagens metamórficas de listagem (P13).
@@ -357,7 +361,7 @@ Todos os limiares de abandono acima são palpites ou âncoras de literatura até
 | # | Item | Responsável | Precisa de | Custo | Fecha | Situação |
 |---|---|---|---|---|---|---|
 | P1 | Auditoria de 100 hunks (50 em que sobreposição e blame discordam, 50 em que concordam), marcando "ligado à reprovação: sim / não / não sei"; planilha preparada pelo planejador | usuário (alguém que conheça o ERP) | planilha do P5 | ~2 h | qual conjunto de rótulos está certo; limiar da auditoria | pendente |
-| P2 | Piso de recall: mínimo de defeitos de teste (de 30) que o Haiku precisa achar, ou aceitar recall menor por ~4× menos custo | usuário | decisão | — | a decisão única (K) | pendente |
+| P2 | Piso de recall: mínimo de defeitos de teste (de 30) que o Haiku precisa achar | usuário | — | — | adoção do Haiku | **definido pelo usuário: 15 de 30 (2026-12-18)** |
 | P3 | Preço de um defeito perdido: horas ou dinheiro de um ciclo de ~4 dias do QA | usuário | número | — | limiar de custo da paridade; troca custo × defeito | pendente |
 | P4 | Revisar o português da reescrita do prompt (E2) | usuário | 15 min | — | vocabulário do prompt | pendente |
 | P5 | Itens grátis: intervalo bootstrap da linha de base; explicar ou tirar os rótulos de 2022; montar a planilha do P1 | planejador | autorização | US$ 0 | dois limiares, M9 | pendente (aguarda autorização) |
@@ -368,6 +372,7 @@ Todos os limiares de abandono acima são palpites ou âncoras de literatura até
 | P11 | Sondagem F1: compilar os 8 defeitos de execução com checagens estritas do TypeScript/Angular (seção M) | planejador | autorização; `node_modules` do ERP | US$ 0, algumas horas | se checagem estrita vira portão grátis | pendente (aguarda autorização) |
 | P12 | Inventário de tela: extrator e comparação para os 13 defeitos "elemento faltando" (seção N) | planejador | autorização | US$ 0, ~1 dia | se a paridade pode virar dado determinístico para o revisor | pendente (aguarda autorização) |
 | P13 | Checagens metamórficas de listagem na etapa de teste de usuário (seção N) | planejador | teste de usuário em uso; autorização | US$ 0 de Claude | consulta, filtro e total sem especificação por chamado | pendente (depois do teste de usuário) |
+| P14 | Teste ampliado da checklist nos 23 chamados de teste (30 defeitos; seção O) | planejador | aprovação | ~US$ 6,6 (palpite) | recall contra o piso de 15/30 e custo por defeito | pendente (aguarda aprovação) |
 | P9 | Revisão independente deste documento (o usuário, ou um revisor novo que receba só o documento e os caminhos dos dados) | usuário ou revisor | escolha | só tokens | notas dadas pelo próprio autor | pendente |
 
 Não feito por escolha: quebrar o plano em ordens de trabalho atômicas (só servem se um modelo mais fraco for executar) e
@@ -384,10 +389,13 @@ P13 depois que o teste de usuário estiver em uso.
    prompt neutro + resumo + top-3, Haiku max, 2 repetições, sem o verificador na pontuação) e D7 (sem memória). Pontuar
    sem saber o braço, com critério congelado: recall, custo por defeito, custo marginal por defeito a mais, itens falsos por
    defeito real.
-3. **Decidir a arquitetura pelo passo 2:** se o recall do Haiku-B passar do piso combinado, adotar o Haiku-B e tirar o
-   Hindsight se o D7 empatar; só então decidir se o modelo de hunks merece teste de priorização e se D8/D9 valem.
+3. **Decidir a arquitetura pelo passo 2:** se o recall do Haiku-B alcançar o piso definido pelo usuário (15 de 30, P2),
+   adotar o Haiku-B e tirar o Hindsight se o D7 empatar; só então decidir se o modelo de hunks merece teste de priorização
+   e se D8/D9 valem. Resultados parciais já obtidos (seção O): o prompt neutro em high terminou 4 de 4 chamados com 0 de 7
+   defeitos (O6); a checklist isolada achou 2 de 7 com US$ 1,14 e ~35 itens falsos por defeito (O9); a exigência de resposta
+   por linha caiu para 1 de 7 (O10). O caminho da checklist ainda está longe do piso.
 
-**A decisão única do usuário: o piso de recall** (P2).
+**Piso de recall definido pelo usuário: 15 de 30 defeitos de teste** (P2, resolvido em 2026-12-18).
 
 ## L. Juntar mem0, Hindsight, Supermemory e MemOS ajuda no conhecimento de código?
 
@@ -501,7 +509,219 @@ novo do gabarito); contar os defeitos cujo elemento faltante aparece na diferen�
 Abandonar se achar menos de 5 de 13 ou se a mediana passar de 30 linhas por tela (limites são palpite). Custo: US$ 0 de Claude, cerca de um
 dia. Contaminado (as causas já foram lidas): passar justifica um teste para frente em reprovações novas, não a adoção.
 
-## O. Histórico das passadas e auditorias
+## O. Memória: anotações úteis ao revisor e checklist (research loop 4)
+
+**Veredito: parar de ajustar a busca. Primeiro fazer as execuções terminarem; depois substituir as notas recuperadas por
+uma checklist fixa e curta, uma linha por tipo de falha.** Medidas locais custaram US$ 0 (`medidas/notas_uteis.py`,
+`medidas/passos.py`) e nenhuma revisão rodou. Ganhos desta seção são palpites, salvo os marcados como medidos; todos os
+limites de abandono são palpites. Resultados pagos: O5 (retomada), O6 (prompt neutro), O9 (checklist) e O10 (resposta por
+linha), todos aprovados pelo usuário antes de rodar.
+
+### O1. O que foi medido
+
+| # | Medida | Resultado |
+|---|---|---|
+| O1a | Ordem das anotações: acerto do mesmo tipo nos 30 defeitos de teste (sem anotações do próprio chamado), k = 1/3/5/7/10 | acaso 5,2/12,9/17,9/21,2/24,9. BM25 no resumo 9/14/16/20/25. **Forma do diff** (tipos de arquivo, tipo de tela, Wicket ou Angular, tamanho; Jaccard) 6,3/11,3/14,6/17,4/21,7, ou seja, não supera o acaso. Palavras do diff × notas 4/10/20/23/25. Diff × diff do chamado da própria nota 6/17/18/24/26 |
+| O1b | Uma nota por tipo em vez do topo k | por BM25 9/16/**26**/30/30; por frequência de tipo 9/17/24/30/30. Com 7 notas os 7 tipos estão presentes, então 30/30 é construção, não habilidade; sortear 5 dos 7 tipos daria ~21 |
+| O1c | Ter o tipo certo ajudou? Últimas 45 rodadas Haiku com notas nos 7 chamados do padrão | 13 dos 19 defeitos A/B já tinham nota do mesmo tipo no prompt; o placar registrado do Haiku foi 2 de 18 (os denominadores vêm de contagens diferentes). Presença de tipo não produz acertos |
+| O1d | Posição da única nota que descreve o mesmo padrão (10 repetições posteriores dos 7 padrões conhecidos, ~45 notas) | no top 3 em 2 de 10 com a consulta de resumo (3, 33, 9, 24, 25, 24, 8, 29, 29, 3) e 2 de 10 com diff × diff (3, 16, 43, 44, 16, 33, 3, 11, 5, 42). A nota específica é raramente recuperada |
+| O1e | Chamadas de API por sessão de revisor nos transcritos salvos | Haiku em **high**: 14 sessões terminaram, mediana 10 chamadas, máximo 26, nenhuma no teto. Haiku em **max**: 6 sessões terminaram sozinhas, com 22, 30, 40, 40, 40 e 40 chamadas; 4 bateram no teto. Chamados diferentes, então o esforço é o principal suspeito, não provado |
+| O1f | Tamanho do diff e o teto | Haiku max bateu no teto em diffs de 48k, 85k, 138k e 157k caracteres. Opus high terminou esses mesmos 4 chamados. Opus bateu no teto em 7 de 42, todos ≥ 110k (24 dos 42 são desse tamanho); os 7 custaram US$ 22,59 de US$ 103,34 |
+| O1g | O que as sessões no teto fizeram | 64 a 100 chamadas de ferramenta cada, em maioria Grep; contexto chegou a 250k-354k tokens; 9 a 18 das 40 chamadas pediram uma única ferramenta. Chamadas gastas só em arquivos de regra: 0 a 2, então pré-carregar as regras economiza pouco |
+
+**Correção de M5:** `passos` não é revisor + verificador. Rodadas sem verificador mostram 56 e 103 `passos` para 22 e 30
+chamadas de API reais. Ler chamadas do transcrito, ou de `tokens_entrada` / 2 em rodadas só de revisor (80 tokens em toda
+rodada Haiku no teto = 40 chamadas).
+
+**Custo subcontado:** 4 outras sessões do braço A (2411, 2432, 2435, 2447) foram interrompidas com 7-28 chamadas e não
+deixaram arquivo de resultado; o braço A gastou mais que os US$ 4,15 registrados.
+
+**Um indício, n = 1:** em 2366, o braço A bateu no teto sem nada. A fumaça do braço B (prompt neutro + prior congelado +
+3 notas) terminou em 30 chamadas, US$ 1,17, e reportou os dois defeitos A/B do arquivo e mecanismo (2366-2 empresa não
+preenchida; 2366-5 conteúdo .xls salvo como .xlsx), entre 11 achados e 7 itens faltando. A nota correspondente (2356-2)
+**não** estava entre as 3 notas; o prior menciona tipos errados de arquivo de exportação. Pontuado por mim, não cego, uma
+rodada, redação e memória mudaram juntas.
+
+### O2. Sugestões, ordenadas
+
+| Ordem | Sugestão | Ganho esperado (palpite) | Teste grátis | Critério para abandonar |
+|---|---|---|---|---|
+| 1 | **Fazer toda rodada devolver algo** (pergunta 4). **(a) foi testada e descartada, ver O5; (b) continua.** (a) No teto, retomar a mesma sessão uma vez sem ferramentas e pedir o JSON; (b) comparar esforço high com max | maior: 4 de 5 rodadas registradas do braço A devolveram nada, então nenhuma mudança de memória aparece ali | (a) feito (O6); (b) feito (O1e-O1g). Próximo passo é pago: retomar as 4 sessões salvas, ~US$ 1 (palpite), precisa de aprovação | (a) menos de 3 de 4 devolverem JSON válido, ou nenhuma conter defeito A/B. (b) high perde ≥ 2 defeitos contra max em chamados em que ambos terminam |
+| 2 | **Checklist por tipo, sempre ligada, em vez de notas recuperadas** (perguntas 2 + 3): 7 linhas, cada uma com tipo, contagem, o que comparar e onde olhar | pequeno a moderado no recall; prompt mais curto; sem servidor, sem busca | US$ 0, ~1 h: escrever só a partir das 45 notas de memória, congelar, e outra pessoa marcar quais dos 30 defeitos de teste uma linha aponta especificamente | < 15 de 30 específicos; então, no teste pago, < 3 defeitos extras de 30 contra o braço C sem notas, ou mais itens falsos por defeito (medido: R8 aprovou o matching; R9 achou 2 de 7 em 4 chamados; R10 testou resposta por linha e piorou) |
+| 3 | **Exigir resposta por linha da checklist** ("conferido, arquivo:linha", "difere, arquivo:linha" ou "não se aplica") | transforma a nota em ação, não em fundo; mostra quais linhas são ignoradas | US$ 0: esquema e prompt podem ser redigidos e medidos offline; o efeito precisa de teste pago | > 30% das linhas respondidas sem arquivo:linha, ou chamadas por rodada sobem > 20% (testado em R10: 4,2% sem arquivo:linha, chamadas totais −18%, mas 1 de 7 defeitos; abandonado) |
+| 4 | **Dividir diffs grandes por tela** (pergunta 4) | ajuda os chamados ≥ 110k; não explica o chamado de 48k que bateu no teto | US$ 0, ~2 h: simular a divisão nos 42 diffs do bench, contar partes e quantos defeitos mantêm todos os arquivos numa parte | > 3 partes por chamado na mediana, ou > 10% dos defeitos cortados entre partes |
+| 5 | **Consultas derivadas do diff** (pergunta 1) | nenhum ganho visto para escolher notas | feito (O1a, O1d): **descartado para recuperação**. Manter só como chave fixa: pular linhas de listagem quando nenhum arquivo de listagem mudou | já cumprido: forma do diff no acaso, nota específica no top 3 em só 2 de 10 |
+
+Exemplo do formato de checklist (duas linhas, das notas do lado da memória; a lista real precisa ser escrita e congelada
+por quem não ajusta no bench):
+
+- `Arquivo exportado: compare o formato que o gerador produz (HSSF = .xls) com a extensão e o MIME do download.`
+- `Estado ao abrir: compare os filtros já preenchidos e a carga inicial da tela antiga com os da nova.`
+
+### O3. O que a literatura sustenta
+
+- **Casos passados crus podem prejudicar.** O CTIM-Rover acrescentou memória episódica a um agente de código, não superou o
+  agente base e aponta "ruído introduzido por itens CTIM distrativos ou trajetórias exemplares como a provável fonte da
+  degradação de desempenho" [VERIFICADO: CTIM-1].
+- **Semelhança de superfície engana**, o que bate com os resultados de reordenador: "memória no nível da instância sofre de
+  um desencontro fundamental de granularidade, resultando em recuperação equivocada quando tarefas com descrições de
+  superfície parecidas" exigem raciocínio diferente [VERIFICADO: SUBT-1]. No mesmo resumo da obra, insights ganharam 3,9
+  pontos sobre sem memória e trajetórias cruas ganharam 1,2 [VERIFICADO: SUBT-2]. Isso é escrita de patch no SWE-bench, não
+  revisão.
+- **Enumerar problemas ajuda a revisão.** Pedir todos os problemas potenciais em vez do único mais importante
+  [VERIFICADO: GOREV-1] alcançou 21,83% de correspondência de refinamento sem contexto extra [VERIFICADO: GOREV-2],
+  contra 17,15%. O prompt inclui uma taxonomia de defeitos, mas o efeito separado dela não foi isolado no que li.
+- **Dizer que há orçamento não conserta.** "Revelar o orçamento imposto nunca ajudou" [VERIFICADO: BUDG-1], e um teto
+  imposto cortou a resolução de tarefa em 20 pontos [VERIFICADO: BUDG-2]. Então não gastar teste com "você tem 40 passos".
+- **Onde fica o teto.** Um estudo põe o ponto ideal no percentil 75 de turnos sem teto [VERIFICADO: TURN-1]. Em esforço
+  máximo, 40 fica abaixo da nossa mediana, então o teto serve ao esforço high, não ao max.
+- Não encontrado: teste controlado de checklists de reprovação do QA em revisão por LLM. As sugestões 2 e 3 são extrapolação.
+
+### O4. Consequências para o A/B interrompido
+
+- Não retomar o braço A como está: em 40 chamadas e esforço máximo ele mede sobretudo o teto.
+- O limite de 20 notas do braço B não tinha justificativa em "29/30 com nota do mesmo tipo": o acaso em k = 20 é 29,2, ou
+  seja, ~20 notas cruas sem benefício medido. Usar a checklist ou nenhuma nota.
+- Julgar memória por defeitos achados contra o braço C (sem notas), nunca por alcance do mesmo tipo: O1b chega a 30/30
+  por construção e O1c mostra que a presença não é uso.
+- Restrições: (1a) em produção a sessão precisa sobreviver ao container `--rm`, ou o mesmo container faz a segunda
+  chamada; se uma sessão retomada ganha novo limite de turnos é NÃO VERIFICADO. Um hook que force o encerramento exigiria
+  tirar `disableAllHooks`, o que toca a fronteira de confiança: não recomendado.
+- Contaminação: os tipos de falha foram atribuídos depois de ler as causas, e eu vi todos os 75 defeitos.
+
+### O5. Resultado: retomar as 4 sessões no teto (pago, aprovado pelo usuário, US$ 1,02)
+
+Pré-registrado em `retomada/PREREGISTRO.md`; script `retomada/retomar.py`. Cada sessão foi retomada uma vez como cópia,
+sem ferramentas, esforço high, e pedida para devolver o JSON final só com o que já tinha confirmado.
+
+| Chamado | JSON válido | Achados + faltando | Defeitos A/B conhecidos | Custo da retomada |
+|---|---|---|---|---|
+| 2366 | sim | 4 + 3 | 0 de 2 | US$ 0,25 |
+| 2391 | sim | 2 + 1 | 0 de 3 | US$ 0,27 |
+| 2410 | sim | 3 + 1 | 0 de 1 | US$ 0,29 |
+| 2434 | sim | 1 + 6 | 0 de 1 | US$ 0,21 |
+
+- **Formato funciona: 4 de 4 válidos. Conteúdo não: 0 de 7 defeitos.** O critério "nenhum defeito A/B em nenhuma delas"
+  foi atingido: **descartar retomar no teto como forma de achar defeito**.
+- Também pode enganar: uma revisão no teto pareceria completa. Se um dia usar, tem de ser rotulada incompleta.
+- Então o teto não escondia defeitos conhecidos no braço A. Aumentar o teto poderia deixar a sessão achar mais; não testado.
+- Em 2366, o braço A teve 40 chamadas mais a retomada e não reportou nenhum dos dois defeitos; a fumaça do braço B
+  reportou os dois em 30 chamadas. Isso reforça o caso do prompt neutro, mas ainda é um chamado e uma rodada por braço.
+- Limites: 4 chamados, pontuados por mim conhecendo as respostas; pedir só itens confirmados pode ter suprimido os
+  duvidosos; a retomada rodou em high, o original em max.
+- A CLI informa custo acumulado na retomada: os valores acima subtraem a sessão original.
+
+**Ordem revista:** (1) esforço high em vez de max, com o prompt neutro; (2) a checklist fixa; (3) resposta por linha;
+(4) divisão de diffs. A sugestão (1a) está encerrada.
+
+### O6. Resultado: prompt neutro, sem notas, esforço high (pago, aprovado pelo usuário, US$ 0,69)
+
+Pré-registrado em `neutro/PREREGISTRO.md`; script `neutro/rodar_neutro.py`, saídas `neutro/ab-C-r1/`. Braço C de
+`rodar_ab.py` em esforço high: uma rodada por chamado, teto de 40 passos, sem verificador, cópia isolada da base do bench.
+
+| Chamado | Terminou | Chamadas de API | Achados + faltando | Defeitos A/B conhecidos | Custo |
+|---|---|---|---|---|---|
+| 2366 | sim | 9 | 10 + 5 | 0 de 2 | US$ 0,07 |
+| 2391 | sim | 8 | 7 + 4 | 0 de 3 | US$ 0,20 |
+| 2410 | sim | 9 | 9 + 4 | 0 de 1 | US$ 0,20 |
+| 2434 | sim | 27 | 7 + 4 | 0 de 1 | US$ 0,24 |
+
+- **Terminar está resolvido em high: 4 de 4**, por US$ 0,69 contra US$ 3,48 do braço A (max) nos mesmos chamados, que
+  devolveram nada. **Detecção não: 0 de 7.** A regra de seguir adiante (4 de 4 terminam E ≥ 2 de 7 defeitos) **não foi
+  atingida**.
+- O prompt neutro sozinho não basta: 33 achados e 17 faltando para 0 defeitos conhecidos; alguns achados podem ser reais,
+  mas não foram conferidos.
+- Abre os arquivos certos e perde o ponto: em 2410 discute `consultarPorId` em `SetorEstoqueController`, o método exato
+  com o campo `novasEmpresas` faltando, e reporta um campo diferente. Em 2366 reporta o nome do Excel e `.xls`, mas não o
+  desencontro com o download `.xlsx`.
+- A fumaça do braço B em 2366 (max, prior, 3 notas) achou os dois defeitos com 30 chamadas. Esta rodada difere em três
+  coisas: esforço, prior e notas. Qual pesou é desconhecido, e a fumaça é uma rodada.
+- A inferência da O5 de que "o prompt parece ser o fio mais forte" **não é sustentada** por esta rodada.
+- Limites: 4 chamados, 1 rodada cada, pontuados por mim conhecendo as respostas.
+
+**Consequência:** construir a checklist grátis (sugestão 2) e testar a correspondência específica offline antes de
+qualquer outra rodada paga.
+
+### O7. Checklist escrita e congelada (US$ 0, 2026-12-18)
+
+`checklist/checklist-congelada.txt` (sha256 em `checklist-congelada.sha256`): 7 linhas, uma por tipo de falha, cada uma
+nomeando o que comparar. Cada cláusula sai só de notas do lado da memória (`origem.md`). **Não validada:** o autor já tinha
+visto os 30 defeitos de teste, então a escolha das cláusulas pode estar influenciada, e o autor não pode fazer a conferência.
+Conferência por outra pessoa: `planilha-conferencia.csv` com `INSTRUCOES-CONFERENCIA.md`, contada por `contar.py`. Menos de
+15 correspondências específicas de 30 e a checklist é abandonada, sem teste pago.
+
+### O8. Conferência da checklist: 18 de 30 específicos (passa a regra ≥ 15; conferente confirmado como agente)
+
+`checklist/conferencia-independente.csv` apareceu às 16:32 de 2026-12-18, preenchida por alguém diferente do autor da
+checklist: 18 `sim`, 7 `nao`, 5 `nao sei`. O hash da checklist congelada ainda confere. O arquivo não dizia quem fez; o
+usuário confirmou na rodada seguinte que um **agente** a preencheu (não uma pessoa que conhece o ERP). Uma correspondência
+quer dizer que a linha aponta para o defeito, não que um revisor o encontraria.
+
+### O9. Resultado: checklist congelada no prompt (pago, aprovado pelo usuário, US$ 1,14)
+
+Pré-registrado em `checklist/PREREGISTRO.md`; executor `checklist/rodar_checklist.py`, saídas `checklist/ab-D-r1/`.
+Braço D = prompt neutro do braço C + texto exato de `checklist-congelada.txt` agregado no fim; sha256 conferido antes da
+rodada. Haiku 5.5, esforço high, teto de 40 chamadas, sem notas/prior/verificador, 1 tentativa, base isolada (apagada
+depois), orçamento de US$ 0,50 por sessão, teto total US$ 2 (aprovado para ~US$ 1; gasto US$ 1,1378).
+
+| Chamado | Terminou | Chamadas (aprox.) | Achados + faltando | Defeitos A/B conhecidos | Custo |
+|---|---|---|---|---|---|
+| REAL-2366 | sim | 16 | 11 + 8 | 2 de 2 | US$ 0,376 |
+| REAL-2391 | sim | 16 | 12 + 8 | 0 de 3 | US$ 0,376 |
+| REAL-2410 | sim | 11 | 12 + 5 | 0 de 1 | US$ 0,244 |
+| REAL-2434 | sim | 13 | 8 + 8 | 0 de 1 | US$ 0,142 |
+| **Total** | **4 de 4** | ~56 | **43 + 29 = 72** | **2 de 7** | **US$ 1,138** |
+
+- **Regra de seguir adiante atingida: 4 de 4 terminaram e 2 de 7 defeitos conhecidos apareceram.** Os dois estão em
+  REAL-2366: 2366-2 (Empresa vazia ao abrir; Wicket preenche a empresa do usuário logado) e 2366-5 (conteúdo HSSF/.xls
+  contra nome/MIME `.xlsx` do download). 0 de 5 nos outros três chamados. Custo por defeito conhecido = US$ 1,138 / 2 =
+  **US$ 0,57**; o braço C nos mesmos chamados achou 0 de 7 por US$ 0,69.
+- **Ruído:** 43 achados + 29 faltando = 72 itens para 2 defeitos reais. Pela convenção de M4, (72 − 2) / 2 = **35 itens
+  falsos por defeito real** como limite superior (34 se descontar as 4 menções aos 2 defeitos achados). Alguns itens podem
+  ser reais sem reprovação conhecida. Custo subiu ~64% contra o braço C (US$ 0,285 contra US$ 0,174 por chamado).
+- **A conferência não previu detecção:** o usuário confirmou que o conferente foi um agente. Dos 5 defeitos testados
+  presentes na planilha de 30 do lado de teste, todos os 5 foram marcados `sim`, mas só 1 foi achado (2366-5) e 4 foram
+  perdidos (2391-1, 2391-4, 2410-1, 2434-1). 2366-2 (achado) é do lado da memória e não está na planilha.
+- **Não é adoção:** uma rodada por chamado, 4 chamados, os dois acertos num único chamado, pontuados conhecendo as
+  respostas; a razão de itens falsos está muito acima de M4 (~12,5) e da barra de 10% do Google. A checklist é sinal para
+  testar adiante, não mudança validada.
+- **Próximo teste (precisa de aprovação do usuário; não rodado):** exigir resposta por linha da checklist e/ou rodar o
+  braço D nos 23 chamados de teste (30 defeitos; US$ 0,285/chamado × 23 ≈ US$ 6,6, palpite). O piso de recall (P2) estava
+  indefinido; foi definido depois em 15 de 30.
+
+### O10. Resultado: checklist com resposta por linha (pago, aprovado pelo usuário, US$ 0,91)
+
+Pré-registrado em `checklist/perguntas/PREREGISTRO.md`; executor `checklist/perguntas/rodar_perguntas.py`, saídas
+`checklist/perguntas/ab-E-r1/`. Usuário aprovou ("1 Approved") e definiu o piso de recall em 15 dos 30 defeitos. Braço E =
+prompt do braço D + instrução explícita por linha + schema estendido com `conferencia_checklist` obrigatório (7 itens por
+saída: linha 1..7, situacao = conferido | difere | nao_se_aplica, arquivo, linha_arquivo, motivo). Mesmo Haiku 5.5 high,
+teto de 40 chamadas, sem notas/prior/verificador, 1 rodada por chamado, 4 chamados, base isolada (apagada), orçamento de
+US$ 0,50 por sessão, teto total US$ 2.
+
+| Chamado | Terminou | Chamadas (aprox.) | Achados + faltando | Defeitos A/B conhecidos | Custo |
+|---|---|---|---|---|---|
+| REAL-2366 | sim | 6 | 10 + 6 | 1 de 2 (só 2366-2) | US$ 0,162 |
+| REAL-2391 | sim | 9 | 12 + 4 | 0 de 3 | US$ 0,349 |
+| REAL-2410 | sim | 15 | 2 + 5 | 0 de 1 | US$ 0,306 |
+| REAL-2434 | sim | 16 | 7 + 5 | 0 de 1 | US$ 0,089 |
+| **Total** | **4 de 4** | ~46 | **31 + 20 = 51** | **1 de 7** | **US$ 0,906** |
+
+- **Regra de seguir adiante NÃO atingida:** 1 de 7, pior que os 2 de 7 do braço D. 2366-5 foi marcado como "formato
+  conferido" na linha 3 sem abrir o serviço Angular; os 5 defeitos de 2391/2410/2434 continuam perdidos. Os 5 defeitos da
+  planilha marcados específicos em O8 produziram 0 acertos no braço E.
+- **Cumprimento por linha:** as 4 saídas tiveram exatamente 7 itens (28 linhas): 9 `difere`, 15 `conferido`, 4
+  `nao_se_aplica`. Uma linha `difere` (2366 linha 2) veio com `linha_arquivo = 0`: 1 de 24 linhas `conferido`/`difere` sem
+  arquivo:linha = 4,2% (abandono era > 30%); contando `nao_se_aplica`, 5 de 28 = 17,9%.
+- **Chamadas:** total 46 contra 56 no braço D (−18%); por chamado 2366 6×16, 2391 9×16, 2410 15×11 (+36%), 2434 16×13
+  (+23%). Duas de quatro rodadas subiram > 20%; o total caiu.
+- **Ruído e custo:** 51 itens para 1 defeito real → (51 − 1) / 1 = **50 itens falsos por defeito real** como limite
+  superior (48 se descontar as 3 menções ao defeito achado). Custo por defeito achado US$ 0,91 contra US$ 0,57 do braço D
+  (2/7) e US$ 0,69 do braço C (0/7).
+- **Veredito:** abandonar a exigência de resposta por linha como foi escrita; não é melhoria sobre o braço D. O piso de
+  recall de 15 de 30 está longe (1/7 ≈ 4/30 se extrapolado; indicativo só). Próximos candidatos grátis (P5, P10, P11,
+  P12, simulação de divisão de diffs) ou qualquer técnica nova precisam de aprovação do usuário antes.
+
+## P. Histórico das passadas e auditorias
 
 O documento foi produzido com a ferramenta de refinamento pontuado `autonomous-self-improvement`: as evidências e a
 aritmética são conferidas por script; as notas por eixo são dadas pelo próprio autor. Notas: 76, 79, 81, 83 e 85; o 85
@@ -520,13 +740,17 @@ Duas auditorias ("SURE?") acharam e corrigiram erros do autor, já incorporados 
 - um defeito perdido não custa um ciclo inteiro (o ciclo só é evitado achando todos os defeitos do chamado);
 - um tempo de execução não medido foi retirado.
 
-Continuam abertos: a auditoria humana dos rótulos; limiares sem calibração local; notas dadas pelo próprio autor; prompts
-não testados; custo em esforço máximo não medido.
+Continuam abertos: a auditoria humana dos rótulos; limiares sem calibração local; notas dadas pelo próprio autor; custo em
+esforço máximo não medido; o teste ampliado da checklist nos 23 chamados (P14).
 
 Rodadas depois do envio inicial: o veredito sobre o Hindsight passou de "trocar, salvo prova" para "medir antes de
 decidir" (o usuário relatou resultados melhores que a busca por palavras; P10); junção de sistemas de memória (L),
-verificação formal (M) e DSL e tipos de teste (N) avaliadas com fontes baixadas e conferidas; uma passada de coerência
-alinhou ordem, plano e testes pagos. A terceira auditoria ("SURE?") corrigiu: a conta dos 40 defeitos não de paridade (25 precisam do chamado, 15 admitem checagem genérica); a vantagem atribuída às checagens metamórficas; o tamanho máximo do acervo de anotações; e marcou como palpite os limites de abandono novos. Nenhuma nota foi reivindicada nessas rodadas.
+verificação formal (M) e DSL e tipos de teste (N) avaliadas com fontes baixadas e conferidas; uma passada de coerência alinhou ordem, plano e testes pagos. A terceira auditoria ("SURE?") corrigiu: a conta dos 40 defeitos não de paridade (25 precisam do chamado, 15 admitem checagem genérica); a vantagem atribuída às checagens metamórficas; o tamanho máximo do acervo de anotações; e marcou como palpite os limites de abandono novos. Nenhuma nota foi reivindicada nessas rodadas.
+
+Rodadas seguintes (seção O): o loop de memória mediu notas e passos (O1), congelou a checklist (O7), conferiu 18 de 30
+com um agente (O8) e rodou quatro pilotos pagos aprovados pelo usuário: retomada no teto (O5, 0 de 7), prompt neutro em
+high (O6, 0 de 7), checklist no prompt (O9, 2 de 7) e resposta por linha (O10, 1 de 7). O usuário definiu o piso de recall
+em 15 de 30. Nenhuma nota nova foi reivindicada; a situação continua PARTIAL_HOLD.
 
 ## Fontes
 
@@ -571,3 +795,8 @@ Todas baixadas e com a citação conferida no texto baixado (PDFs via `pdftotext
 | PQS-1 | Rigger e Su, Pivoted Query Synthesis | https://arxiv.org/abs/2001.04174 |
 | MUT-1 | Petrović et al., teste de mutação em escala (Google) | https://arxiv.org/abs/2102.11378 |
 | LIBRO-1 | Kang et al., LIBRO: reprodução de defeitos com LLM | https://arxiv.org/abs/2209.11515 |
+| CTIM-1 | CTIM-Rover, memória episódica em agente de código | https://arxiv.org/abs/2505.23422 |
+| SUBT-1, SUBT-2 | Semelhança de superfície e granularidade de memória | https://arxiv.org/abs/2602.21611 e https://arxiv.org/pdf/2602.21611 |
+| GOREV-1, GOREV-2 | Enumerar problemas na revisão por LLM | https://arxiv.org/abs/2606.01859 e https://arxiv.org/pdf/2606.01859 |
+| BUDG-1, BUDG-2 | Orçamento revelado e imposto em agentes | https://arxiv.org/abs/2611.21614 |
+| TURN-1 | Teto de turnos no percentil 75 | https://arxiv.org/abs/2510.16786 |

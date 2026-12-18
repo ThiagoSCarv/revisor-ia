@@ -32,6 +32,8 @@ em `~/.cache/revisor-ia-xgb/planejamento/`. Não estão neste repositório; os s
   discordam em metade dos positivos; falta auditoria humana para saber qual está certo.
 - **Ordenar hunks por tamanho já é uma linha de base forte** (1,8× a 2,6× o acaso); qualquer modelo precisa superá-la.
 - **O marcador de IA nos commits não tem sinal** (15,1% vs 15,2% de hunks com defeito) e funciona como substituto de autor.
+- **Hindsight × BM25 está em aberto:** o BM25 deu no acaso nos 30 defeitos de teste e o Hindsight foi melhor nos testes
+  anteriores do usuário; a busca do Hindsight nunca foi medida do mesmo jeito (D3, P10).
 - **Ferramentas descartadas por medida:** regras ast-grep "auto-reparáveis" (T4), semble para achar telas antigas ou
   repetições, MenuEnum como mapa de telas (acrescenta 0 ao `mapa.py`).
 
@@ -148,7 +150,7 @@ em `~/.cache/revisor-ia-xgb/planejamento/`. Não estão neste repositório; os s
 | Ferramenta | Veredito | Por quê |
 |---|---|---|
 | Hindsight 1.3.2 | **Medir antes de decidir** | Nos testes anteriores do usuário o Hindsight foi melhor que a busca por palavras, e o BM25 deu no acaso (J1d): não há evidência de que BM25 o supere. A busca do Hindsight nunca foi medida do mesmo jeito; comparar como em D3. Um resumo fixo + BM25 seria mais simples (sem servidor, sem extração pelo Haiku), mas só vale se empatar. Desenhado para memória longa de conversa [VERIFICADO: HS-1], não para 50 anotações do QA. |
-| Extração de fatos pelo Haiku no Hindsight | Remover junto | As anotações já são frases do QA; extrair só acrescenta custo e paráfrase. |
+| Extração de fatos pelo Haiku no Hindsight | Decidir junto com o Hindsight (D3) | Custo recorrente a cada anotação nova; se o Hindsight ficar, medir se a busca sobre as frases originais do QA empata com a busca sobre os fatos extraídos. |
 | gte-multilingual-base | Só como braço do teste de busca | Comparar com BM25 e MiniLM; sai se empatar com BM25. |
 | hs-rerank-1 | **Remover** | Reordenar ≤ 50 anotações não é onde se perde qualidade. |
 | d1-2B Q4 como reordenador | **Remover** | 18/30 em outra tarefa, ~3 s por chamada, sem evidência aqui. |
@@ -359,17 +361,18 @@ Todos os limiares de abandono acima são palpites ou âncoras de literatura até
 | P6 | Testes pagos do prompt nos 23 chamados de teste: D5, D6b, D6, D7 | planejador | aprovação | ~US$ 45-80, ~3 h | prompts não testados, pergunta do "bug", efeito da memória, custo em max | pendente (aguarda aprovação) |
 | P7 | Regressão logística no corte por tempo de 2026 | planejador | aprovação (treino estava fora do escopo original) | US$ 0, ~1 h | se um modelo supera o tamanho | pendente (aguarda aprovação) |
 | P8 | Resumo de tipos frequentes a partir dos 648 chamados menos os 42 do bench (Haiku classifica os comentários do QA) | planejador | aprovação | ~US$ 1-3 | resumo fixo do E3 | pendente (aguarda aprovação) |
+| P10 | D3 completo: Hindsight (banco congelado, sem reingerir) e gte só embedding contra o BM25, mesmas consultas, filtro, k e critério | planejador | autorização; conferir que o recall do Hindsight não chama LLM | US$ 0 | Hindsight fica ou sai | pendente (aguarda autorização) |
 | P9 | Revisão independente deste documento (o usuário, ou um revisor novo que receba só o documento e os caminhos dos dados) | usuário ou revisor | escolha | só tokens | notas dadas pelo próprio autor | pendente |
 
 Não feito por escolha: quebrar o plano em ordens de trabalho atômicas (só servem se um modelo mais fraco for executar) e
-perseguir o status READY da ferramenta de pontuação. Ordem sugerida: P5 → P1 + P2 → P6 (com P3 e P4 ao lado); P7, P8 e P9
+perseguir o status READY da ferramenta de pontuação. Ordem sugerida: P5 + P10 → P1 + P2 → P6 (com P3 e P4 ao lado); P7, P8 e P9
 quando der.
 
 ## K. Plano em três passos
 
 1. **Grátis (US$ 0):** já feitos o blame, o oráculo por linha, a linha de base por tamanho e o BM25 (0.3). Faltam a
-   auditoria manual (P1), a logística (P7, exige treino), o resumo de tipos (P8) e o braço de embeddings do D3, se o
-   Hindsight ainda interessar. Explicar ou tirar os rótulos de 2022.
+   auditoria manual (P1), a logística (P7, exige treino), o resumo de tipos (P8) e os braços Hindsight e gte do D3
+   (P10). Explicar ou tirar os rótulos de 2022.
 2. **Um teste pago e pareado nos 23 chamados de teste (~US$ 45-80, ~3 h):** D5, depois D6b (só vocabulário), D6 (atual ×
    prompt neutro + resumo + top-3, Haiku max, 2 repetições, sem o verificador na pontuação) e D7 (sem memória). Pontuar
    sem saber o braço, com critério congelado: recall, custo por defeito, custo marginal por defeito a mais, itens falsos por

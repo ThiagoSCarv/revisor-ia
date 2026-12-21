@@ -1,6 +1,69 @@
 import subprocess
 
-from revisor_ia.agente import ContainerDocker
+import pytest
+
+from conftest import ExecutarFalso, config_teste, resultado_cli, saida
+from revisor_ia.agente import AgenteDocker, ContainerDocker
+from revisor_ia.erros import FalhaRevisao, TetoPassos
+from revisor_ia.resposta import SchemaDaResposta
+
+SCHEMA = SchemaDaResposta("schema_saida.json")
+FORA_DO_SCHEMA = {"resumo": 1}
+
+
+def rodar(*respostas, nome="n"):
+    executar = ExecutarFalso(*respostas)
+    return AgenteDocker(config_teste(), executar).rodar("p", nome, SCHEMA), executar
+
+
+def test_rodar_devolve_a_saida_estruturada_e_as_metricas():
+    (estruturada, metricas), executar = rodar(resultado_cli())
+    assert estruturada == saida() and metricas.custo_usd == 0.5 and len(executar.chamadas) == 1
+
+
+def test_falhas_antes_do_sucesso_entram_na_soma():
+    (_, metricas), _ = rodar(resultado_cli(structured_output=FORA_DO_SCHEMA), resultado_cli())
+    assert (metricas.custo_usd, metricas.passos) == (pytest.approx(1.0), 16)
+
+
+def test_tres_falhas_desistem_com_o_motivo_da_ultima():
+    with pytest.raises(FalhaRevisao, match="^código 5: a saída do claude -p não é JSON$") as erro:
+        rodar((3, "", "primeira"), resultado_cli(structured_output=FORA_DO_SCHEMA), (5, "lixo", "ignorado"))
+    assert erro.value.metricas.custo_usd == 0.5
+
+
+def test_teto_soma_as_tentativas_anteriores():
+    teto = resultado_cli(subtype="error_max_turns", is_error=True, structured_output=None, num_turns=40)
+    with pytest.raises(TetoPassos) as erro:
+        rodar(resultado_cli(structured_output=FORA_DO_SCHEMA), teto)
+    assert (erro.value.metricas.custo_usd, erro.value.metricas.passos) == (pytest.approx(1.0), 48)
+
+
+def test_comando_docker_isola_o_agente():
+    _, executar = rodar(resultado_cli(), nome="revisor-agente-x")
+    comando = executar.chamadas[0][0]
+    texto = " ".join(comando)
+    assert {"--rm", "-i", "--strict-mcp-config"} <= set(comando)
+    for trecho in ("--memory 2g", "--memory-swap 2g", "--pids-limit 256", "--user 10001:10001",
+                   "--permission-mode dontAsk", "--cap-drop ALL", "--security-opt no-new-privileges",
+                   "-v revisor-trabalho:/trabalho:ro", "-w /trabalho/wt", "--tools Read,Grep,Glob",
+                   "--disallowedTools mcp__*", "--setting-sources project",
+                   "--settings /opt/revisor/settings-agente.json", "--max-turns 40", "--effort high",
+                   "--model claude-opus-5-5", "--output-format json", "-e LANG=C.UTF-8"):
+        assert trecho in texto, trecho
+    assert comando[comando.index("-e") + 1] == "CLAUDE_CODE_OAUTH_TOKEN"
+    assert "ANTHROPIC_API_KEY" not in texto
+    assert "oauth-segredo-123" not in texto
+    assert "docker.sock" not in texto and "revisor-repo" not in texto and "revisor-dados" not in texto
+
+
+def test_ambiente_do_docker_leva_so_o_token_oauth(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "chave-api")
+    monkeypatch.setenv("REVISOR_JIRA_TOKEN", "jira-segredo-456")
+    _, executar = rodar(resultado_cli())
+    ambiente = executar.chamadas[0][2]
+    assert ambiente["CLAUDE_CODE_OAUTH_TOKEN"] == "oauth-segredo-123"
+    assert "ANTHROPIC_API_KEY" not in ambiente and "REVISOR_JIRA_TOKEN" not in ambiente
 
 
 def test_timeout_remove_o_container_com_rm_f_e_conta_como_falha():

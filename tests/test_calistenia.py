@@ -6,7 +6,13 @@ import pytest
 from calistenia import violacoes, violacoes_do_arquivo
 
 RAIZ = Path(__file__).resolve().parent.parent
-MODULOS_MIGRADOS = ("tests/calistenia.py",)
+MODULOS_MIGRADOS = (
+    "tests/calistenia.py",
+    "revisor_ia/constantes.py",
+    "revisor_ia/dominio.py",
+    "revisor_ia/modelos.py",
+    "revisor_ia/util.py",
+)
 
 
 def _codigo(texto: str) -> str:

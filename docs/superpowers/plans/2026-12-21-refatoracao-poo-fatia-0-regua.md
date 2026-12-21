@@ -740,7 +740,8 @@ Sem PR nesta fatia: todas as fatias ficam na branch `refatoracao/poo-solid` e um
 - [ ] **Passo 1: suíte inteira**
 
 Rode: `.venv/bin/ruff check . && .venv/bin/python -m pytest -q 2>&1 | tail -1`
-Esperado: `All checks passed!` e `330 passed`. Eram 308 no plano original; a revisão de qualidade acrescentou 22 casos.
+Esperado: `All checks passed!` e `334 passed`. Eram 308 no plano original; as duas rodadas da revisão de qualidade
+acrescentaram 26 casos.
 
 - [ ] **Passo 2: mypy**
 

@@ -14,14 +14,14 @@ class ErroGit(Exception):
 
 class Git:
     def __init__(self, diretorio: str, ambiente_extra: dict[str, str] | None = None):
-        self.diretorio = diretorio
-        self.ambiente = {**os.environ, "GIT_TERMINAL_PROMPT": "0", **(ambiente_extra or {})}
+        self._diretorio = diretorio
+        self._ambiente = {**os.environ, "GIT_TERMINAL_PROMPT": "0", **(ambiente_extra or {})}
 
     def _rodar(self, args: Sequence[str], texto: bool = True) -> subprocess.CompletedProcess[Any]:
         codificacao, tratamento = ("utf-8", "replace") if texto else (None, None)
         try:
-            return subprocess.run(["git", "-c", "core.quotePath=false", *args], cwd=self.diretorio,
-                                  env=self.ambiente, capture_output=True, timeout=TIMEOUT_GIT_S,
+            return subprocess.run(["git", "-c", "core.quotePath=false", *args], cwd=self._diretorio,
+                                  env=self._ambiente, capture_output=True, timeout=TIMEOUT_GIT_S,
                                   encoding=codificacao, errors=tratamento)
         except subprocess.TimeoutExpired:
             raise ErroGit(f"git {' '.join(args[:2])} passou de {TIMEOUT_GIT_S} s") from None

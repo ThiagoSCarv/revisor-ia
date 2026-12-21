@@ -13,6 +13,7 @@ MODULOS_MIGRADOS = (
     "revisor_ia/modelos.py",
     "revisor_ia/util.py",
     "revisor_ia/erros.py",
+    "revisor_ia/resposta.py",
 )
 
 

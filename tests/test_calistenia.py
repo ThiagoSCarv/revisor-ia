@@ -1,4 +1,12 @@
+import textwrap
+
+import pytest
+
 from calistenia import violacoes
+
+
+def _codigo(texto: str) -> str:
+    return textwrap.dedent(texto)
 
 
 def _funcao_de(linhas: int) -> str:
@@ -27,3 +35,54 @@ def test_classe_de_50_linhas_passa():
 
 def test_classe_de_51_linhas_acusa():
     assert _regras(_classe_de(51)) == ["classe Classe com 51 linhas"]
+
+
+@pytest.mark.parametrize("bloco", [
+    "if a:\n        pass\n    else:\n        pass",
+    "if a:\n        pass\n    elif b:\n        pass",
+    "for item in itens:\n        pass\n    else:\n        pass",
+    "while a:\n        pass\n    else:\n        pass",
+    "try:\n        pass\n    except Exception:\n        pass\n    else:\n        pass",
+])
+def test_else_acusa(bloco):
+    assert "else" in _regras(f"def funcao():\n    {bloco}\n")
+
+
+def test_ternario_nao_conta_como_else():
+    assert violacoes("def funcao(a):\n    return 1 if a else 2\n") == []
+
+
+def test_bloco_dentro_de_bloco_acusa():
+    codigo = _codigo("""
+        def funcao(itens):
+            for item in itens:
+                if item:
+                    return item
+    """)
+    assert _regras(codigo) == ["função funcao com mais de um nível de indentação"]
+
+
+def test_blocos_em_sequencia_passam():
+    codigo = _codigo("""
+        def funcao(a, b):
+            if a:
+                return 1
+            with abrir() as arquivo:
+                arquivo.ler()
+            try:
+                b()
+            except ValueError:
+                return 2
+    """)
+    assert violacoes(codigo) == []
+
+
+def test_funcao_aninhada_conta_a_parte():
+    codigo = _codigo("""
+        def externa(itens):
+            def interna(item):
+                if item:
+                    return item
+            return [interna(item) for item in itens]
+    """)
+    assert violacoes(codigo) == []

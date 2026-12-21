@@ -81,7 +81,9 @@ check_untyped_defs = True
 - [ ] **Passo 3: conferir que o mypy roda**
 
 Rode: `.venv/bin/mypy 2>&1 | tail -1`
-Esperado: `Found 10 errors in 7 files (checked 17 source files)`. São os erros antigos e ficam como estão.
+Esperado: `Found 20 errors in 7 files (checked 17 source files)`. São os 10 erros antigos mais 10 `[no-any-return]`
+que o `warn_return_any` passa a mostrar em `preparador.py`, `jira.py` e `publicador.py`. Ficam como estão: cada fatia
+zera os do arquivo que tocar.
 
 - [ ] **Passo 4: commit**
 
@@ -741,7 +743,7 @@ Esperado: `All checks passed!` e `308 passed`.
 - [ ] **Passo 2: mypy**
 
 Rode: `.venv/bin/mypy 2>&1 | tail -1 && .venv/bin/mypy tests/calistenia.py`
-Esperado: `Found 10 errors in 7 files (checked 17 source files)`, os mesmos de antes, e
+Esperado: `Found 20 errors in 7 files (checked 17 source files)`, os mesmos da Tarefa 1, e
 `Success: no issues found in 1 source file`.
 
 - [ ] **Passo 3: nenhum arquivo de `revisor_ia/` mudou**
@@ -771,7 +773,8 @@ Nenhum arquivo de `revisor_ia/` muda.
 
 - `ruff check .` limpo.
 - `pytest -q`: 308 testes passando (eram 290).
-- `mypy`: os mesmos 10 erros antigos em `revisor_ia`; `tests/calistenia.py` sem erro.
+- `mypy`: 20 erros antigos em 7 arquivos de `revisor_ia` (10 deles são `[no-any-return]`, que o `warn_return_any`
+  passa a mostrar); `tests/calistenia.py` sem erro.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 EOF

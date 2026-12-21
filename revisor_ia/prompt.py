@@ -1,10 +1,14 @@
 import json
+import re
 
 from .config import LIMITE_DIFF_CARACTERES
-from .constantes import GRAVIDADES_VERIFICADAS, Modo
 from .modelos import Chamado, RevisaoAnterior
 from .preparador import Preparo
-from .util import bloco, commit_da_base, neutralizar
+from .util import commit_curto
+from .constantes import GRAVIDADES_VERIFICADAS, Modo
+
+TAGS_DO_PROMPT = ("chamado", "diff", "mapa_da_branch", "achados_anteriores", "achados")
+PADRAO_TAG = re.compile(rf"<(?=/?(?:{'|'.join(TAGS_DO_PROMPT)})(?!\w))", re.IGNORECASE)
 
 INSTRUCOES = """Você é o revisor de código deste repositório. Revise a mudança do chamado abaixo e devolva só o JSON pedido pelo schema.
 
@@ -56,24 +60,32 @@ Para cada achado, devolva o indice e um veredito:
 Em motivo, diga o arquivo e a linha que sustentam o veredito. Escreva em português."""
 
 
-def bloco_do_chamado(chamado: Chamado) -> str:
-    return (f'<chamado chave="{chamado.chave}">\nResumo: {neutralizar(chamado.resumo)}\n\n'
-            f"Descrição:\n{neutralizar(chamado.descricao)}\n</chamado>")
+def _neutralizar(texto: str) -> str:
+    return PADRAO_TAG.sub("&lt;", texto)
+
+
+def _chamado(chamado: Chamado) -> str:
+    return (f'<chamado chave="{chamado.chave}">\nResumo: {_neutralizar(chamado.resumo)}\n\n'
+            f"Descrição:\n{_neutralizar(chamado.descricao)}\n</chamado>")
+
+
+def _bloco(tag: str, texto: str) -> str:
+    return f"<{tag}>\n{_neutralizar(texto)}\n</{tag}>"
 
 
 def _contexto_da_branch(chamado: Chamado, preparo: Preparo, limite: int) -> list[str]:
     partes = [CORTE.format(limite=limite, quantos=len(preparo.fora))] if preparo.fora else []
-    return partes + [bloco_do_chamado(chamado), bloco("mapa_da_branch", preparo.mapa)]
+    return partes + [_chamado(chamado), _bloco("mapa_da_branch", preparo.mapa)]
 
 
 def montar_prompt(chamado: Chamado, preparo: Preparo, anterior: RevisaoAnterior | None, limite: int) -> str:
     partes = [INSTRUCOES]
     if preparo.modo == Modo.INCREMENTAL and anterior is not None:
         achados = [a for a in anterior.saida.get("achados", []) if a.get("gravidade") in GRAVIDADES_VERIFICADAS]
-        partes.append(INCREMENTAL.format(commit=commit_da_base(preparo.base_incremento),
-                                         achados=neutralizar(json.dumps(achados, ensure_ascii=False, indent=1))))
+        partes.append(INCREMENTAL.format(commit=commit_curto(preparo.base_incremento),
+                                         achados=_neutralizar(json.dumps(achados, ensure_ascii=False, indent=1))))
     partes += _contexto_da_branch(chamado, preparo, limite)
-    partes.append(bloco("diff", preparo.diff))
+    partes.append(_bloco("diff", preparo.diff))
     return "\n\n".join(partes)
 
 
@@ -84,6 +96,6 @@ def montar_prompt_verificacao(chamado: Chamado, preparo: Preparo, achados: list[
     if preparo.modo == Modo.INCREMENTAL:
         partes.append(INCREMENTO_VERIFICACAO)
     partes += _contexto_da_branch(chamado, preparo, limite)
-    partes.append(bloco("achados", json.dumps(numerados, ensure_ascii=False, indent=1)))
-    partes.append(bloco("diff", preparo.diff))
+    partes.append(_bloco("achados", json.dumps(numerados, ensure_ascii=False, indent=1)))
+    partes.append(_bloco("diff", preparo.diff))
     return "\n\n".join(partes)

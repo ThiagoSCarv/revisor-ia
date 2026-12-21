@@ -8,8 +8,6 @@ services:
     stop_grace_period: 2m
     env_file:
       - ${REVISOR_ENV_FILE:-./revisor.env}
-    environment:
-      REVISOR_DIR_BASE: ""
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - revisor-repo:/repo

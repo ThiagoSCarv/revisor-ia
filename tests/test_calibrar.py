@@ -1,18 +1,17 @@
 import json
 
 import pytest
-from conftest import FakeJira, RepoTeste, RevisarFalso, VerificarFalso, achado, config_teste, saida
 
+from conftest import FakeJira, RepoTeste, RevisarFalso, VerificarFalso, achado, config_teste, saida
 from revisor_ia import calibrar
-from revisor_ia.agente import ErroDocker, LimiteUso
 from revisor_ia.banco import Banco
 from revisor_ia.calibrar import calibrar_chamado, calibrar_lote
 from revisor_ia.ciclo import trava
-from revisor_ia.config import CODIGO_CONFIGURACAO_INVALIDA, PREFIXO_AGENTE
+from revisor_ia.config import PREFIXO_AGENTE
 from revisor_ia.jira import ErroJira
 from revisor_ia.modelos import Metricas
 from revisor_ia.preparador import BranchAmbigua, BranchNaoEncontrada, ErroGit
-from revisor_ia.revisor import RevisaoDoAgente
+from revisor_ia.revisor import ErroDocker, LimiteUso, ResultadoRevisao
 from revisor_ia.verificador import ResultadoVerificacao
 
 CARIMBO = "20260101T000000Z"
@@ -30,7 +29,7 @@ def test_calibra_branch_ja_mesclada_sem_publicar(tmp_path):
     repo.buscar()
     jira, banco = FakeJira(), Banco(":memory:")
     da_revisao = saida([achado("grave", problema="g1")])
-    revisar = RevisarFalso(RevisaoDoAgente(da_revisao, Metricas(custo_usd=0.7)), str(tmp_path / "wt"))
+    revisar = RevisarFalso(ResultadoRevisao(da_revisao, Metricas(custo_usd=0.7)), str(tmp_path / "wt"))
     verificar = VerificarFalso(ResultadoVerificacao(saida(), Metricas(custo_usd=0.3), "ok", descartados=1))
     resultado = calibrar_chamado("PROJ-50", repo.git, jira, banco, config_teste(), revisar=revisar,
                                  verificar=verificar,
@@ -77,7 +76,8 @@ def ambiente_valido(monkeypatch, tmp_path):
     for nome, valor in ambiente.items():
         monkeypatch.setenv(nome, valor)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    monkeypatch.setenv("REVISOR_DIR_BASE", str(tmp_path))
+    monkeypatch.setattr(calibrar, "ARQUIVO_TRAVA", str(tmp_path / "trava"))
+    monkeypatch.setattr(calibrar, "ARQUIVO_BANCO", str(tmp_path / "banco.sqlite"))
 
 
 def test_container_da_calibragem_usa_o_prefixo_do_agente(tmp_path):
@@ -86,7 +86,7 @@ def test_container_da_calibragem_usa_o_prefixo_do_agente(tmp_path):
 
     def revisar(config, prompt, nome):
         nomes.append(nome)
-        return RevisaoDoAgente(saida(), Metricas())
+        return ResultadoRevisao(saida(), Metricas())
 
     chamar(tmp_path, repo, revisar)
     assert nomes[0].startswith(f"{PREFIXO_AGENTE}calibragem-proj-50-")
@@ -96,7 +96,7 @@ def test_limite_na_verificacao_preserva_a_saida_da_revisao(tmp_path):
     repo = preparar_repo(tmp_path)
     banco = Banco(":memory:")
     da_revisao = saida([achado("grave", problema="g1")])
-    revisar = RevisarFalso(RevisaoDoAgente(da_revisao, Metricas(custo_usd=0.7)))
+    revisar = RevisarFalso(ResultadoRevisao(da_revisao, Metricas(custo_usd=0.7)))
     with pytest.raises(LimiteUso):
         chamar(tmp_path, repo, revisar, VerificarFalso(LimiteUso("usage limit")), banco=banco)
     gravado = ler_gravado(tmp_path)
@@ -109,7 +109,7 @@ def test_limite_na_verificacao_preserva_a_saida_da_revisao(tmp_path):
 
 def test_erro_docker_na_verificacao_tambem_preserva(tmp_path):
     repo = preparar_repo(tmp_path)
-    revisar = RevisarFalso(RevisaoDoAgente(saida(), Metricas(custo_usd=0.7)))
+    revisar = RevisarFalso(ResultadoRevisao(saida(), Metricas(custo_usd=0.7)))
     with pytest.raises(ErroDocker):
         chamar(tmp_path, repo, revisar, VerificarFalso(ErroDocker("docker")))
     assert (tmp_path / "calibragem" / f"PROJ-50-high-{CARIMBO}.json").exists()
@@ -133,7 +133,7 @@ def test_worktree_e_limpa_quando_revisar_lanca(tmp_path):
 def test_vazamento_na_revisao_vira_credencial(tmp_path):
     repo = preparar_repo(tmp_path)
     vazada = saida([achado("grave", problema="usa oauth-segredo-123 no código")])
-    resultado = chamar(tmp_path, repo, RevisarFalso(RevisaoDoAgente(vazada, Metricas())))
+    resultado = chamar(tmp_path, repo, RevisarFalso(ResultadoRevisao(vazada, Metricas())))
     assert resultado == "credencial"
     gravado = ler_gravado(tmp_path)
     assert gravado["saida"] is None and gravado["saida_revisao"] is None
@@ -190,8 +190,7 @@ def test_main_com_trava_ocupada_devolve_1(tmp_path, monkeypatch):
     eventos = []
     monkeypatch.setattr(calibrar.preparador, "garantir_clone", lambda *a: eventos.append("clone"))
     monkeypatch.setattr(calibrar, "remover_orfaos", lambda: eventos.append("orfaos"))
-    (tmp_path / "dados").mkdir()
-    with trava(str(tmp_path / "dados" / "revisor.lock")) as obtida:
+    with trava(str(tmp_path / "trava")) as obtida:
         assert obtida
         assert calibrar.main(["PROJ-1"]) == 1
     assert eventos == []
@@ -206,20 +205,3 @@ def test_main_limpa_orfaos_e_clona_dentro_da_trava(tmp_path, monkeypatch):
     monkeypatch.setattr(calibrar, "calibrar_lote", lambda *a, **k: eventos.append("lote") or 0)
     assert calibrar.main(["PROJ-1"]) == 0
     assert eventos == ["clone", "orfaos", "buscar", "lote"]
-
-
-def test_main_cria_as_pastas_e_usa_o_banco_da_base(tmp_path, monkeypatch):
-    ambiente_valido(monkeypatch, tmp_path)
-    monkeypatch.setattr(calibrar.preparador, "garantir_clone", lambda *a: None)
-    monkeypatch.setattr(calibrar.preparador, "buscar", lambda git: None)
-    monkeypatch.setattr(calibrar, "remover_orfaos", lambda: None)
-    monkeypatch.setattr(calibrar, "calibrar_lote", lambda *a, **k: 0)
-    assert calibrar.main(["PROJ-1"]) == 0
-    assert (tmp_path / "dados" / "revisor.sqlite").is_file() and (tmp_path / "trabalho").is_dir()
-
-
-def test_main_com_base_relativa_devolve_2(tmp_path, monkeypatch):
-    ambiente_valido(monkeypatch, tmp_path)
-    monkeypatch.setenv("REVISOR_DIR_BASE", "dados")
-    monkeypatch.setattr(calibrar.preparador, "ambiente_git", lambda *a: pytest.fail("passou da configuração"))
-    assert calibrar.main(["PROJ-1"]) == CODIGO_CONFIGURACAO_INVALIDA

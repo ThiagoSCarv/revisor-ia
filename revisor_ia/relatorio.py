@@ -1,9 +1,8 @@
-import os
 import re
 import sys
 
 from .banco import Banco
-from .config import CODIGO_CONFIGURACAO_INVALIDA, ConfiguracaoInvalida, aplicar_arquivo_env, criar_pastas, locais
+from .config import ARQUIVO_BANCO
 
 USO = "uso: python -m revisor_ia.relatorio graves | avaliar <revisão> <índice> certo|errado | mes <AAAA-MM>"
 PADRAO_MES = re.compile(r"\d{4}-\d{2}")
@@ -44,9 +43,6 @@ def _mes(banco: Banco, ano_mes: str, saida) -> None:
     print(f"Revisões: {resumo['total']}", file=saida)
     for resultado, quantidade in sorted(resumo["resultados"].items()):
         print(f"  {resultado}: {quantidade}", file=saida)
-    print(f"Rodadas: {resumo['rodadas']}", file=saida)
-    for decisao, quantidade in sorted(resumo["decisoes"].items()):
-        print(f"  {decisao}: {quantidade}", file=saida)
     print(f"Custo equivalente: US$ {resumo['custo']:.2f}", file=saida)
     print(f"Tokens: {resumo['entrada']} de entrada, {resumo['saida']} de saída, {resumo['cache_leitura']} lidos "
           f"do cache, {resumo['cache_gravacao']} gravados no cache", file=saida)
@@ -58,15 +54,7 @@ def _mes(banco: Banco, ano_mes: str, saida) -> None:
 def main(argumentos=None, banco=None, saida=None) -> int:
     argumentos = sys.argv[1:] if argumentos is None else argumentos
     saida = saida or sys.stdout
-    if banco is None:
-        try:
-            aplicar_arquivo_env(os.environ, None)
-            caminho_banco = locais().arquivo_banco
-            criar_pastas()
-        except ConfiguracaoInvalida as erro:
-            print(f"configuração inválida: {erro}", file=sys.stderr)
-            return CODIGO_CONFIGURACAO_INVALIDA
-        banco = Banco(caminho_banco)
+    banco = banco or Banco(ARQUIVO_BANCO)
     if argumentos == ["graves"]:
         _graves(banco, saida)
         return 0

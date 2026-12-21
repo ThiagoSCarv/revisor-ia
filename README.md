@@ -21,8 +21,7 @@ um roteiro de QA e, num anexo `.md`, os achados técnicos com arquivo, linha, ce
    e exige a saída num schema JSON.
 4. **Verificador**: um segundo `claude -p` tenta refutar cada achado grave ou médio lendo o código. O que é
    refutado sai; o grave só "plausível" vira médio.
-5. **Publicador**: anexa os achados e comenta no chamado. Quem devolve o chamado, se alguma etapa reprovou, é
-   `decisao.fechar`.
+5. **Publicador**: anexa os achados, comenta no chamado e, se houver grave, devolve o chamado.
 
 Tudo fica registrado num SQLite (custo equivalente, tokens, passos, achados), usado pela revisão incremental e
 pelos relatórios.
@@ -68,7 +67,6 @@ Copie `revisor.env.exemplo` para `revisor.env` (fora do git) e preencha:
 | `REVISOR_DEVOLVER` | `true` devolve o chamado com achado grave |
 | `REVISOR_EFFORT`, `REVISOR_MAX_TURNS` | esforço do modelo e teto de passos por revisão |
 | `REVISOR_SO_CHAVES` | opcional: restringe a revisão a estes chamados, para testar |
-| `REVISOR_DIR_BASE` | opcional: pasta da máquina para rodar sem container (veja "Rodar pelo PyCharm") |
 
 Variável ausente ou inválida vale o mais seguro: desligado, modo sombra e sem devolução.
 
@@ -96,91 +94,8 @@ docker compose exec orquestrador python -m revisor_ia.relatorio avaliar <revisã
 docker compose exec orquestrador python -m revisor_ia.relatorio mes 2026-12
 ```
 
-No `mes`, "Revisões" conta o que a revisão achou (`ok`, `grave`, `falha`...). "Rodadas" conta a decisão de
-cada rodada (`ok`, `devolvido`, `grave_sem_devolucao`, `sem_branch`...). Antes da separação em etapas, a
-revisão gravava a decisão no próprio resultado. Por isso os meses antigos mostram `devolvido` em "Revisões".
-
 Se o serviço gravar `/dados/BLOQUEADO` (um comentário saiu público num projeto service desk), ele para de
-comentar até alguém corrigir a causa e apagar o arquivo. Rodando pelo PyCharm, o arquivo fica em
-`<REVISOR_DIR_BASE>\dados\BLOQUEADO`.
-
-## Rodar pelo PyCharm
-
-Para rodar direto na máquina (Windows ou Linux), sem o `docker compose` para o orquestrador. O teste de usuário
-só roda deste jeito.
-
-1. **Preparar a máquina** (uma vez, e de novo depois de atualizar o repositório). Com o Docker Desktop aberto, numa
-   janela do PowerShell na pasta do projeto:
-
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts\preparar-maquina.ps1
-   ```
-
-   O script confere o Git e o Docker, monta as imagens `revisor-ia-agente`, `revisor-ia-tester`,
-   `revisor-ia-erp-qa` e `revisor-ia-saida-qa` e cria os volumes `revisor-maven` e `revisor-node`. Ele não pede
-   nem grava credencial. No Linux, os mesmos passos, na pasta do projeto:
-
-   ```bash
-   docker build -t revisor-ia-agente:fase1 --build-arg CLAUDE_CODE_VERSAO=2.1.346 agente
-   docker build -t revisor-ia-tester:fase1 --build-arg CLAUDE_CODE_VERSAO=2.1.346 tester
-   docker build -t revisor-ia-erp-qa:fase1 erp-qa
-   docker build -t revisor-ia-saida-qa:fase1 saida-qa
-   docker volume create revisor-maven
-   docker volume create revisor-node
-   ```
-
-   Com `REVISOR_JANELAS=true` no Linux, instale um destes terminais: `konsole`, `kitty`, `alacritty` ou `xterm`.
-
-2. **Preencher o `revisor.env`.** Abra a pasta do projeto no PyCharm, configure um interpretador Python 3.12 e
-   rode `pip install -r requirements.txt`. Copie `revisor.env.exemplo` para `revisor.env` (fica fora do git),
-   preencha e salve em UTF-8. Defina `REVISOR_DIR_BASE` com um caminho absoluto da máquina, por exemplo
-   `REVISOR_DIR_BASE=C:\revisor-ia-dados`: o clone, as worktrees, a pasta do teste e o SQLite ficam nela, e as
-   pastas são criadas na primeira execução. Para caminhos longos do repositório no Windows, rode uma vez, como
-   administrador, `git config --system core.longpaths true`.
-
-3. **Executar** a configuração `revisor-ia` (já vem em `.run/`). Ela lê o `revisor.env` da pasta do projeto. Na
-   partida, o serviço confere o Docker, as imagens e, com o teste ligado, o `REVISOR_DIR_BASE`. Se faltar algo, ele
-   não sobe e o log diz o que falta. Depois, o vigia consulta o Jira a cada 3 minutos.
-
-Para o primeiro teste de usuário, use uma tarefa só e nada de devolução:
-
-```
-REVISOR_ATIVO=true
-REVISOR_SOMBRA=true
-REVISOR_DEVOLVER=false
-REVISOR_TESTE_USUARIO=true
-REVISOR_JANELAS=true
-REVISOR_SO_CHAVES=<uma tarefa>
-```
-
-A rodada passa por revisão, banco, ERP da branch, planejador, tester admin, tester permissões e relatório no
-chamado. Cada sessão do Claude abre numa janela de console, e o navegador de cada tester abre sozinho, só para
-olhar.
-
-Com `REVISOR_DIR_BASE` vazio, valem os caminhos do container (`/repo`, `/trabalho`, `/dados`). No
-`docker compose`, ela é sempre ignorada.
-
-## Teste de usuário
-
-Na mesma rodada da revisão, o revisor vai preparar o banco de dev e subir o ERP da branch. Depois, testar a
-tarefa como um usuário real (Playwright visível no monitor) e publicar um relatório só, com prints e vídeo. A
-decisão de devolver fica para o fim.
-
-- **Parte A** (orquestrador: banco, migração, anexos, relatório, PyCharm): pronta.
-- **Parte B** (janelas, ERP em container, planejador e testers, ligação no ciclo, preparo da máquina): pronta. Com
-  `REVISOR_TESTE_USUARIO=false`, o revisor funciona como antes. Antes do primeiro teste real, veja as pendências
-  da seção 9 da spec (`docs/superpowers/specs/2026-12-16-teste-usuario-parte-b.md`).
-
-**`settings.xml` do Artifactory (`REVISOR_MAVEN_SETTINGS`): use um token só de leitura, criado para esta
-máquina.** O `pom.xml` da branch revisada roda no build do ERP com esse arquivo montado, e um plugin malicioso
-pode lê-lo. O arquivo fica fora do repositório e nunca é copiado para a worktree. O valor é o caminho absoluto
-do arquivo no host, sem vírgula; o serviço não sobe com o teste ligado se o arquivo não existir.
-
-A rede da rodada não tem saída: o tester só alcança o ERP, `api.anthropic.com` e o MySQL, esses dois pelo
-container de saída (`saida-qa/`, construído como `docker build -t revisor-ia-saida-qa:fase1 saida-qa`).
-
-Estado, perguntas em aberto e decisões tomadas: [`docs/teste-usuario/README.md`](docs/teste-usuario/README.md).
-Spec da Parte B: `docs/superpowers/specs/2026-12-16-teste-usuario-parte-b.md`. Planos: `docs/superpowers/plans/`.
+comentar até alguém corrigir a causa e apagar o arquivo.
 
 ## Testes
 

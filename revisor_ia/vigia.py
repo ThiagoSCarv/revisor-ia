@@ -39,7 +39,7 @@ def pendentes(jira, banco, agora: datetime, projeto: str, so_chaves: tuple[str, 
     for chamado in jira.buscar(jql(projeto, minutos, so_chaves), ["summary"]):
         chave = chamado["key"]
         data = ultima_transicao(jira.changelog(chave), STATUS_TESTE)
-        if data is None or banco.rodada_fechada(chave, data):
+        if data is None or banco.ja_revisado(chave, data):
             continue
         encontrados.append(Pendente(chave, data))
     return encontrados

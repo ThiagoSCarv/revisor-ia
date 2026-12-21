@@ -82,13 +82,14 @@ def calibrar_chamado(chave, git, jira, banco, config, revisar=revisar, verificar
             resultado, metricas = Resultado.TETO_PASSOS, erro.metricas
         except FalhaRevisao as erro:
             resultado, metricas = Resultado.FALHA, erro.metricas
-    saida_dict = None if saida is None else saida.para_dict()
-    if saida_dict is not None and _vazou(config, saida_dict, extra["saida_revisao"]):
-        resultado, saida, saida_dict = Resultado.CREDENCIAL, None, None
+    saida_gravada = None if saida is None else saida.para_dict()
+    if _vazou(config, saida_gravada, extra["saida_revisao"]):
+        resultado, saida, saida_gravada = Resultado.CREDENCIAL, None, None
         extra["saida_revisao"] = None
     _registrar(banco, chave, preparo, resultado, saida, metricas)
     _gravar(dir_saida, arquivo, {"chave": chave, "branch": preparo.branch, "commit": preparo.head,
-                                 "resultado": resultado, "saida": saida_dict, **extra, "metricas": vars(metricas)})
+                                 "resultado": resultado, "saida": saida_gravada, **extra,
+                                 "metricas": vars(metricas)})
     return resultado
 
 

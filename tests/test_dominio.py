@@ -1,7 +1,7 @@
 import dataclasses
 
 import pytest
-from conftest import achado, saida
+from conftest import achado, saida, saida_revisao
 
 from revisor_ia.constantes import Gravidade, Veredito
 from revisor_ia.dominio import (Achado, Achados, ChaveChamado, ChaveInvalida, DesfechoDaVerificacao, SaidaRevisao,
@@ -168,20 +168,20 @@ def test_saida_com_achados_na_primeira_chave_mantem_a_posicao():
 
 
 def test_saida_sabe_se_tem_grave():
-    assert SaidaRevisao.de_dict(saida([achado("medio"), achado("grave")])).tem_grave()
-    assert not SaidaRevisao.de_dict(saida([achado("medio")])).tem_grave()
-    assert not SaidaRevisao.de_dict(saida([])).tem_grave()
+    assert saida_revisao([achado("medio"), achado("grave")]).tem_grave()
+    assert not saida_revisao([achado("medio")]).tem_grave()
+    assert not saida_revisao([]).tem_grave()
 
 
 def test_com_achados_troca_so_os_achados():
-    original = SaidaRevisao.de_dict(saida([achado("grave")], resumo="mantido"))
+    original = saida_revisao([achado("grave")], resumo="mantido")
     nova = original.com_achados(Achados())
     assert nova.para_dict() == saida([], resumo="mantido")
     assert original.para_dict() == saida([achado("grave")], resumo="mantido")
 
 
 def test_para_dict_devolve_objetos_novos_a_cada_chamada():
-    convertida = SaidaRevisao.de_dict(saida([achado("grave")]))
+    convertida = saida_revisao([achado("grave")])
     primeira = convertida.para_dict()
     primeira["achados"][0]["problema"] = "alterado"
     primeira["roteiro_qa"][0]["tela"] = "alterado"
@@ -189,22 +189,22 @@ def test_para_dict_devolve_objetos_novos_a_cada_chamada():
 
 
 def test_saidas_iguais_sao_iguais():
-    assert SaidaRevisao.de_dict(saida([achado("grave")])) == SaidaRevisao.de_dict(saida([achado("grave")]))
+    assert saida_revisao([achado("grave")]) == saida_revisao([achado("grave")])
 
 
 def test_saida_conta_os_graves():
-    assert SaidaRevisao.de_dict(saida([achado("grave"), achado("medio"), achado("grave")])).quantidade_de_graves() == 2
+    assert saida_revisao([achado("grave"), achado("medio"), achado("grave")]).quantidade_de_graves() == 2
 
 
 def test_saida_rebaixa_todos_os_graves_e_mantem_o_resto():
-    original = SaidaRevisao.de_dict(saida([achado("grave"), achado("baixo")], resumo="r"))
+    original = saida_revisao([achado("grave"), achado("baixo")], resumo="r")
     rebaixada = original.com_graves_rebaixados().para_dict()
     assert [a["gravidade"] for a in rebaixada["achados"]] == ["medio", "baixo"]
     assert rebaixada["resumo"] == "r" and original.quantidade_de_graves() == 1
 
 
 def test_saida_rebaixa_so_os_graves_sem_prova():
-    original = SaidaRevisao.de_dict(saida([achado("grave", linha=0), achado("grave")]))
+    original = saida_revisao([achado("grave", linha=0), achado("grave")])
     rebaixada = original.com_graves_sem_prova_rebaixados().para_dict()
     assert [a["gravidade"] for a in rebaixada["achados"]] == ["medio", "grave"]
 
@@ -225,7 +225,8 @@ def test_metricas_somam_campo_a_campo_sem_mudar_as_parcelas():
     assert primeira.passos == 5
 
 
-@pytest.mark.parametrize("objeto", [Metricas(), RegistroRevisao("PROJ-1", "d1", "ok")])
-def test_metricas_e_registro_sao_imutaveis(objeto):
+@pytest.mark.parametrize("objeto, campo", [(Metricas(), "passos"),
+                                           (RegistroRevisao("PROJ-1", "d1", "ok"), "resultado")])
+def test_metricas_e_registro_sao_imutaveis(objeto, campo):
     with pytest.raises(dataclasses.FrozenInstanceError):
-        objeto.resultado = "x"
+        setattr(objeto, campo, "x")

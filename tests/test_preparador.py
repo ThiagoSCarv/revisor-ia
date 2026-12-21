@@ -3,7 +3,7 @@ import subprocess
 
 import pytest
 
-from conftest import RepoTeste, _git
+from conftest import RepoTeste, _git, saida_revisao
 from revisor_ia import preparador
 from revisor_ia.modelos import RevisaoAnterior
 
@@ -270,7 +270,7 @@ def test_chave_invalida_nao_acha_branch(tmp_path, chave):
 
 
 def anterior_de(preparo):
-    return RevisaoAnterior(1, "ok", preparo.branch, preparo.head, preparo.merge_base, {"achados": []})
+    return RevisaoAnterior(1, "ok", preparo.branch, preparo.head, preparo.merge_base, saida_revisao())
 
 
 def branch_revisada(tmp_path, chave="PROJ-20"):

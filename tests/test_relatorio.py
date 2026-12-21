@@ -67,7 +67,8 @@ def test_graves_sem_avaliacoes_nao_mostra_percentual():
 
 def test_calibragem_fica_separada_no_resumo_do_mes():
     banco = Banco(":memory:")
-    banco.registrar_revisao(RegistroRevisao("PROJ-1", "d1", "ok", saida=saida_revisao(), metricas=Metricas(custo_usd=0.5)))
+    banco.registrar_revisao(RegistroRevisao("PROJ-1", "d1", "ok", saida=saida_revisao(),
+                                            metricas=Metricas(custo_usd=0.5)))
     banco.registrar_revisao(RegistroRevisao("PROJ-2", "calibragem-x", "calibragem", modo="calibragem",
                                             saida=saida_revisao(), metricas=Metricas(custo_usd=2.0)))
     _, texto = rodar(banco, "mes", agora_iso()[:7])

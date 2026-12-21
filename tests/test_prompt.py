@@ -45,7 +45,7 @@ def test_prompt_manda_achar_os_chamadores_com_grep_sem_lista_de_impacto():
 def test_prompt_incremental_traz_graves_e_medios_anteriores():
     anterior = RevisaoAnterior(1, "devolvido", "feature/PROJ-1", "a" * 40, "m" * 40,
                                saida_revisao([achado("grave", problema="g1"), achado("medio", problema="m1"),
-                                      achado("baixo", problema="b1")]))
+                                             achado("baixo", problema="b1")]))
     texto = montar_prompt(CHAMADO, preparo_teste(modo="incremental", base_incremento="a" * 40), anterior, 300_000)
     assert "INCREMENTAL" in texto and "a" * 10 in texto
     assert "g1" in texto and "m1" in texto and "b1" not in texto

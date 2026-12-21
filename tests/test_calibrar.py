@@ -31,7 +31,8 @@ def test_calibra_branch_ja_mesclada_sem_publicar(tmp_path):
     repo.buscar()
     jira, banco = FakeJira(), Banco(":memory:")
     da_revisao = saida([achado("grave", problema="g1")])
-    revisar = RevisarFalso(ResultadoRevisao(SaidaRevisao.de_dict(da_revisao), Metricas(custo_usd=0.7)), str(tmp_path / "wt"))
+    revisar = RevisarFalso(ResultadoRevisao(SaidaRevisao.de_dict(da_revisao), Metricas(custo_usd=0.7)),
+                           str(tmp_path / "wt"))
     verificar = VerificarFalso(ResultadoVerificacao(saida_revisao(), Metricas(custo_usd=0.3), "ok", descartados=1))
     resultado = calibrar_chamado("PROJ-50", repo.git, jira, banco, config_teste(), revisar=revisar,
                                  verificar=verificar,

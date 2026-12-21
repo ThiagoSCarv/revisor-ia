@@ -52,6 +52,11 @@ def test_autenticacao_recusada_vira_erro_docker():
         interpretar(resultado_cli(is_error=True, structured_output=None, api_error_status=401, result=""))
 
 
+def test_errors_que_nao_e_lista_quebra_mesmo_na_resposta_de_sucesso():
+    with pytest.raises(TypeError):
+        interpretar(resultado_cli(errors=5))
+
+
 def test_schema_recusa_saida_fora_dele_com_as_metricas():
     with pytest.raises(FalhaRevisao, match="^JSON fora do schema: ") as erro:
         interpretar(resultado_cli(structured_output={"resumo": 1}))

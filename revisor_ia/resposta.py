@@ -56,17 +56,17 @@ class RespostaClaude:
         metricas = _metricas_de(self._resultado)
         if self._resultado.get("subtype") == "error_max_turns":
             raise TetoPassos(metricas)
-        self._recusar_erro_da_conta()
+        texto = self._texto()
+        self._recusar_erro_da_conta(texto)
         estruturada = self._resultado.get("structured_output")
         if self._resultado.get("subtype") != "success" or self._resultado.get("is_error") or estruturada is None:
-            raise FalhaRevisao(truncar(self._texto()) or truncar(str(self._resultado.get("subtype"))), metricas)
+            raise FalhaRevisao(truncar(texto) or truncar(str(self._resultado.get("subtype"))), metricas)
         return schema.validada(estruturada, metricas), metricas
 
-    def _recusar_erro_da_conta(self) -> None:
+    def _recusar_erro_da_conta(self, texto: str) -> None:
         if not self._resultado.get("is_error"):
             return
         status = self._resultado.get("api_error_status")
-        texto = self._texto()
         if status == STATUS_HTTP_LIMITE or PADRAO_LIMITE.search(texto):
             raise LimiteUso(truncar(texto))
         if status in STATUS_HTTP_AUTENTICACAO or PADRAO_AUTENTICACAO.search(texto):

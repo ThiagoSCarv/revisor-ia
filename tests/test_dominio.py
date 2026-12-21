@@ -1,9 +1,12 @@
+import dataclasses
+
 import pytest
 from conftest import achado, saida
 
 from revisor_ia.constantes import Gravidade, Veredito
 from revisor_ia.dominio import (Achado, Achados, ChaveChamado, ChaveInvalida, DesfechoDaVerificacao, SaidaRevisao,
                                 Vereditos)
+from revisor_ia.modelos import Metricas, RegistroRevisao
 
 
 def test_chave_valida_gera_o_nome_do_agente():
@@ -187,3 +190,19 @@ def test_para_dict_devolve_objetos_novos_a_cada_chamada():
 
 def test_saidas_iguais_sao_iguais():
     assert SaidaRevisao.de_dict(saida([achado("grave")])) == SaidaRevisao.de_dict(saida([achado("grave")]))
+
+
+def test_metricas_somam_campo_a_campo_sem_mudar_as_parcelas():
+    primeira = Metricas(custo_usd=0.5, tokens_entrada=1, tokens_saida=2, cache_leitura=3, cache_gravacao=4, passos=5,
+                        duracao_ms=6)
+    segunda = Metricas(custo_usd=0.25, tokens_entrada=10, tokens_saida=20, cache_leitura=30, cache_gravacao=40,
+                       passos=50, duracao_ms=60)
+    assert primeira + segunda == Metricas(custo_usd=0.75, tokens_entrada=11, tokens_saida=22, cache_leitura=33,
+                                          cache_gravacao=44, passos=55, duracao_ms=66)
+    assert primeira.passos == 5
+
+
+@pytest.mark.parametrize("objeto", [Metricas(), RegistroRevisao("PROJ-1", "d1", "ok")])
+def test_metricas_e_registro_sao_imutaveis(objeto):
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        objeto.resultado = "x"

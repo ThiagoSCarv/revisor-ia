@@ -164,8 +164,7 @@ class Ciclo:
             self._avisar(pendente, Resultado.FALHA, MSG_FALHA.format(tentativas=TENTATIVAS_AGENTE), preparo,
                          erro.metricas)
             return
-        contexto.metricas.somar(resultado.metricas)
-        contexto.metricas.somar(verificacao.metricas)
+        contexto.metricas = contexto.metricas + resultado.metricas + verificacao.metricas
         contexto.verificacao = verificacao.situacao
         contexto.descartados = verificacao.descartados
         contexto.rebaixados = verificacao.rebaixados

@@ -178,17 +178,15 @@ def executar_agente(config: Configuracao, prompt: str, nome: str, schema_compact
         try:
             estruturada, metricas = interpretar(saida_padrao, validador)
         except TetoPassos as erro:
-            total.somar(erro.metricas)
-            raise TetoPassos(total) from None
+            raise TetoPassos(total + erro.metricas) from None
         except FalhaRevisao as erro:
-            total.somar(erro.metricas)
+            total = total + erro.metricas
             motivo = str(erro)
             if not saida_padrao.strip():
                 motivo = truncar(saida_erro) or motivo
             motivo = f"código {codigo}: {motivo}"
             continue
-        total.somar(metricas)
-        return estruturada, total
+        return estruturada, total + metricas
     raise FalhaRevisao(motivo, total)
 
 

@@ -72,8 +72,7 @@ def calibrar_chamado(chave, git, jira, banco, config, revisar=revisar, verificar
                 except (LimiteUso, ErroDocker):
                     _registrar(banco, chave, preparo, Resultado.FALHA, None, revisado.metricas)
                     raise
-            metricas.somar(revisado.metricas)
-            metricas.somar(verificado.metricas)
+            metricas = metricas + revisado.metricas + verificado.metricas
             resultado, saida = Resultado.CALIBRAGEM, verificado.saida
             extra = {"saida_revisao": revisado.saida, "verificacao": verificado.situacao,
                      "descartados": verificado.descartados, "rebaixados": verificado.rebaixados,

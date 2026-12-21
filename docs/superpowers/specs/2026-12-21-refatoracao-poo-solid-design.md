@@ -23,18 +23,50 @@ TDD (vermelho, verde, refatorar; um ciclo, um comportamento) e as 9 regras:
 8. No máximo duas variáveis de instância por classe com comportamento.
 9. Sem getters e setters: pedir ao objeto a tarefa, não os dados.
 
-As regras 8 e 9 não valem para registros de dados: `dataclass(frozen=True)` cujos métodos sejam só dunders ou conversões com nome `de_*` e `para_*`. Quando uma regra brigar com
-a clareza, segue-se a regra e a troca é explicada no commit.
+As regras 8 e 9 não valem para registros de dados: `dataclass(frozen=True)` cujos métodos sejam só dunders ou
+conversões com nome `de_*` e `para_*`. Quando uma regra brigar com a clareza, segue-se a regra e a troca é explicada no
+commit.
 
 ## Invariantes de toda fatia
 
 - Os casos de teste atuais continuam cobertos. A contagem de `pytest --collect-only -q` nunca cai.
-- `ruff check .` limpo, `mypy` sem erro nos arquivos tocados, `pytest -q` completo e CI verde.
+- `ruff check .` limpo, `mypy` sem erro nos arquivos tocados e `pytest -q` completo. O CI só roda em PR para a `main`,
+  então ele confere a refatoração inteira no PR final.
+- Cada módulo migrado entra em `MODULOS_MIGRADOS` (`tests/test_calistenia.py`) na mesma fatia.
 - A fronteira de confiança não muda: o agente só lê a worktree e não recebe credenciais do Jira ou do repositório.
   Configuração ausente ou inválida continua desligando o serviço. Nenhuma saída de agente é publicada sem passar pela
   conferência de credenciais.
 - Todas as fatias ficam na branch `refatoracao/poo-solid`, uma depois da outra. Cada fatia fecha com revisão de
-  conformidade e de qualidade e com a suíte verde. Um único PR para a `main` é aberto ao fim da fatia 6.
+  conformidade e de qualidade, com a suíte verde e com `git push github refatoracao/poo-solid` como cópia de segurança.
+  Um único PR para a `main` é aberto ao fim da fatia 6.
+
+## Estado
+
+Atualizado em 2026-12-21.
+
+| # | Fatia | Situação | Último commit | Testes |
+|---|---|---|---|---|
+| 0 | Régua | feita e enviada ao GitHub | `41563cd` | 334 |
+| 1 | Domínio | próxima | — | — |
+| 2 a 6 | Agente, Preparo, Publicação, Banco, Ciclo | pendentes | — | — |
+
+Ponto de partida das fatias 1 a 6, medido no fim da fatia 0:
+
+| Módulo | Violações do verificador | Erros do `mypy` |
+|---|---|---|
+| `publicador.py` | 17 | 5 |
+| `preparador.py` | 14 | 5 |
+| `jira.py` | 10 | 6 |
+| `ciclo.py` | 8 | 1 |
+| `calibrar.py`, `revisor.py` | 6 cada | — |
+| `__main__.py`, `verificador.py` | 4 cada | 1 em `verificador.py` |
+| `banco.py` | 3 | 1 |
+| `config.py`, `modelos.py` | 2 cada | — |
+| `vigia.py` | 1 | — |
+| `prompt.py` | — | 1 |
+| **Total** | **77** | **20** |
+
+Uma fatia só termina quando os módulos que ela migrou chegam a zero nas duas colunas.
 
 ## Fatias
 
@@ -51,19 +83,36 @@ a clareza, segue-se a regra e a troca é explicada no commit.
 Estimativa: fatia 0 em cerca de 45 minutos; fatias 1, 3 e 5 em meia sessão cada; fatias 2, 4 e 6 em uma sessão cada.
 
 Cada fatia ganha um plano próprio em `docs/superpowers/plans/`, escrito no início dela, a partir do código como estiver na
-`main` naquele momento.
+branch `refatoracao/poo-solid` naquele momento.
 
-### Fatia 0: régua
+### Fatia 0: régua (feita)
 
-- `CLAUDE.md` na raiz com o propósito do serviço, os comandos de verificação, TDD, as 9 regras com a exceção, as
-  convenções (português com acentos; commit `<área>: <comportamento novo>`) e a fronteira de confiança.
-- `tests/test_calistenia.py` lê com `ast` os módulos listados em `MODULOS_MIGRADOS` e acusa:
-  - função ou método com mais de 15 linhas;
+Plano: `docs/superpowers/plans/2026-12-21-refatoracao-poo-fatia-0-regua.md`. Nenhum arquivo de `revisor_ia/` mudou.
+
+- **`mypy.ini`:** `.venv/bin/mypy` roda sem argumentos e checa `revisor_ia`, com `warn_return_any` e
+  `check_untyped_defs`. Com essas opções o código antigo acusa 20 erros, 10 deles `[no-any-return]`.
+- **`CLAUDE.md`:** propósito do serviço, comandos de verificação, TDD, as 9 regras com a exceção, convenções e fronteira de
+  confiança.
+- **`tests/calistenia.py`:** verificador com `ast` que devolve uma lista de `Violacao(linha, regra)`. Ele acusa:
+  - função ou método com mais de 15 linhas, da linha do `def` à última (os decoradores não contam);
   - classe com mais de 50 linhas;
-  - qualquer `else` (inclusive em `for`, `while` e `try`);
-  - mais de um nível de indentação de bloco dentro de uma função;
-  - classe que não é `dataclass(frozen=True)` atribuindo mais de 2 atributos distintos em `self`.
-  A lista começa vazia e cada fatia adiciona os módulos que migrou. As regras 3, 5, 6 e 9 ficam na revisão de cada fatia.
+  - `else` em `if`, `for`, `while` e `try`, inclusive `elif`. O ternário `a if c else b` é permitido;
+  - mais de um nível de bloco (`if`, `for`, `while`, `with`, `try`, `match`) dentro de uma função, contando o corpo do
+    `except`, do `finally` e de cada `case`. Uma função aninhada é conferida à parte;
+  - mais de 2 atributos de instância. Conta todo `self.<nome>` gravado (`ast.Store`) nos métodos da própria classe,
+    inclusive por desempacotamento, `for` e `with`. Numa `dataclass`, conta também os campos anotados no corpo, menos os
+    `ClassVar`. Classe aninhada conta à parte.
+- **Isenção da regra 8:** vale para `@dataclass(frozen=True)` ou `@dataclasses.dataclass(frozen=True)` cujos métodos
+  sejam todos dunders ou tenham nome `de_*` ou `para_*`. Uma dataclass frozen com `executar()`, `@property` ou
+  `@staticmethod` de outro nome é acusada.
+- **Limitações:** a docstring registra que o verificador não reconhece alias de `dataclass`, que aceita só `frozen=True`
+  literal e que conta atributos só pelo nome `self`. A revisão achou mais duas, sem efeito prático hoje: um `ClassVar`
+  escrito como string (`X: "ClassVar[int]"`) conta como campo, e uma classe definida dentro de um método soma os
+  atributos dela na classe externa.
+- **`tests/test_calistenia.py`:** 43 testes do verificador, contando as parametrizações, e `test_modulo_migrado_segue_as_regras`
+  para cada item de `MODULOS_MIGRADOS`. A lista começa com o próprio `tests/calistenia.py`, que segue as regras.
+  Os testes matam os mutantes de cada ramo do verificador. As duas rodadas de revisão de qualidade exigiram isso.
+- As regras 3, 5, 6 e 9 ficam na revisão de cada fatia.
 
 ### Fatia 1: domínio
 

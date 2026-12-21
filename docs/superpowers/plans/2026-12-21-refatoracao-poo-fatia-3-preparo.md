@@ -383,7 +383,7 @@ from revisor_ia.preparador import ErroGit
 Em `tests/test_preparador.py`:
 - abaixo de `from revisor_ia import preparador`, acrescente
   `from revisor_ia.erros import BranchAmbigua, BranchNaoEncontrada`;
-- troque as 4 ocorrências de `preparador.BranchNaoEncontrada` por `BranchNaoEncontrada`;
+- troque as 3 ocorrências de `preparador.BranchNaoEncontrada` por `BranchNaoEncontrada`;
 - troque a ocorrência de `preparador.BranchAmbigua` por `BranchAmbigua`.
 
 Sem isso, os 5 testes quebram na Tarefa 5, quando `preparador.py` deixa de importar as exceções.

@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 
 from .config import PADRAO_CHAVE, PREFIXO_AGENTE
+from .constantes import Gravidade
 
 
 class ChaveInvalida(ValueError):
@@ -21,3 +22,22 @@ class ChaveChamado:
 
     def __str__(self) -> str:
         return self.texto
+
+
+@dataclass(frozen=True)
+class Achado:
+    gravidade: Gravidade
+    arquivo: str
+    linha: int
+    problema: str
+    cenario: str
+    sugestao: str
+
+    @classmethod
+    def de_dict(cls, dados: dict) -> "Achado":
+        return cls(Gravidade(dados["gravidade"]), dados["arquivo"], dados["linha"], dados["problema"],
+                   dados["cenario"], dados["sugestao"])
+
+    def para_dict(self) -> dict:
+        return {"gravidade": self.gravidade.value, "arquivo": self.arquivo, "linha": self.linha,
+                "problema": self.problema, "cenario": self.cenario, "sugestao": self.sugestao}

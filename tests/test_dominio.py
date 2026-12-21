@@ -11,7 +11,7 @@ def test_chave_valida_gera_o_nome_do_agente():
 
 
 def test_nome_do_agente_aceita_o_papel_antes_da_chave():
-    assert ChaveChamado("PROJ-50").nome_do_agente(7, "calibragem-") == "revisor-agente-calibragem-proj-50-7"
+    assert ChaveChamado("PROJ-50").nome_do_agente(7, "calibragem") == "revisor-agente-calibragem-proj-50-7"
 
 
 @pytest.mark.parametrize("texto", ["proj-1", "AB_C-1", "PROJ", "../x", "PROJ-1 ", "P-1"])
@@ -64,7 +64,9 @@ def test_rebaixa_so_o_grave_sem_arquivo_linha_ou_cenario():
 
 def test_alvos_da_verificacao_sao_as_posicoes_dos_graves_e_medios():
     achados = Achados.de_lista([achado("baixo"), achado("grave"), achado("baixo"), achado("medio")])
-    assert achados.alvos_da_verificacao() == (1, 3)
+    numerados = achados.para_verificacao()
+    assert [(numero, dados["gravidade"]) for numero, dados in numerados] == [(0, "grave"), (1, "medio")]
+    assert len(achados.verificaveis()) == 2
 
 
 def test_verificaveis_mantem_graves_e_medios_na_ordem():
@@ -74,7 +76,7 @@ def test_verificaveis_mantem_graves_e_medios_na_ordem():
 
 def test_para_verificacao_numera_os_alvos_em_ordem():
     achados = Achados.de_lista([achado("baixo"), achado("grave", problema="g"), achado("medio", problema="m")])
-    numerados = achados.para_verificacao((1, 2))
+    numerados = achados.para_verificacao()
     assert [(numero, dados["problema"]) for numero, dados in numerados] == [(0, "g"), (1, "m")]
 
 
@@ -98,11 +100,15 @@ def test_alvo_sem_veredito_vale_plausivel():
 
 
 def test_fora_dos_alvos_o_achado_fica_como_esta():
-    assert vereditos((0, "refutado")).do_alvo(None) is Veredito.CONFIRMADO
+    achados = Achados.de_lista([achado("baixo", problema="b"), achado("grave", problema="g")])
+    desfecho = achados.aplicar(vereditos((0, "refutado")))
+    assert [(item.problema, item.gravidade) for item in desfecho.achados] == [("b", "baixo")]
+    assert desfecho.descartados == 1
 
 
 @pytest.mark.parametrize("itens, esperado", [
     (((0, "refutado"), (0, "confirmado")), Veredito.PLAUSIVEL),
+    (((0, "refutado"), (0, "plausivel")), Veredito.PLAUSIVEL),
     (((0, "refutado"), (0, "refutado")), Veredito.REFUTADO),
     (((0, "plausivel"), (0, "confirmado"), (0, "confirmado")), Veredito.PLAUSIVEL),
 ])
@@ -110,17 +116,16 @@ def test_veredito_repetido(itens, esperado):
     assert vereditos(*itens).do_alvo(0) is esperado
 
 
-def test_cobre_so_com_todos_os_indices_no_intervalo():
-    assert vereditos((0, "refutado"), (1, "confirmado")).cobre(2)
-    assert not vereditos((0, "refutado"), (2, "confirmado")).cobre(2)
-    assert vereditos().cobre(0)
+def test_todos_os_indices_no_intervalo():
+    assert vereditos((0, "refutado"), (1, "confirmado")).todos_no_intervalo(2)
+    assert not vereditos((0, "refutado"), (2, "confirmado")).todos_no_intervalo(2)
+    assert vereditos().todos_no_intervalo(0)
 
 
 def test_aplicar_descarta_refutado_rebaixa_grave_plausivel_e_mantem_o_resto():
     achados = Achados.de_lista([achado("grave", problema="g-confirmado"), achado("baixo", problema="b"),
                                 achado("grave", problema="g-plausivel"), achado("medio", problema="m-refutado")])
-    alvos = achados.alvos_da_verificacao()
-    desfecho = achados.aplicar(vereditos((0, "confirmado"), (1, "plausivel"), (2, "refutado")), alvos)
+    desfecho = achados.aplicar(vereditos((0, "confirmado"), (1, "plausivel"), (2, "refutado")))
     assert [(item.problema, item.gravidade) for item in desfecho.achados] == \
            [("g-confirmado", "grave"), ("b", "baixo"), ("g-plausivel", "medio")]
     assert (desfecho.descartados, desfecho.rebaixados) == (1, 1)
@@ -128,12 +133,23 @@ def test_aplicar_descarta_refutado_rebaixa_grave_plausivel_e_mantem_o_resto():
 
 def test_aplicar_medio_plausivel_continua_medio_e_nao_conta_rebaixado():
     achados = Achados.de_lista([achado("medio")])
-    desfecho = achados.aplicar(vereditos((0, "plausivel")), (0,))
+    desfecho = achados.aplicar(vereditos((0, "plausivel")))
     assert desfecho == DesfechoDaVerificacao(achados, 0, 0)
 
 
+def test_aplicar_ignora_veredito_de_indice_fora_do_intervalo():
+    desfecho = Achados.de_lista([achado("grave")]).aplicar(vereditos((5, "refutado")))
+    assert gravidades(desfecho.achados) == ["medio"]
+    assert (desfecho.descartados, desfecho.rebaixados) == (0, 1)
+
+
+def test_aplicar_sem_alvos_devolve_a_mesma_colecao():
+    achados = Achados.de_lista([achado("baixo"), achado("baixo", problema="outro")])
+    assert achados.aplicar(vereditos()) == DesfechoDaVerificacao(achados, 0, 0)
+
+
 def test_aplicar_grave_refutado_conta_como_descartado():
-    desfecho = Achados.de_lista([achado("grave")]).aplicar(vereditos((0, "refutado")), (0,))
+    desfecho = Achados.de_lista([achado("grave")]).aplicar(vereditos((0, "refutado")))
     assert desfecho == DesfechoDaVerificacao(Achados(), 1, 0)
 
 
@@ -151,6 +167,7 @@ def test_saida_com_achados_na_primeira_chave_mantem_a_posicao():
 def test_saida_sabe_se_tem_grave():
     assert SaidaRevisao.de_dict(saida([achado("medio"), achado("grave")])).tem_grave()
     assert not SaidaRevisao.de_dict(saida([achado("medio")])).tem_grave()
+    assert not SaidaRevisao.de_dict(saida([])).tem_grave()
 
 
 def test_com_achados_troca_so_os_achados():

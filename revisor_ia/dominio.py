@@ -20,7 +20,8 @@ class ChaveChamado:
             raise ChaveInvalida(self.texto)
 
     def nome_do_agente(self, carimbo: int, papel: str = "") -> str:
-        return f"{PREFIXO_AGENTE}{papel}{self.texto.lower()}-{carimbo}"
+        prefixo = f"{PREFIXO_AGENTE}{papel}-" if papel else PREFIXO_AGENTE
+        return f"{prefixo}{self.texto.lower()}-{carimbo}"
 
     def __str__(self) -> str:
         return self.texto
@@ -68,12 +69,10 @@ class Vereditos:
             por_indice[indice] = _combinado(por_indice.get(indice), Veredito(verificacao["veredito"]))
         return cls(por_indice)
 
-    def cobre(self, quantidade: int) -> bool:
+    def todos_no_intervalo(self, quantidade: int) -> bool:
         return all(indice in range(quantidade) for indice in self._por_indice)
 
-    def do_alvo(self, numero: int | None) -> Veredito:
-        if numero is None:
-            return Veredito.CONFIRMADO
+    def do_alvo(self, numero: int) -> Veredito:
         return self._por_indice.get(numero, Veredito.PLAUSIVEL)
 
 
@@ -81,52 +80,62 @@ def _combinado(anterior: Veredito | None, novo: Veredito) -> Veredito:
     return novo if anterior in (None, novo) else Veredito.PLAUSIVEL
 
 
+def _verificavel(achado: Achado) -> bool:
+    return achado.gravidade in GRAVIDADES_VERIFICADAS
+
+
 @dataclass(frozen=True)
 class Achados:
-    itens: tuple[Achado, ...] = ()
+    _itens: tuple[Achado, ...] = ()
 
     @classmethod
     def de_lista(cls, dados: list[dict]) -> "Achados":
         return cls(tuple(Achado.de_dict(item) for item in dados))
 
     def para_lista(self) -> list[dict]:
-        return [achado.para_dict() for achado in self.itens]
+        return [achado.para_dict() for achado in self._itens]
 
-    def para_verificacao(self, alvos: tuple[int, ...]) -> list[tuple[int, dict]]:
-        return [(numero, self.itens[posicao].para_dict()) for numero, posicao in enumerate(alvos)]
+    def para_verificacao(self) -> list[tuple[int, dict]]:
+        return [(numero, self._itens[posicao].para_dict()) for numero, posicao in enumerate(self._alvos())]
 
     def __len__(self) -> int:
-        return len(self.itens)
+        return len(self._itens)
 
     def __iter__(self) -> Iterator[Achado]:
-        return iter(self.itens)
+        return iter(self._itens)
 
     def de_gravidade(self, gravidade: Gravidade) -> "Achados":
-        return Achados(tuple(achado for achado in self.itens if achado.gravidade == gravidade))
+        return Achados(tuple(achado for achado in self._itens if achado.gravidade == gravidade))
 
     def verificaveis(self) -> "Achados":
-        return Achados(tuple(achado for achado in self.itens if achado.gravidade in GRAVIDADES_VERIFICADAS))
+        return Achados(tuple(achado for achado in self._itens if _verificavel(achado)))
 
-    def alvos_da_verificacao(self) -> tuple[int, ...]:
-        return tuple(posicao for posicao, achado in enumerate(self.itens)
-                     if achado.gravidade in GRAVIDADES_VERIFICADAS)
+    def _alvos(self) -> tuple[int, ...]:
+        return tuple(posicao for posicao, achado in enumerate(self._itens) if _verificavel(achado))
 
     def com_graves_rebaixados(self) -> "Achados":
-        return Achados(tuple(_rebaixado(a) if a.gravidade == Gravidade.GRAVE else a for a in self.itens))
+        return Achados(tuple(_rebaixado(achado) if achado.gravidade == Gravidade.GRAVE else achado
+                             for achado in self._itens))
 
     def com_graves_sem_prova_rebaixados(self) -> "Achados":
-        return Achados(tuple(_rebaixado(a) if _grave_sem_prova(a) else a for a in self.itens))
+        return Achados(tuple(_rebaixado(achado) if _grave_sem_prova(achado) else achado
+                             for achado in self._itens))
 
-    def aplicar(self, vereditos: Vereditos, alvos: tuple[int, ...]) -> "DesfechoDaVerificacao":
-        numero_de = {posicao: numero for numero, posicao in enumerate(alvos)}
-        julgados = [(achado, vereditos.do_alvo(numero_de.get(posicao))) for posicao, achado in enumerate(self.itens)]
+    def aplicar(self, vereditos: Vereditos) -> "DesfechoDaVerificacao":
+        numero_de = {posicao: numero for numero, posicao in enumerate(self._alvos())}
+        sentencas = [_veredito_da_posicao(vereditos, numero_de, posicao) for posicao in range(len(self._itens))]
+        julgados = list(zip(self._itens, sentencas, strict=True))
         mantidos = [_julgado(achado, veredito) for achado, veredito in julgados if veredito != Veredito.REFUTADO]
         resultantes = Achados(tuple(achado for achado, _ in mantidos))
         rebaixados = sum(rebaixou for _, rebaixou in mantidos)
         return DesfechoDaVerificacao(resultantes, len(julgados) - len(mantidos), rebaixados)
 
 
-def _julgado(achado: Achado, veredito: Veredito) -> tuple[Achado, bool]:
+def _veredito_da_posicao(vereditos: Vereditos, numero_de: dict[int, int], posicao: int) -> Veredito | None:
+    return vereditos.do_alvo(numero_de[posicao]) if posicao in numero_de else None
+
+
+def _julgado(achado: Achado, veredito: Veredito | None) -> tuple[Achado, bool]:
     rebaixa = veredito == Veredito.PLAUSIVEL and achado.gravidade == Gravidade.GRAVE
     return (_rebaixado(achado) if rebaixa else achado), rebaixa
 

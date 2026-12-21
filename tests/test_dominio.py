@@ -2,7 +2,7 @@ import pytest
 from conftest import achado
 
 from revisor_ia.constantes import Gravidade, Veredito
-from revisor_ia.dominio import Achado, Achados, ChaveChamado, ChaveInvalida, Vereditos
+from revisor_ia.dominio import Achado, Achados, ChaveChamado, ChaveInvalida, DesfechoDaVerificacao, Vereditos
 
 
 def test_chave_valida_gera_o_nome_do_agente():
@@ -113,3 +113,24 @@ def test_cobre_so_com_todos_os_indices_no_intervalo():
     assert vereditos((0, "refutado"), (1, "confirmado")).cobre(2)
     assert not vereditos((0, "refutado"), (2, "confirmado")).cobre(2)
     assert vereditos().cobre(0)
+
+
+def test_aplicar_descarta_refutado_rebaixa_grave_plausivel_e_mantem_o_resto():
+    achados = Achados.de_lista([achado("grave", problema="g-confirmado"), achado("baixo", problema="b"),
+                                achado("grave", problema="g-plausivel"), achado("medio", problema="m-refutado")])
+    alvos = achados.alvos_da_verificacao()
+    desfecho = achados.aplicar(vereditos((0, "confirmado"), (1, "plausivel"), (2, "refutado")), alvos)
+    assert [(item.problema, item.gravidade) for item in desfecho.achados] == \
+           [("g-confirmado", "grave"), ("b", "baixo"), ("g-plausivel", "medio")]
+    assert (desfecho.descartados, desfecho.rebaixados) == (1, 1)
+
+
+def test_aplicar_medio_plausivel_continua_medio_e_nao_conta_rebaixado():
+    achados = Achados.de_lista([achado("medio")])
+    desfecho = achados.aplicar(vereditos((0, "plausivel")), (0,))
+    assert desfecho == DesfechoDaVerificacao(achados, 0, 0)
+
+
+def test_aplicar_grave_refutado_conta_como_descartado():
+    desfecho = Achados.de_lista([achado("grave")]).aplicar(vereditos((0, "refutado")), (0,))
+    assert desfecho == DesfechoDaVerificacao(Achados(), 1, 0)

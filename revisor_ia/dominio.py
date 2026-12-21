@@ -115,3 +115,23 @@ class Achados:
 
     def com_graves_sem_prova_rebaixados(self) -> "Achados":
         return Achados(tuple(_rebaixado(a) if _grave_sem_prova(a) else a for a in self.itens))
+
+    def aplicar(self, vereditos: Vereditos, alvos: tuple[int, ...]) -> "DesfechoDaVerificacao":
+        numero_de = {posicao: numero for numero, posicao in enumerate(alvos)}
+        julgados = [(achado, vereditos.do_alvo(numero_de.get(posicao))) for posicao, achado in enumerate(self.itens)]
+        mantidos = [_julgado(achado, veredito) for achado, veredito in julgados if veredito != Veredito.REFUTADO]
+        resultantes = Achados(tuple(achado for achado, _ in mantidos))
+        rebaixados = sum(rebaixou for _, rebaixou in mantidos)
+        return DesfechoDaVerificacao(resultantes, len(julgados) - len(mantidos), rebaixados)
+
+
+def _julgado(achado: Achado, veredito: Veredito) -> tuple[Achado, bool]:
+    rebaixa = veredito == Veredito.PLAUSIVEL and achado.gravidade == Gravidade.GRAVE
+    return (_rebaixado(achado) if rebaixa else achado), rebaixa
+
+
+@dataclass(frozen=True)
+class DesfechoDaVerificacao:
+    achados: Achados
+    descartados: int
+    rebaixados: int

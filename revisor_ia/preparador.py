@@ -40,7 +40,7 @@ class Preparador:
     def preparar(self, chave: str, anterior: RevisaoAnterior | None, limite: int = LIMITE_DIFF_CARACTERES,
                  base_forcada: str | None = None) -> Preparo:
         escolhida = EscolhaDeBranch(self._git).escolher(chave)
-        merge_base = base_forcada or self._git("merge-base", "origin/master", escolhida.head).strip()
+        merge_base = base_forcada or self._git.linha("merge-base", "origin/master", escolhida.head)
         diff = DiffDaBranch(self._git)
         branch_inteira = diff.arquivos(f"{merge_base}..{escolhida.head}")
         base_incremento = self._base_incremento(anterior, escolhida.head, merge_base)
@@ -54,16 +54,15 @@ class Preparador:
     def base_mesclada(self, head: str) -> str | None:
         merges = self._git("rev-list", "--ancestry-path", "--merges", f"{head}..origin/master").split()
         entrada = next((merge for merge in reversed(merges) if self._fora_do_pai(head, merge)), None)
-        return None if entrada is None else self._git("merge-base", f"{entrada}^1", head).strip()
+        return None if entrada is None else self._git.linha("merge-base", f"{entrada}^1", head)
 
     def _base_incremento(self, anterior: RevisaoAnterior | None, head: str, merge_base: str) -> str | None:
         if anterior is None or not anterior.commit or anterior.merge_base != merge_base:
             return None
-        ancestral = self._git.codigo("merge-base", "--is-ancestor", anterior.commit, head) == 0
-        return anterior.commit if ancestral else None
+        return anterior.commit if self._git.eh_ancestral(anterior.commit, head) else None
 
     def _fora_do_pai(self, head: str, merge: str) -> bool:
-        return self._git.codigo("merge-base", "--is-ancestor", head, f"{merge}^1") != 0
+        return not self._git.eh_ancestral(head, f"{merge}^1")
 
 
 def preparar(git: Git, chave: str, anterior: RevisaoAnterior | None, segredos: tuple[str, ...] = ()) -> Preparo:

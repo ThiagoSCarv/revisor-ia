@@ -36,6 +36,12 @@ class Git:
     def __call__(self, *args: str) -> str:
         return cast(str, self._exigir(args))
 
+    def linha(self, *args: str) -> str:
+        return self(*args).strip()
+
+    def eh_ancestral(self, commit: str, de: str) -> bool:
+        return self.codigo("merge-base", "--is-ancestor", commit, de) == 0
+
     def bytes(self, *args: str) -> bytes:
         return cast(bytes, self._exigir(args, texto=False))
 

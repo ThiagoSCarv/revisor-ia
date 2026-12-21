@@ -34,8 +34,8 @@ class EscolhaDeBranch:
             raise BranchAmbigua([_curto(candidata) for candidata in abertas])
         escolhida = abertas[0] if abertas else candidatas[0]
         ignoradas = [_curto(candidata) for candidata in candidatas if candidata is not escolhida]
-        head = self._git("rev-parse", f"refs/remotes/{escolhida.nome}")
-        return BranchEscolhida(_curto(escolhida), ignoradas, head.strip())
+        head = self._git.linha("rev-parse", f"refs/remotes/{escolhida.nome}")
+        return BranchEscolhida(_curto(escolhida), ignoradas, head)
 
     def _candidatas(self, chave: str) -> list[Candidata]:
         if not PADRAO_CHAVE.fullmatch(chave):
@@ -49,8 +49,7 @@ class EscolhaDeBranch:
         return candidatas
 
     def _aberta(self, candidata: Candidata) -> bool:
-        return self._git.codigo("merge-base", "--is-ancestor", f"refs/remotes/{candidata.nome}",
-                                "origin/master") != 0
+        return not self._git.eh_ancestral(f"refs/remotes/{candidata.nome}", "origin/master")
 
 
 def _candidata(padrao: re.Pattern[str], linha: str) -> Candidata | None:

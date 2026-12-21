@@ -38,6 +38,22 @@ def test_git_le_texto_com_quebra_de_linha_universal_e_bytes_sem_mexer(tmp_path):
     assert repo.git.bytes("show", "origin/master:crlf.txt") == b"um\r\ndois\r\n"
 
 
+def test_linha_devolve_a_saida_sem_a_quebra_de_linha(tmp_path):
+    repo = RepoTeste(tmp_path)
+    assert repo.git.linha("rev-parse", "origin/master") == repo.head("master")
+
+
+def test_eh_ancestral_diz_se_o_commit_esta_no_historico_do_outro(tmp_path):
+    repo = RepoTeste(tmp_path)
+    repo.branch("feature/PROJ-1")
+    repo.escrever("src/B.java", "class B {}\n")
+    repo.commit("avança")
+    repo.master()
+    repo.buscar()
+    assert repo.git.eh_ancestral(repo.head("master"), "origin/feature/PROJ-1") is True
+    assert repo.git.eh_ancestral(repo.head("feature/PROJ-1"), "origin/master") is False
+
+
 def test_ambiente_git_leva_o_token_no_cabecalho():
     assert ambiente_git("t0k3n") == {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.extraHeader",
                                      "GIT_CONFIG_VALUE_0": "Authorization: Bearer t0k3n"}

@@ -1,8 +1,8 @@
 import pytest
 from conftest import achado
 
-from revisor_ia.constantes import Gravidade
-from revisor_ia.dominio import Achado, Achados, ChaveChamado, ChaveInvalida
+from revisor_ia.constantes import Gravidade, Veredito
+from revisor_ia.dominio import Achado, Achados, ChaveChamado, ChaveInvalida, Vereditos
 
 
 def test_chave_valida_gera_o_nome_do_agente():
@@ -81,3 +81,35 @@ def test_achados_nao_mudam_quando_rebaixados():
     achados = Achados.de_lista([achado("grave")])
     achados.com_graves_rebaixados()
     assert gravidades(achados) == ["grave"]
+
+
+def vereditos(*itens):
+    return Vereditos.de_verificacoes([{"indice": indice, "veredito": veredito, "motivo": "src/A.java:10"}
+                                      for indice, veredito in itens])
+
+
+def test_veredito_do_alvo_e_o_do_agente():
+    assert vereditos((0, "refutado")).do_alvo(0) is Veredito.REFUTADO
+
+
+def test_alvo_sem_veredito_vale_plausivel():
+    assert vereditos().do_alvo(0) is Veredito.PLAUSIVEL
+
+
+def test_fora_dos_alvos_o_achado_fica_como_esta():
+    assert vereditos((0, "refutado")).do_alvo(None) is Veredito.CONFIRMADO
+
+
+@pytest.mark.parametrize("itens, esperado", [
+    (((0, "refutado"), (0, "confirmado")), Veredito.PLAUSIVEL),
+    (((0, "refutado"), (0, "refutado")), Veredito.REFUTADO),
+    (((0, "plausivel"), (0, "confirmado"), (0, "confirmado")), Veredito.PLAUSIVEL),
+])
+def test_veredito_repetido(itens, esperado):
+    assert vereditos(*itens).do_alvo(0) is esperado
+
+
+def test_cobre_so_com_todos_os_indices_no_intervalo():
+    assert vereditos((0, "refutado"), (1, "confirmado")).cobre(2)
+    assert not vereditos((0, "refutado"), (2, "confirmado")).cobre(2)
+    assert vereditos().cobre(0)

@@ -42,4 +42,10 @@ class SituacaoVerificacao(StrEnum):
     NAO_RODOU = "nao_rodou"
 
 
+class Veredito(StrEnum):
+    CONFIRMADO = "confirmado"
+    PLAUSIVEL = "plausivel"
+    REFUTADO = "refutado"
+
+
 GRAVIDADES_VERIFICADAS = (Gravidade.GRAVE, Gravidade.MEDIO)

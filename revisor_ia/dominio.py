@@ -3,7 +3,7 @@ from dataclasses import dataclass, replace
 from typing import Iterator
 
 from .config import PADRAO_CHAVE, PREFIXO_AGENTE
-from .constantes import GRAVIDADES_VERIFICADAS, Gravidade
+from .constantes import GRAVIDADES_VERIFICADAS, Gravidade, Veredito
 
 
 class ChaveInvalida(ValueError):
@@ -51,6 +51,33 @@ def _rebaixado(achado: Achado) -> Achado:
 def _grave_sem_prova(achado: Achado) -> bool:
     provado = bool(achado.arquivo.strip() and achado.linha > 0 and achado.cenario.strip())
     return achado.gravidade == Gravidade.GRAVE and not provado
+
+
+class Vereditos:
+    """Vereditos do agente por índice de alvo. Fora dos alvos, o achado fica como está."""
+
+    def __init__(self, por_indice: dict[int, Veredito]):
+        self._por_indice = dict(por_indice)
+
+    @classmethod
+    def de_verificacoes(cls, verificacoes: list[dict]) -> "Vereditos":
+        por_indice: dict[int, Veredito] = {}
+        for verificacao in verificacoes:
+            indice = verificacao["indice"]
+            por_indice[indice] = _combinado(por_indice.get(indice), Veredito(verificacao["veredito"]))
+        return cls(por_indice)
+
+    def cobre(self, quantidade: int) -> bool:
+        return all(indice in range(quantidade) for indice in self._por_indice)
+
+    def do_alvo(self, numero: int | None) -> Veredito:
+        if numero is None:
+            return Veredito.CONFIRMADO
+        return self._por_indice.get(numero, Veredito.PLAUSIVEL)
+
+
+def _combinado(anterior: Veredito | None, novo: Veredito) -> Veredito:
+    return novo if anterior in (None, novo) else Veredito.PLAUSIVEL
 
 
 @dataclass(frozen=True)

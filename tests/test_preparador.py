@@ -176,20 +176,6 @@ def test_worktree_nao_tem_arquivo_de_segredo(tmp_path):
         assert (caminho / "src/A.java").exists()
 
 
-@pytest.mark.parametrize("caminho", ["deploy/prod/secret.yaml", "config/app.properties", "docs/senhas.txt"])
-def test_eh_segredo(caminho):
-    assert preparador.eh_segredo(caminho, SEGREDOS)
-
-
-@pytest.mark.parametrize("caminho", ["src/A.java", "config/outro.properties"])
-def test_nao_eh_segredo(caminho):
-    assert not preparador.eh_segredo(caminho, SEGREDOS)
-
-
-def test_sem_padroes_nada_eh_segredo():
-    assert not preparador.eh_segredo("config/app.properties", ())
-
-
 def test_diff_so_com_arquivos_fora_da_revisao_fica_vazio(tmp_path):
     repo = com_branch(tmp_path, "feature/PROJ-14", {"package-lock.json": "{}\n"})
     preparo = preparador.preparar(repo.git, "PROJ-14", None)

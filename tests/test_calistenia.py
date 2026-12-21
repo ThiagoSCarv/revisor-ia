@@ -18,6 +18,7 @@ MODULOS_MIGRADOS = (
     "revisor_ia/revisor.py",
     "revisor_ia/verificador.py",
     "revisor_ia/git.py",
+    "revisor_ia/segredos.py",
 )
 
 

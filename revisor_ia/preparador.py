@@ -1,4 +1,3 @@
-import fnmatch
 import os
 import re
 import shutil
@@ -9,6 +8,7 @@ from .config import DIR_WORKTREE, LIMITE_DIFF_CARACTERES, PADRAO_CHAVE
 from .erros import BranchAmbigua, BranchNaoEncontrada
 from .git import ErroGit, Git
 from .modelos import RevisaoAnterior
+from .segredos import Segredos
 from .constantes import Modo
 
 PREFIXOS = ("feature", "bugfix", "hotfix")
@@ -19,10 +19,6 @@ MARCA_FORA = "  [fora do diff enviado: leia com Read]"
 MARCA_FORA_DA_REVISAO = " [fora da revisão: binário ou gerado]"
 ARQUIVOS_CONFIG_AGENTE = {"CLAUDE.md", "CLAUDE.local.md", ".mcp.json", "AGENTS.md"}
 PASTA_CONFIG_AGENTE = ".claude"
-
-
-def eh_segredo(caminho: str, padroes: tuple[str, ...]) -> bool:
-    return any(fnmatch.fnmatchcase(caminho, padrao) for padrao in padroes)
 
 
 @dataclass(frozen=True)
@@ -38,7 +34,7 @@ class ArquivoDiff:
 
     def fora_da_revisao(self, segredos: tuple[str, ...] = ()) -> bool:
         nome = os.path.basename(self.caminho)
-        return (self.binario or eh_segredo(self.caminho, segredos) or nome in NOMES_FORA_DA_REVISAO
+        return (self.binario or Segredos(segredos).cobre(self.caminho) or nome in NOMES_FORA_DA_REVISAO
                 or nome.endswith(EXTENSOES_FORA_DA_REVISAO))
 
 
@@ -211,7 +207,7 @@ def remover_segredos(caminho: str, segredos: tuple[str, ...]) -> None:
     for raiz, _, arquivos in os.walk(caminho):
         for nome in arquivos:
             destino = os.path.join(raiz, nome)
-            if eh_segredo(os.path.relpath(destino, caminho).replace(os.sep, "/"), segredos):
+            if Segredos(segredos).cobre(os.path.relpath(destino, caminho).replace(os.sep, "/")):
                 os.unlink(destino)
 
 

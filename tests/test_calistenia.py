@@ -1,8 +1,12 @@
 import textwrap
+from pathlib import Path
 
 import pytest
 
-from calistenia import violacoes
+from calistenia import violacoes, violacoes_do_arquivo
+
+RAIZ = Path(__file__).resolve().parent.parent
+MODULOS_MIGRADOS = ("tests/calistenia.py",)
 
 
 def _codigo(texto: str) -> str:
@@ -129,3 +133,8 @@ def test_dataclass_mutavel_entra_no_limite_de_atributos():
             c: int
     """)
     assert _regras(codigo) == ["classe Registro com 3 atributos: a, b, c"]
+
+
+@pytest.mark.parametrize("modulo", MODULOS_MIGRADOS)
+def test_modulo_migrado_segue_as_regras(modulo):
+    assert violacoes_do_arquivo(RAIZ / modulo) == []

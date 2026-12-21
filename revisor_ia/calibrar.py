@@ -16,7 +16,7 @@ from .modelos import Metricas, RegistroRevisao
 from .prompt import montar_prompt
 from .publicador import credencial_vazada
 from .agente import remover_orfaos
-from .erros import ErroDocker, FalhaRevisao, LimiteUso, TetoPassos
+from .erros import BranchAmbigua, BranchNaoEncontrada, ErroDocker, FalhaRevisao, LimiteUso, TetoPassos
 from .revisor import revisar
 from .verificador import verificar
 from .constantes import Modo, Resultado
@@ -101,9 +101,9 @@ def calibrar_lote(chaves, git, jira, banco, config, calibrar=calibrar_chamado) -
     for chave in chaves:
         try:
             print(f"{chave}: {calibrar(chave, git, jira, banco, config)}")
-        except preparador.BranchNaoEncontrada:
+        except BranchNaoEncontrada:
             print(f"{chave}: branch não encontrada")
-        except preparador.BranchAmbigua as erro:
+        except BranchAmbigua as erro:
             print(f"{chave}: mais de uma branch ({erro})")
         except (ErroJira, preparador.ErroGit) as erro:
             print(f"{chave}: falhou ({type(erro).__name__})")

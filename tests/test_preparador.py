@@ -5,6 +5,7 @@ import pytest
 
 from conftest import RepoTeste, _git, saida_revisao
 from revisor_ia import preparador
+from revisor_ia.erros import BranchAmbigua, BranchNaoEncontrada
 from revisor_ia.modelos import RevisaoAnterior
 
 SEGREDOS = ("config/app.properties", "deploy/*/secret.yaml", "docs/senhas.txt")
@@ -47,13 +48,13 @@ def test_acha_a_branch_dos_tres_prefixos(tmp_path, prefixo):
 def test_branch_inexistente(tmp_path):
     repo = RepoTeste(tmp_path)
     repo.buscar()
-    with pytest.raises(preparador.BranchNaoEncontrada):
+    with pytest.raises(BranchNaoEncontrada):
         preparador.preparar(repo.git, "PROJ-10", None)
 
 
 def test_chave_nao_casa_com_chave_mais_longa(tmp_path):
     repo = com_branch(tmp_path, "feature/PROJ-100", {"src/B.java": "class B {}\n"})
-    with pytest.raises(preparador.BranchNaoEncontrada):
+    with pytest.raises(BranchNaoEncontrada):
         preparador.preparar(repo.git, "PROJ-10", None)
 
 
@@ -118,7 +119,7 @@ def test_duas_branches_nao_mescladas_levantam_branch_ambigua(tmp_path):
     repo.commit("g", data="2099-01-01T10:00:00")
     repo.master()
     repo.buscar()
-    with pytest.raises(preparador.BranchAmbigua) as erro:
+    with pytest.raises(BranchAmbigua) as erro:
         preparador.preparar(repo.git, "PROJ-61", None)
     assert sorted(erro.value.branches) == ["bugfix/PROJ-61-x", "feature/PROJ-61"]
 
@@ -265,7 +266,7 @@ def test_tag_com_nome_de_branch_remota_nao_atrapalha(tmp_path):
 @pytest.mark.parametrize("chave", ["", "PROJ"])
 def test_chave_invalida_nao_acha_branch(tmp_path, chave):
     repo = com_branch(tmp_path, "feature/PROJ-20", {"src/B.java": "class B {}\n"})
-    with pytest.raises(preparador.BranchNaoEncontrada):
+    with pytest.raises(BranchNaoEncontrada):
         preparador.preparar(repo.git, chave, None)
 
 

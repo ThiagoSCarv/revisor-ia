@@ -29,3 +29,14 @@ class TetoPassos(DesfechoSemRevisao):
 
 class FalhaRevisao(DesfechoSemRevisao):
     pass
+
+
+class BranchNaoEncontrada(DesfechoSemRevisao):
+    def __init__(self, chave: str):
+        super().__init__(chave, Metricas())
+
+
+class BranchAmbigua(DesfechoSemRevisao):
+    def __init__(self, branches: list[str]):
+        super().__init__(", ".join(branches), Metricas())
+        self.branches = branches

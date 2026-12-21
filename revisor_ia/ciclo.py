@@ -13,7 +13,7 @@ from .jira import ErroJira
 from .modelos import Metricas, RegistroRevisao
 from .prompt import montar_prompt
 from .agente import remover_orfaos
-from .erros import ErroDocker, FalhaRevisao, LimiteUso, TetoPassos
+from .erros import BranchAmbigua, BranchNaoEncontrada, ErroDocker, FalhaRevisao, LimiteUso, TetoPassos
 from .revisor import revisar
 from .verificador import verificar
 from .constantes import Modo, Resultado
@@ -130,10 +130,10 @@ class Ciclo:
         try:
             preparo = preparador.preparar(self.git, pendente.chave, anterior,
                                          segredos=self.config.arquivos_segredo)
-        except preparador.BranchNaoEncontrada:
+        except BranchNaoEncontrada:
             self._avisar(pendente, Resultado.SEM_BRANCH, MSG_SEM_BRANCH.format(chave=pendente.chave))
             return
-        except preparador.BranchAmbigua as erro:
+        except BranchAmbigua as erro:
             self._avisar(pendente, Resultado.BRANCH_AMBIGUA,
                          MSG_BRANCH_AMBIGUA.format(branches=", ".join(erro.branches)))
             return

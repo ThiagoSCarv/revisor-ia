@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 
 from .config import DIR_WORKTREE, LIMITE_DIFF_CARACTERES, PADRAO_CHAVE
+from .erros import BranchAmbigua, BranchNaoEncontrada
 from .modelos import RevisaoAnterior
 from .util import truncar
 from .constantes import TIMEOUT_GIT_S, Modo
@@ -23,16 +24,6 @@ PASTA_CONFIG_AGENTE = ".claude"
 
 class ErroGit(Exception):
     pass
-
-
-class BranchNaoEncontrada(Exception):
-    pass
-
-
-class BranchAmbigua(Exception):
-    def __init__(self, branches: list[str]):
-        super().__init__(", ".join(branches))
-        self.branches = branches
 
 
 class Git:

@@ -81,11 +81,10 @@ def _contexto_da_branch(chamado: Chamado, preparo: Preparo, limite: int) -> list
 def montar_prompt(chamado: Chamado, preparo: Preparo, anterior: RevisaoAnterior | None, limite: int) -> str:
     partes = [INSTRUCOES]
     if preparo.modo == Modo.INCREMENTAL and anterior is not None:
-        achados = anterior.saida.achados
-        verificaveis = achados.verificaveis()
+        verificaveis = anterior.saida.achados_verificaveis()
         partes.append(INCREMENTAL.format(commit=commit_curto(preparo.base_incremento),
-                                         achados=_neutralizar(json.dumps(verificaveis.para_lista(),
-                                                                         ensure_ascii=False, indent=1))))
+                                         achados=_neutralizar(json.dumps(verificaveis, ensure_ascii=False,
+                                                                         indent=1))))
     partes += _contexto_da_branch(chamado, preparo, limite)
     partes.append(_bloco("diff", preparo.diff))
     return "\n\n".join(partes)

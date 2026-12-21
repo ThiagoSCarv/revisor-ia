@@ -165,9 +165,20 @@ class SaidaRevisao:
         dados["achados"] = self.achados.para_lista()
         return dados
 
+    def quantidade_de_graves(self) -> int:
+        return len(self.achados.de_gravidade(Gravidade.GRAVE))
+
     def tem_grave(self) -> bool:
-        graves = self.achados.de_gravidade(Gravidade.GRAVE)
-        return len(graves) > 0
+        return self.quantidade_de_graves() > 0
+
+    def achados_verificaveis(self) -> list[dict]:
+        return self.achados.verificaveis().para_lista()
+
+    def com_graves_rebaixados(self) -> "SaidaRevisao":
+        return self.com_achados(self.achados.com_graves_rebaixados())
+
+    def com_graves_sem_prova_rebaixados(self) -> "SaidaRevisao":
+        return self.com_achados(self.achados.com_graves_sem_prova_rebaixados())
 
     def com_achados(self, novos: Achados) -> "SaidaRevisao":
         return replace(self, achados=novos)

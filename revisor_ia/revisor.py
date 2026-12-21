@@ -182,5 +182,4 @@ def executar_agente(config: Configuracao, prompt: str, nome: str, schema_compact
 def revisar(config: Configuracao, prompt: str, nome: str, executar=executar_docker) -> ResultadoRevisao:
     estruturada, metricas = executar_agente(config, prompt, nome, SCHEMA_COMPACTO, VALIDADOR, executar)
     saida = SaidaRevisao.de_dict(estruturada)
-    achados = saida.achados
-    return ResultadoRevisao(saida.com_achados(achados.com_graves_sem_prova_rebaixados()), metricas)
+    return ResultadoRevisao(saida.com_graves_sem_prova_rebaixados(), metricas)

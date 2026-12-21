@@ -192,6 +192,29 @@ def test_saidas_iguais_sao_iguais():
     assert SaidaRevisao.de_dict(saida([achado("grave")])) == SaidaRevisao.de_dict(saida([achado("grave")]))
 
 
+def test_saida_conta_os_graves():
+    assert SaidaRevisao.de_dict(saida([achado("grave"), achado("medio"), achado("grave")])).quantidade_de_graves() == 2
+
+
+def test_saida_rebaixa_todos_os_graves_e_mantem_o_resto():
+    original = SaidaRevisao.de_dict(saida([achado("grave"), achado("baixo")], resumo="r"))
+    rebaixada = original.com_graves_rebaixados().para_dict()
+    assert [a["gravidade"] for a in rebaixada["achados"]] == ["medio", "baixo"]
+    assert rebaixada["resumo"] == "r" and original.quantidade_de_graves() == 1
+
+
+def test_saida_rebaixa_so_os_graves_sem_prova():
+    original = SaidaRevisao.de_dict(saida([achado("grave", linha=0), achado("grave")]))
+    rebaixada = original.com_graves_sem_prova_rebaixados().para_dict()
+    assert [a["gravidade"] for a in rebaixada["achados"]] == ["medio", "grave"]
+
+
+def test_saida_entrega_os_achados_verificaveis_como_lista():
+    dados = saida([achado("grave"), achado("baixo"), achado("medio", problema="m")])
+    verificaveis = SaidaRevisao.de_dict(dados).achados_verificaveis()
+    assert verificaveis == [dados["achados"][0], dados["achados"][2]]
+
+
 def test_metricas_somam_campo_a_campo_sem_mudar_as_parcelas():
     primeira = Metricas(custo_usd=0.5, tokens_entrada=1, tokens_saida=2, cache_leitura=3, cache_gravacao=4, passos=5,
                         duracao_ms=6)

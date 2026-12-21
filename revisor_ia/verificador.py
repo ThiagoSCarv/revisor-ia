@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from .constantes import Gravidade, SituacaoVerificacao
+from .constantes import SituacaoVerificacao
 from .dominio import SaidaRevisao, Vereditos
 from .modelos import Chamado, Metricas
 from .preparador import Preparo
@@ -20,10 +20,8 @@ class ResultadoVerificacao:
 
 
 def _falhou(saida: SaidaRevisao, metricas: Metricas) -> ResultadoVerificacao:
-    achados = saida.achados
-    graves = len(achados.de_gravidade(Gravidade.GRAVE))
-    return ResultadoVerificacao(saida.com_achados(achados.com_graves_rebaixados()), metricas,
-                                SituacaoVerificacao.FALHOU, rebaixados=graves)
+    return ResultadoVerificacao(saida.com_graves_rebaixados(), metricas, SituacaoVerificacao.FALHOU,
+                                rebaixados=saida.quantidade_de_graves())
 
 
 def verificar(config, chamado: Chamado, preparo: Preparo, saida: SaidaRevisao, nome: str,

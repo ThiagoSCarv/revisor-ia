@@ -570,3 +570,96 @@ def test_worktree_com_claude_que_nao_e_diretorio_recebe_a_config_do_master(tmp_p
     with preparador.worktree(repo.git, preparo.head, str(caminho)):
         assert (caminho / ".claude").is_dir() and not (caminho / ".claude").is_symlink()
         assert (caminho / ".claude/settings.json").read_text(encoding="utf-8") == "{}\n"
+
+
+def test_git_que_falha_vira_erro_git_com_o_comando_e_o_stderr(tmp_path):
+    git = preparador.Git(str(tmp_path))
+    with pytest.raises(preparador.ErroGit, match=r"^git rev-parse --verify falhou: fatal: "):
+        git("rev-parse", "--verify", "nada")
+    with pytest.raises(preparador.ErroGit, match=r"^git cat-file blob falhou: fatal: "):
+        git.bytes("cat-file", "blob", "nada")
+    assert git.codigo("rev-parse", "--verify", "nada") != 0
+
+
+def test_git_le_texto_com_quebra_de_linha_universal_e_bytes_sem_mexer(tmp_path):
+    repo = RepoTeste(tmp_path)
+    repo.escrever_bytes("crlf.txt", b"um\r\ndois\r\n")
+    repo.commit("crlf")
+    repo.buscar()
+    assert repo.git("show", "origin/master:crlf.txt") == "um\ndois\n"
+    assert repo.git.bytes("show", "origin/master:crlf.txt") == b"um\r\ndois\r\n"
+
+
+def test_ambiente_git_leva_o_token_no_cabecalho():
+    assert preparador.ambiente_git("t0k3n") == {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.extraHeader",
+                                                "GIT_CONFIG_VALUE_0": "Authorization: Bearer t0k3n"}
+
+
+class GitDescasado:
+    def __call__(self, *args):
+        return "1\t0\tsrc/A.java\0" if "--numstat" in args else ""
+
+
+def test_diff_e_numstat_descasados_viram_erro_git():
+    with pytest.raises(preparador.ErroGit, match=r"^diff com 0 arquivos e numstat com 1 em a\.\.b$"):
+        preparador.arquivos_do_diff(GitDescasado(), "a..b")
+
+
+def test_corte_no_limite_exato_ainda_cabe():
+    arquivo = preparador.ArquivoDiff("a", "1", "0", "x" * 10)
+    assert preparador.cortar([arquivo], 10) == ("x" * 10, ["a"], [])
+
+
+def preparo_teste(**campos):
+    base = dict(branch="feature/PROJ-1", ignoradas=[], head="h" * 40, merge_base="m" * 40, modo="completa",
+                base_incremento=None, diff="", enviados=[], fora=[], removidos=[], mapa="")
+    base.update(campos)
+    return preparador.Preparo(**base)
+
+
+@pytest.mark.parametrize("campos, vazio", [
+    ({}, True), ({"enviados": ["src/A.java"]}, False), ({"fora": ["src/A.java"]}, False),
+    ({"removidos": ["package-lock.json"]}, True)])
+def test_preparo_vazio_e_sem_enviados_e_sem_fora(campos, vazio):
+    assert preparo_teste(**campos).vazio is vazio
+
+
+def test_registro_leva_branch_commit_merge_base_e_modo():
+    assert preparo_teste().campos_do_registro() == {"branch": "feature/PROJ-1", "commit": "h" * 40,
+                                                    "merge_base": "m" * 40, "modo": "completa"}
+
+
+def test_ponte_preparar_usa_os_segredos(tmp_path):
+    repo = com_branch(tmp_path, "feature/PROJ-65", {"config/app.properties": "x=1\n", "src/B.java": "class B {}\n"})
+    preparo = preparador.preparar(repo.git, "PROJ-65", None, segredos=SEGREDOS)
+    assert (preparo.enviados, preparo.removidos) == (["src/B.java"], ["config/app.properties"])
+
+
+def test_anterior_sem_commit_volta_a_completa(tmp_path):
+    repo, primeira = branch_revisada(tmp_path)
+    anterior = RevisaoAnterior(1, "ok", primeira.branch, "", primeira.merge_base, saida_revisao())
+    segunda = preparador.preparar(repo.git, "PROJ-20", anterior)
+    assert (segunda.modo, segunda.base_incremento) == ("completa", None)
+
+
+def test_worktree_copia_a_config_executavel_do_master_com_permissao_de_execucao(tmp_path):
+    repo = RepoTeste(tmp_path)
+    repo.escrever(".claude/gancho.sh", "#!/bin/sh\n")
+    os.chmod(repo.origem / ".claude/gancho.sh", 0o755)
+    repo.commit("gancho")
+    repo.buscar()
+    caminho = tmp_path / "wt"
+    with preparador.worktree(repo.git, repo.head("master"), str(caminho)):
+        assert os.stat(caminho / ".claude/gancho.sh").st_mode & 0o777 == 0o755
+        assert os.stat(caminho / ".claude/settings.json").st_mode & 0o111 == 0
+
+
+def test_worktree_nao_copia_symlink_da_config_do_master(tmp_path):
+    repo = RepoTeste(tmp_path)
+    os.symlink("settings.json", repo.origem / ".claude/atalho.json")
+    repo.commit("atalho")
+    repo.buscar()
+    caminho = tmp_path / "wt"
+    with preparador.worktree(repo.git, repo.head("master"), str(caminho)):
+        assert not os.path.lexists(caminho / ".claude/atalho.json")
+        assert (caminho / ".claude/settings.json").exists()

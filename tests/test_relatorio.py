@@ -1,6 +1,6 @@
 import io
 
-from conftest import achado, saida
+from conftest import achado, saida_revisao
 from revisor_ia.banco import Banco, agora_iso
 from revisor_ia.modelos import Metricas, RegistroRevisao
 from revisor_ia.relatorio import main
@@ -16,7 +16,7 @@ def test_avaliacao_dos_graves_e_taxa_de_acerto():
     banco = Banco(":memory:")
     revisao = banco.registrar_revisao(RegistroRevisao(
         "PROJ-1", "d1", "grave_sem_devolucao", modo="completa",
-        saida=saida([achado("grave", problema="g1"), achado("medio"), achado("grave", problema="g2")])))
+        saida=saida_revisao([achado("grave", problema="g1"), achado("medio"), achado("grave", problema="g2")])))
     rodar(banco, "avaliar", str(revisao), "0", "certo")
     rodar(banco, "avaliar", str(revisao), "2", "errado")
     codigo, texto = rodar(banco, "graves")
@@ -29,7 +29,7 @@ def test_avaliacao_dos_graves_e_taxa_de_acerto():
 def test_resumo_do_mes():
     banco = Banco(":memory:")
     for custo in (0.5, 1.0):
-        banco.registrar_revisao(RegistroRevisao(f"PROJ-{custo}", "d1", "ok", saida=saida(),
+        banco.registrar_revisao(RegistroRevisao(f"PROJ-{custo}", "d1", "ok", saida=saida_revisao(),
                                                 metricas=Metricas(custo_usd=custo)))
     banco.registrar_limite("PROJ-9", "usage limit")
     _, texto = rodar(banco, "mes", agora_iso()[:7])
@@ -48,7 +48,7 @@ def test_mes_invalido_devolve_2():
 def test_avaliar_valida_numero_revisao_e_indice():
     banco = Banco(":memory:")
     revisao = banco.registrar_revisao(RegistroRevisao(
-        "PROJ-1", "d1", "grave_sem_devolucao", modo="completa", saida=saida([achado("grave")])))
+        "PROJ-1", "d1", "grave_sem_devolucao", modo="completa", saida=saida_revisao([achado("grave")])))
     assert rodar(banco, "avaliar", "x", "0", "certo")[0] == 2
     assert rodar(banco, "avaliar", str(revisao), "y", "certo")[0] == 2
     assert rodar(banco, "avaliar", str(revisao + 1), "0", "certo")[0] == 2
@@ -60,16 +60,16 @@ def test_avaliar_valida_numero_revisao_e_indice():
 def test_graves_sem_avaliacoes_nao_mostra_percentual():
     banco = Banco(":memory:")
     banco.registrar_revisao(RegistroRevisao("PROJ-1", "d1", "grave_sem_devolucao", modo="completa",
-                                            saida=saida([achado("grave")])))
+                                            saida=saida_revisao([achado("grave")])))
     _, texto = rodar(banco, "graves")
     assert "Graves avaliados: 0 de 1; sem avaliações" in texto and "%" not in texto
 
 
 def test_calibragem_fica_separada_no_resumo_do_mes():
     banco = Banco(":memory:")
-    banco.registrar_revisao(RegistroRevisao("PROJ-1", "d1", "ok", saida=saida(), metricas=Metricas(custo_usd=0.5)))
+    banco.registrar_revisao(RegistroRevisao("PROJ-1", "d1", "ok", saida=saida_revisao(), metricas=Metricas(custo_usd=0.5)))
     banco.registrar_revisao(RegistroRevisao("PROJ-2", "calibragem-x", "calibragem", modo="calibragem",
-                                            saida=saida(), metricas=Metricas(custo_usd=2.0)))
+                                            saida=saida_revisao(), metricas=Metricas(custo_usd=2.0)))
     _, texto = rodar(banco, "mes", agora_iso()[:7])
     assert "Revisões: 1" in texto and "US$ 0.50" in texto and "calibragem:" not in texto
     assert "Calibragem: 1 revisões, US$ 2.00" in texto

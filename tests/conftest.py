@@ -1,6 +1,7 @@
 from dataclasses import replace
 
 from revisor_ia.config import Configuracao
+from revisor_ia.dominio import SaidaRevisao
 
 CONFIG_PADRAO = Configuracao(
     ativo=True, devolver=True, sombra=False,
@@ -32,6 +33,10 @@ def saida(achados=(), roteiro=None, regressao=None, atende=True, resumo="Resumo 
             {"tela": "Estoque > Produto", "passos": ["abrir um produto", "salvar"], "esperado": "salva sem erro"}],
         "regressao": regressao if regressao is not None else ["Listagem de produtos"],
     }
+
+
+def saida_revisao(*args, **campos):
+    return SaidaRevisao.de_dict(saida(*args, **campos))
 
 
 from revisor_ia.jira import ErroJira, adf_para_texto

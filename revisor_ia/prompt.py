@@ -5,7 +5,7 @@ from .config import LIMITE_DIFF_CARACTERES
 from .modelos import Chamado, RevisaoAnterior
 from .preparador import Preparo
 from .util import commit_curto
-from .constantes import GRAVIDADES_VERIFICADAS, Modo
+from .constantes import Modo
 
 TAGS_DO_PROMPT = ("chamado", "diff", "mapa_da_branch", "achados_anteriores", "achados")
 PADRAO_TAG = re.compile(rf"<(?=/?(?:{'|'.join(TAGS_DO_PROMPT)})(?!\w))", re.IGNORECASE)
@@ -81,9 +81,11 @@ def _contexto_da_branch(chamado: Chamado, preparo: Preparo, limite: int) -> list
 def montar_prompt(chamado: Chamado, preparo: Preparo, anterior: RevisaoAnterior | None, limite: int) -> str:
     partes = [INSTRUCOES]
     if preparo.modo == Modo.INCREMENTAL and anterior is not None:
-        achados = [a for a in anterior.saida.get("achados", []) if a.get("gravidade") in GRAVIDADES_VERIFICADAS]
+        achados = anterior.saida.achados
+        verificaveis = achados.verificaveis()
         partes.append(INCREMENTAL.format(commit=commit_curto(preparo.base_incremento),
-                                         achados=_neutralizar(json.dumps(achados, ensure_ascii=False, indent=1))))
+                                         achados=_neutralizar(json.dumps(verificaveis.para_lista(),
+                                                                         ensure_ascii=False, indent=1))))
     partes += _contexto_da_branch(chamado, preparo, limite)
     partes.append(_bloco("diff", preparo.diff))
     return "\n\n".join(partes)

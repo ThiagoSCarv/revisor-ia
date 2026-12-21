@@ -3,9 +3,10 @@ import os
 import pytest
 
 from conftest import FakeJira, RepoTeste, RevisarFalso, VerificarFalso, achado, config_teste, \
-    historico, saida, textos_dos_comentarios
+    historico, saida, saida_revisao, textos_dos_comentarios
 from revisor_ia.banco import Banco
 from revisor_ia.ciclo import Ciclo, trava
+from revisor_ia.dominio import SaidaRevisao
 from revisor_ia.jira import ErroJira
 from revisor_ia.modelos import Metricas
 from revisor_ia.publicador import ComentarioPublico, FalhaComentario
@@ -39,7 +40,7 @@ def ciclo(cenario, revisar, verificar=None, agora=None, remover_orfaos=lambda: N
 
 
 def resultado_ok(resposta=None):
-    return ResultadoRevisao(resposta or saida([achado("medio", problema="borda")]),
+    return ResultadoRevisao(SaidaRevisao.de_dict(resposta or saida([achado("medio", problema="borda")])),
                             Metricas(custo_usd=0.5, passos=8))
 
 
@@ -198,9 +199,9 @@ def test_revisao_sem_lista_de_impacto_nem_aviso_no_comentario(cenario):
 def test_verificacao_que_refuta_o_grave_nao_devolve(cenario):
     _, jira, banco, _ = cenario
     com_grave = saida([achado("grave", problema="falso grave")])
-    verificar = VerificarFalso(ResultadoVerificacao(saida(), Metricas(custo_usd=0.25), "ok", descartados=1))
+    verificar = VerificarFalso(ResultadoVerificacao(saida_revisao(), Metricas(custo_usd=0.25), "ok", descartados=1))
     ciclo(cenario, RevisarFalso(resultado_ok(com_grave)), verificar=verificar).executar()
-    assert verificar.saidas_recebidas == [com_grave]
+    assert verificar.saidas_recebidas == [SaidaRevisao.de_dict(com_grave)]
     assert jira.transicionados == []
     texto = textos_dos_comentarios(jira)[0]
     assert "falso grave" not in texto and "1 achado(s) descartado(s)" in texto and "US$ 0.75" in texto

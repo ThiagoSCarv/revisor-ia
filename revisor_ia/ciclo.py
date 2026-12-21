@@ -178,7 +178,7 @@ class Ciclo:
 
     def _publicar(self, pendente, preparo, contexto, saida) -> None:
         try:
-            resultado = publicador.publicar_revisao(self.jira, self.config, contexto, saida)
+            resultado = publicador.publicar_revisao(self.jira, self.config, contexto, saida.para_dict())
         except publicador.ComentarioPublico as erro:
             if erro.resultado:
                 self._registrar(pendente, erro.resultado, preparo, saida, contexto.metricas)

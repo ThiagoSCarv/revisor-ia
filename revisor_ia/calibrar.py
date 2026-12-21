@@ -62,10 +62,11 @@ def calibrar_chamado(chave, git, jira, banco, config, revisar=revisar, verificar
             with preparador.worktree(git, preparo.head, caminho_worktree, config.arquivos_segredo):
                 prompt = montar_prompt(chamado, preparo, None, LIMITE_DIFF_CARACTERES)
                 revisado = revisar(config, prompt, nome)
-                if not _vazou(config, revisado.saida):
+                saida_revisao = revisado.saida.para_dict()
+                if not _vazou(config, saida_revisao):
                     _gravar(dir_saida, arquivo, {
                         "chave": chave, "branch": preparo.branch, "commit": preparo.head,
-                        "resultado": Resultado.PARCIAL, "saida_revisao": revisado.saida,
+                        "resultado": Resultado.PARCIAL, "saida_revisao": saida_revisao,
                         "metricas": vars(revisado.metricas)})
                 try:
                     verificado = verificar(config, chamado, preparo, revisado.saida, f"{nome}-verificacao")
@@ -74,19 +75,20 @@ def calibrar_chamado(chave, git, jira, banco, config, revisar=revisar, verificar
                     raise
             metricas = metricas + revisado.metricas + verificado.metricas
             resultado, saida = Resultado.CALIBRAGEM, verificado.saida
-            extra = {"saida_revisao": revisado.saida, "verificacao": verificado.situacao,
+            extra = {"saida_revisao": saida_revisao, "verificacao": verificado.situacao,
                      "descartados": verificado.descartados, "rebaixados": verificado.rebaixados,
                      "custo_verificacao": verificado.metricas.custo_usd}
         except TetoPassos as erro:
             resultado, metricas = Resultado.TETO_PASSOS, erro.metricas
         except FalhaRevisao as erro:
             resultado, metricas = Resultado.FALHA, erro.metricas
-    if saida is not None and _vazou(config, saida, extra["saida_revisao"]):
-        resultado, saida = Resultado.CREDENCIAL, None
+    saida_dict = None if saida is None else saida.para_dict()
+    if saida_dict is not None and _vazou(config, saida_dict, extra["saida_revisao"]):
+        resultado, saida, saida_dict = Resultado.CREDENCIAL, None, None
         extra["saida_revisao"] = None
     _registrar(banco, chave, preparo, resultado, saida, metricas)
     _gravar(dir_saida, arquivo, {"chave": chave, "branch": preparo.branch, "commit": preparo.head,
-                                 "resultado": resultado, "saida": saida, **extra, "metricas": vars(metricas)})
+                                 "resultado": resultado, "saida": saida_dict, **extra, "metricas": vars(metricas)})
     return resultado
 
 

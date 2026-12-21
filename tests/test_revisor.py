@@ -45,7 +45,7 @@ def test_sucesso_devolve_metricas_e_rebaixa_grave_sem_prova():
     resposta = saida([achado("grave", linha=0), achado("grave", cenario=" "), achado("grave", arquivo=""),
                       achado("grave")])
     resultado = revisor.revisar(config_teste(), "p", "n", ExecutarFalso(resultado_cli(structured_output=resposta)))
-    assert [a["gravidade"] for a in resultado.saida["achados"]] == ["medio", "medio", "medio", "grave"]
+    assert [a["gravidade"] for a in resultado.saida.para_dict()["achados"]] == ["medio", "medio", "medio", "grave"]
     assert (resultado.metricas.custo_usd, resultado.metricas.passos, resultado.metricas.cache_leitura) == (0.5, 8, 1000)
 
 

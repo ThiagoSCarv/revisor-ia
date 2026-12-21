@@ -1,8 +1,9 @@
 import json
 from datetime import datetime, timedelta, timezone
 
-from conftest import achado, saida
+from conftest import achado, saida, saida_revisao
 from revisor_ia.banco import Banco
+from revisor_ia.dominio import SaidaRevisao
 from revisor_ia.modelos import Metricas, RegistroRevisao
 
 AGORA = datetime(2026, 12, 14, 13, 0, tzinfo=timezone.utc)
@@ -37,7 +38,7 @@ def test_inicio_da_janela_vazio():
 
 def test_ja_revisado_pelo_par_chave_e_data():
     banco = Banco(":memory:")
-    banco.registrar_revisao(RegistroRevisao("PROJ-1", "d1", "ok", saida=saida()))
+    banco.registrar_revisao(RegistroRevisao("PROJ-1", "d1", "ok", saida=saida_revisao()))
     assert banco.ja_revisado("PROJ-1", "d1")
     assert not banco.ja_revisado("PROJ-1", "d2")
     assert not banco.ja_revisado("PROJ-2", "d1")
@@ -46,34 +47,34 @@ def test_ja_revisado_pelo_par_chave_e_data():
 def test_ultima_revisao_base_so_considera_as_que_rodaram():
     banco = Banco(":memory:")
     banco.registrar_revisao(RegistroRevisao("PROJ-1", "d1", "ok", "feature/PROJ-1", "c1", "m1", "completa",
-                                            saida([achado("medio")])))
+                                            saida_revisao([achado("medio")])))
     banco.registrar_revisao(RegistroRevisao("PROJ-1", "d2", "teto_passos", commit="c2"))
     banco.registrar_revisao(RegistroRevisao("PROJ-1", "d3", "falha", commit="c3"))
     anterior = banco.ultima_revisao_base("PROJ-1")
     assert (anterior.commit, anterior.merge_base, anterior.branch) == ("c1", "m1", "feature/PROJ-1")
-    assert anterior.saida["achados"][0]["gravidade"] == "medio"
+    assert anterior.saida.para_dict()["achados"][0]["gravidade"] == "medio"
     assert banco.ultima_revisao_base("PROJ-2") is None
 
 
 def test_ultima_revisao_base_e_a_mais_recente():
     banco = Banco(":memory:")
-    banco.registrar_revisao(RegistroRevisao("PROJ-1", "d1", "devolvido", commit="c1", saida=saida()))
+    banco.registrar_revisao(RegistroRevisao("PROJ-1", "d1", "devolvido", commit="c1", saida=saida_revisao()))
     banco.registrar_revisao(RegistroRevisao("PROJ-1", "d2", "falha", commit="c2"))
-    banco.registrar_revisao(RegistroRevisao("PROJ-1", "d3", "ok", commit="c3", saida=saida()))
+    banco.registrar_revisao(RegistroRevisao("PROJ-1", "d3", "ok", commit="c3", saida=saida_revisao()))
     banco.registrar_revisao(RegistroRevisao("PROJ-1", "d4", "teto_passos", commit="c4"))
     assert banco.ultima_revisao_base("PROJ-1").commit == "c3"
 
 
 def test_devolucao_falhou_serve_de_base():
     banco = Banco(":memory:")
-    banco.registrar_revisao(RegistroRevisao("PROJ-1", "d1", "devolucao_falhou", commit="c1", saida=saida()))
+    banco.registrar_revisao(RegistroRevisao("PROJ-1", "d1", "devolucao_falhou", commit="c1", saida=saida_revisao()))
     assert banco.ultima_revisao_base("PROJ-1").commit == "c1"
 
 
 def test_registra_metricas_e_limites(monkeypatch):
     monkeypatch.setattr("revisor_ia.banco.agora_iso", lambda: "2026-12-14T13:00:00+00:00")
     banco = Banco(":memory:")
-    banco.registrar_revisao(RegistroRevisao("PROJ-1", "d1", "ok", saida=saida(),
+    banco.registrar_revisao(RegistroRevisao("PROJ-1", "d1", "ok", saida=saida_revisao(),
                                             metricas=Metricas(custo_usd=0.5, tokens_entrada=10, passos=8)))
     banco.registrar_limite("PROJ-1", "usage limit")
     resumo = banco.resumo_mes("2026-12")
@@ -100,9 +101,9 @@ def test_graves_repetidos_do_mesmo_chamado_aparecem_uma_vez_pela_revisao_mais_an
     banco = Banco(":memory:")
     repetido = achado("grave", arquivo="src/A.java", problema="mesmo problema")
     outro = achado("grave", arquivo="src/B.java", problema="outro problema")
-    primeira = banco.registrar_revisao(RegistroRevisao("PROJ-1", "d1", "devolvido", saida=saida([repetido])))
-    banco.registrar_revisao(RegistroRevisao("PROJ-1", "d2", "devolvido", saida=saida([repetido, outro])))
-    banco.registrar_revisao(RegistroRevisao("PROJ-2", "d1", "devolvido", saida=saida([repetido])))
+    primeira = banco.registrar_revisao(RegistroRevisao("PROJ-1", "d1", "devolvido", saida=saida_revisao([repetido])))
+    banco.registrar_revisao(RegistroRevisao("PROJ-1", "d2", "devolvido", saida=saida_revisao([repetido, outro])))
+    banco.registrar_revisao(RegistroRevisao("PROJ-2", "d1", "devolvido", saida=saida_revisao([repetido])))
     graves = banco.graves()
     assert [(g["chave"], g["achado"]["problema"]) for g in graves] == [
         ("PROJ-1", "mesmo problema"), ("PROJ-1", "outro problema"), ("PROJ-2", "mesmo problema")]
@@ -112,8 +113,8 @@ def test_graves_repetidos_do_mesmo_chamado_aparecem_uma_vez_pela_revisao_mais_an
 def test_saida_gravada_volta_igual_e_na_mesma_ordem():
     banco = Banco(":memory:")
     gravada = saida([achado("grave", problema="g1"), achado("baixo")], faltando=["f1"])
-    banco.registrar_revisao(RegistroRevisao("PROJ-1", "d1", "ok", commit="c1", saida=gravada))
+    banco.registrar_revisao(RegistroRevisao("PROJ-1", "d1", "ok", commit="c1", saida=SaidaRevisao.de_dict(gravada)))
     texto = banco.con.execute("SELECT saida_json FROM revisoes").fetchone()[0]
     assert texto == json.dumps(gravada, ensure_ascii=False)
-    lida = banco.ultima_revisao_base("PROJ-1").saida
+    lida = banco.ultima_revisao_base("PROJ-1").saida.para_dict()
     assert lida == gravada and list(lida) == list(gravada)

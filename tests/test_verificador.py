@@ -4,6 +4,7 @@ import json
 import pytest
 
 from conftest import ExecutarFalso, achado, config_teste, resultado_cli, saida
+from revisor_ia.dominio import SaidaRevisao
 from revisor_ia.modelos import Chamado
 from revisor_ia.preparador import Preparo
 from revisor_ia.revisor import ErroDocker, LimiteUso
@@ -21,7 +22,11 @@ def vereditos(*itens):
 
 def rodar(resposta, *respostas):
     executar = ExecutarFalso(*respostas)
-    return verificar(config_teste(), CHAMADO, PREPARO, resposta, "n", executar), executar
+    return verificar(config_teste(), CHAMADO, PREPARO, SaidaRevisao.de_dict(resposta), "n", executar), executar
+
+
+def achados_do(resultado):
+    return resultado.saida.para_dict()["achados"]
 
 
 def test_sem_grave_nem_medio_nao_chama_o_agente():
@@ -34,7 +39,7 @@ def test_refutado_sai_plausivel_rebaixa_confirmado_fica_e_baixo_nao_vai():
                       achado("grave", problema="g-plausivel"), achado("medio", problema="m-refutado")])
     resultado, executar = rodar(resposta, resultado_cli(
         structured_output=vereditos((0, "confirmado"), (1, "plausivel"), (2, "refutado"))))
-    assert [(a["problema"], a["gravidade"]) for a in resultado.saida["achados"]] == \
+    assert [(a["problema"], a["gravidade"]) for a in achados_do(resultado)] == \
            [("g-confirmado", "grave"), ("b", "baixo"), ("g-plausivel", "medio")]
     assert (resultado.situacao, resultado.descartados, resultado.rebaixados) == ("ok", 1, 1)
     prompt = executar.chamadas[0][1]
@@ -44,7 +49,7 @@ def test_refutado_sai_plausivel_rebaixa_confirmado_fica_e_baixo_nao_vai():
 
 def test_achado_sem_veredito_conta_como_plausivel():
     resultado, _ = rodar(saida([achado("grave")]), resultado_cli(structured_output=vereditos()))
-    assert resultado.saida["achados"][0]["gravidade"] == "medio" and resultado.rebaixados == 1
+    assert achados_do(resultado)[0]["gravidade"] == "medio" and resultado.rebaixados == 1
 
 
 def test_usa_o_schema_da_verificacao():
@@ -57,13 +62,13 @@ def test_falha_da_verificacao_rebaixa_todos_os_graves():
     resultado, executar = rodar(saida([achado("grave"), achado("medio")]), "lixo", "lixo", "lixo")
     assert len(executar.chamadas) == 3
     assert resultado.situacao == "falhou" and resultado.rebaixados == 1
-    assert [a["gravidade"] for a in resultado.saida["achados"]] == ["medio", "medio"]
+    assert [a["gravidade"] for a in achados_do(resultado)] == ["medio", "medio"]
 
 
 def test_teto_da_verificacao_tambem_rebaixa():
     resultado, _ = rodar(saida([achado("grave")]),
                          resultado_cli(subtype="error_max_turns", is_error=True, structured_output=None))
-    assert resultado.situacao == "falhou" and resultado.saida["achados"][0]["gravidade"] == "medio"
+    assert resultado.situacao == "falhou" and achados_do(resultado)[0]["gravidade"] == "medio"
 
 
 def test_limite_de_uso_propaga():
@@ -74,14 +79,14 @@ def test_limite_de_uso_propaga():
 def test_veredito_duplicado_divergente_vale_plausivel():
     resultado, _ = rodar(saida([achado("grave")]),
                          resultado_cli(structured_output=vereditos((0, "refutado"), (0, "confirmado"))))
-    assert resultado.saida["achados"][0]["gravidade"] == "medio"
+    assert achados_do(resultado)[0]["gravidade"] == "medio"
     assert (resultado.descartados, resultado.rebaixados) == (0, 1)
 
 
 def test_veredito_duplicado_igual_vale_o_veredito():
     resultado, _ = rodar(saida([achado("grave")]),
                          resultado_cli(structured_output=vereditos((0, "refutado"), (0, "refutado"))))
-    assert resultado.saida["achados"] == [] and resultado.descartados == 1
+    assert achados_do(resultado) == [] and resultado.descartados == 1
 
 
 def test_indice_fora_do_intervalo_falha_a_verificacao():
@@ -89,7 +94,7 @@ def test_indice_fora_do_intervalo_falha_a_verificacao():
     resultado, _ = rodar(resposta, resultado_cli(
         structured_output=vereditos((1, "refutado"), (2, "refutado"), (3, "refutado"))))
     assert resultado.situacao == "falhou" and resultado.descartados == 0
-    assert [a["gravidade"] for a in resultado.saida["achados"]] == ["medio", "medio", "medio"]
+    assert [a["gravidade"] for a in achados_do(resultado)] == ["medio", "medio", "medio"]
     assert resultado.rebaixados == 2 and resultado.metricas.custo_usd == 0.5
 
 
@@ -97,20 +102,21 @@ def test_saida_devolvida_nao_compartilha_dicionarios_com_a_recebida():
     original = saida([achado("grave"), achado("baixo")])
     copia = copy.deepcopy(original)
     resultado, _ = rodar(original, resultado_cli(structured_output=vereditos((0, "confirmado"))))
-    resultado.saida["achados"][0]["problema"] = "alterado"
-    resultado.saida["achados"][1]["problema"] = "alterado"
-    resultado.saida["roteiro_qa"][0]["tela"] = "alterado"
-    assert original == copia
+    devolvida = resultado.saida.para_dict()
+    devolvida["achados"][0]["problema"] = "alterado"
+    devolvida["achados"][1]["problema"] = "alterado"
+    devolvida["roteiro_qa"][0]["tela"] = "alterado"
+    assert original == copia and resultado.saida.para_dict() != devolvida
 
 
 def test_medio_plausivel_continua_medio_e_nao_conta_rebaixado():
     resultado, _ = rodar(saida([achado("medio")]), resultado_cli(structured_output=vereditos((0, "plausivel"))))
-    assert resultado.saida["achados"][0]["gravidade"] == "medio" and resultado.rebaixados == 0
+    assert achados_do(resultado)[0]["gravidade"] == "medio" and resultado.rebaixados == 0
 
 
 def test_grave_refutado_conta_como_descartado():
     resultado, _ = rodar(saida([achado("grave")]), resultado_cli(structured_output=vereditos((0, "refutado"))))
-    assert resultado.saida["achados"] == [] and (resultado.descartados, resultado.rebaixados) == (1, 0)
+    assert achados_do(resultado) == [] and (resultado.descartados, resultado.rebaixados) == (1, 0)
 
 
 def test_erro_do_docker_propaga():

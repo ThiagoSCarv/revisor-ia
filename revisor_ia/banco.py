@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 from .modelos import RegistroRevisao, RevisaoAnterior
 from .constantes import Gravidade, Modo, Resultado
+from .dominio import SaidaRevisao
 
 MODO_CALIBRAGEM = Modo.CALIBRAGEM
 RESULTADOS_BASE = (Resultado.OK, Resultado.DEVOLVIDO, Resultado.GRAVE_SEM_DEVOLUCAO, Resultado.DEVOLUCAO_FALHOU)
@@ -95,11 +96,11 @@ class Banco:
         if linha is None:
             return None
         return RevisaoAnterior(linha["id"], linha["resultado"], linha["branch"], linha["commit_revisado"],
-                               linha["merge_base"], json.loads(linha["saida_json"]))
+                               linha["merge_base"], SaidaRevisao.de_dict(json.loads(linha["saida_json"])))
 
     def registrar_revisao(self, registro: RegistroRevisao) -> int:
         m = registro.metricas
-        saida_json = None if registro.saida is None else json.dumps(registro.saida, ensure_ascii=False)
+        saida_json = None if registro.saida is None else json.dumps(registro.saida.para_dict(), ensure_ascii=False)
         with self.con:
             cursor = self.con.execute(
                 "INSERT INTO revisoes (chave, data_transicao, branch, commit_revisado, merge_base, modo, resultado, "

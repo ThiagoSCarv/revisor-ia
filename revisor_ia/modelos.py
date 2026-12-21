@@ -1,5 +1,7 @@
 from dataclasses import dataclass, field
 
+from .dominio import SaidaRevisao
+
 
 @dataclass(frozen=True)
 class Metricas:
@@ -37,7 +39,7 @@ class RevisaoAnterior:
     branch: str
     commit: str
     merge_base: str
-    saida: dict
+    saida: SaidaRevisao
 
 
 @dataclass(frozen=True)
@@ -49,5 +51,5 @@ class RegistroRevisao:
     commit: str | None = None
     merge_base: str | None = None
     modo: str | None = None
-    saida: dict | None = None
+    saida: SaidaRevisao | None = None
     metricas: Metricas = field(default_factory=Metricas)

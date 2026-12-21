@@ -1,4 +1,3 @@
-import copy
 import json
 import os
 import re
@@ -10,9 +9,10 @@ from jsonschema import Draft202012Validator
 
 from .config import (DIR_WORKTREE, IMAGEM_AGENTE, PREFIXO_AGENTE, SETTINGS_AGENTE, TENTATIVAS_AGENTE, TIMEOUT_AGENTE_S,
                      VOLUME_TRABALHO, Configuracao)
+from .dominio import SaidaRevisao
 from .modelos import Metricas
-from .util import rebaixado, truncar
-from .constantes import STATUS_HTTP_AUTENTICACAO, STATUS_HTTP_LIMITE, Gravidade
+from .util import truncar
+from .constantes import STATUS_HTTP_AUTENTICACAO, STATUS_HTTP_LIMITE
 
 
 def carregar_schema(nome: str) -> tuple[str, Draft202012Validator]:
@@ -53,7 +53,7 @@ class FalhaRevisao(Exception):
 
 @dataclass
 class ResultadoRevisao:
-    saida: dict
+    saida: SaidaRevisao
     metricas: Metricas
 
 
@@ -154,17 +154,6 @@ def interpretar(saida_padrao: str, validador: Draft202012Validator = VALIDADOR) 
     return estruturada, metricas
 
 
-def rebaixar_graves_sem_prova(saida: dict) -> dict:
-    copia = copy.deepcopy(saida)
-    copia["achados"] = [rebaixado(a) if a["gravidade"] == Gravidade.GRAVE and not _provado(a) else a
-                        for a in copia["achados"]]
-    return copia
-
-
-def _provado(achado: dict) -> bool:
-    return bool(achado["arquivo"].strip() and achado["linha"] > 0 and achado["cenario"].strip())
-
-
 def executar_agente(config: Configuracao, prompt: str, nome: str, schema_compacto: str,
                     validador: Draft202012Validator, executar=executar_docker) -> tuple[dict, Metricas]:
     ambiente = ambiente_docker(config)
@@ -192,4 +181,6 @@ def executar_agente(config: Configuracao, prompt: str, nome: str, schema_compact
 
 def revisar(config: Configuracao, prompt: str, nome: str, executar=executar_docker) -> ResultadoRevisao:
     estruturada, metricas = executar_agente(config, prompt, nome, SCHEMA_COMPACTO, VALIDADOR, executar)
-    return ResultadoRevisao(rebaixar_graves_sem_prova(estruturada), metricas)
+    saida = SaidaRevisao.de_dict(estruturada)
+    achados = saida.achados
+    return ResultadoRevisao(saida.com_achados(achados.com_graves_sem_prova_rebaixados()), metricas)

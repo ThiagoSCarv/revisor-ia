@@ -86,3 +86,46 @@ def test_funcao_aninhada_conta_a_parte():
             return [interna(item) for item in itens]
     """)
     assert violacoes(codigo) == []
+
+
+def test_tres_atributos_de_instancia_acusam():
+    codigo = _codigo("""
+        class Servico:
+            def __init__(self, a, b, c):
+                self.a = a
+                self.b = b
+                self.c = c
+    """)
+    assert _regras(codigo) == ["classe Servico com 3 atributos: a, b, c"]
+
+
+def test_dois_atributos_de_instancia_passam():
+    codigo = _codigo("""
+        class Servico:
+            def __init__(self, a, b):
+                self.a = a
+                self.b = b
+    """)
+    assert violacoes(codigo) == []
+
+
+def test_dataclass_frozen_fica_fora_do_limite_de_atributos():
+    codigo = _codigo("""
+        @dataclass(frozen=True)
+        class Registro:
+            a: int
+            b: int
+            c: int
+    """)
+    assert violacoes(codigo) == []
+
+
+def test_dataclass_mutavel_entra_no_limite_de_atributos():
+    codigo = _codigo("""
+        @dataclass
+        class Registro:
+            a: int
+            b: int
+            c: int
+    """)
+    assert _regras(codigo) == ["classe Registro com 3 atributos: a, b, c"]

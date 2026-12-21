@@ -13,7 +13,8 @@ from revisor_ia.dominio import SaidaRevisao
 from revisor_ia.jira import ErroJira
 from revisor_ia.modelos import Metricas
 from revisor_ia.preparador import BranchAmbigua, BranchNaoEncontrada, ErroGit
-from revisor_ia.revisor import ErroDocker, LimiteUso, ResultadoRevisao
+from revisor_ia.erros import ErroDocker, LimiteUso
+from revisor_ia.revisor import ResultadoRevisao
 from revisor_ia.verificador import ResultadoVerificacao
 
 CARIMBO = "20260101T000000Z"

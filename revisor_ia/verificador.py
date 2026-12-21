@@ -5,7 +5,8 @@ from .dominio import SaidaRevisao, Vereditos
 from .modelos import Chamado, Metricas
 from .preparador import Preparo
 from .prompt import montar_prompt_verificacao
-from .revisor import FalhaRevisao, TetoPassos, carregar_schema, executar_agente, executar_docker
+from .erros import FalhaRevisao, TetoPassos
+from .revisor import carregar_schema, executar_agente, executar_docker
 
 SCHEMA_VERIFICACAO_COMPACTO, VALIDADOR_VERIFICACAO = carregar_schema("schema_verificacao.json")
 

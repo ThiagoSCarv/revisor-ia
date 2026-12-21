@@ -10,6 +10,7 @@ from jsonschema import Draft202012Validator
 from .config import (DIR_WORKTREE, IMAGEM_AGENTE, PREFIXO_AGENTE, SETTINGS_AGENTE, TENTATIVAS_AGENTE, TIMEOUT_AGENTE_S,
                      VOLUME_TRABALHO, Configuracao)
 from .dominio import SaidaRevisao
+from .erros import ErroDocker, FalhaRevisao, LimiteUso, TetoPassos
 from .modelos import Metricas
 from .util import truncar
 from .constantes import STATUS_HTTP_AUTENTICACAO, STATUS_HTTP_LIMITE
@@ -29,26 +30,6 @@ TIMEOUT_REMOCAO_S = 60
 FERRAMENTAS = "Read,Grep,Glob"
 CODIGOS_ERRO_DOCKER = (125, 126, 127)
 VARIAVEIS_DO_DOCKER = ("PATH", "HOME", "DOCKER_HOST", "DOCKER_CONFIG")
-
-
-class LimiteUso(Exception):
-    pass
-
-
-class ErroDocker(Exception):
-    pass
-
-
-class TetoPassos(Exception):
-    def __init__(self, metricas: Metricas):
-        super().__init__("teto de passos atingido")
-        self.metricas = metricas
-
-
-class FalhaRevisao(Exception):
-    def __init__(self, motivo: str, metricas: Metricas):
-        super().__init__(motivo)
-        self.metricas = metricas
 
 
 @dataclass

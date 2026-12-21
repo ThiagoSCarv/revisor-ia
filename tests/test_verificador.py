@@ -7,7 +7,7 @@ from conftest import ExecutarFalso, achado, config_teste, resultado_cli, saida
 from revisor_ia.dominio import SaidaRevisao
 from revisor_ia.modelos import Chamado
 from revisor_ia.preparador import Preparo
-from revisor_ia.revisor import ErroDocker, LimiteUso
+from revisor_ia.erros import ErroDocker, LimiteUso
 from revisor_ia.verificador import verificar
 
 CHAMADO = Chamado("PROJ-1", "Corrigir salvar", "Ao salvar, some o campo")

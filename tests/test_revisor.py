@@ -6,7 +6,7 @@ import pytest
 
 from conftest import ExecutarFalso, achado, config_teste, resultado_cli, saida
 from revisor_ia import revisor
-from revisor_ia.revisor import ErroDocker, FalhaRevisao, LimiteUso, TetoPassos
+from revisor_ia.erros import ErroDocker, FalhaRevisao, LimiteUso, TetoPassos
 
 
 def test_comando_docker_isola_o_agente():

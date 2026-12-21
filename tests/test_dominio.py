@@ -2,7 +2,7 @@ import pytest
 from conftest import achado
 
 from revisor_ia.constantes import Gravidade
-from revisor_ia.dominio import Achado, ChaveChamado, ChaveInvalida
+from revisor_ia.dominio import Achado, Achados, ChaveChamado, ChaveInvalida
 
 
 def test_chave_valida_gera_o_nome_do_agente():
@@ -32,3 +32,52 @@ def test_achado_vai_e_volta_de_dict():
 
 def test_achado_para_dict_escreve_a_gravidade_como_texto():
     assert type(Achado.de_dict(achado("medio")).para_dict()["gravidade"]) is str
+
+
+def gravidades(achados):
+    return [item["gravidade"] for item in achados.para_lista()]
+
+
+def test_achados_vao_e_voltam_de_lista():
+    lista = [achado("grave", problema="a"), achado("baixo", problema="b")]
+    achados = Achados.de_lista(lista)
+    assert achados.para_lista() == lista and len(achados) == 2
+    assert [item.problema for item in achados] == ["a", "b"]
+
+
+def test_achados_de_filtra_pela_gravidade():
+    achados = Achados.de_lista([achado("grave", problema="1"), achado("medio"), achado("grave", problema="2")])
+    assert [item["problema"] for item in achados.de_gravidade(Gravidade.GRAVE).para_lista()] == ["1", "2"]
+
+
+def test_com_graves_rebaixados_so_mexe_nos_graves():
+    achados = Achados.de_lista([achado("grave"), achado("medio"), achado("baixo")])
+    assert gravidades(achados.com_graves_rebaixados()) == ["medio", "medio", "baixo"]
+
+
+def test_rebaixa_so_o_grave_sem_arquivo_linha_ou_cenario():
+    achados = Achados.de_lista([achado("grave", linha=0), achado("grave", cenario=" "), achado("grave", arquivo=""),
+                                achado("grave"), achado("baixo", linha=0)])
+    assert gravidades(achados.com_graves_sem_prova_rebaixados()) == ["medio", "medio", "medio", "grave", "baixo"]
+
+
+def test_alvos_da_verificacao_sao_as_posicoes_dos_graves_e_medios():
+    achados = Achados.de_lista([achado("baixo"), achado("grave"), achado("baixo"), achado("medio")])
+    assert achados.alvos_da_verificacao() == (1, 3)
+
+
+def test_verificaveis_mantem_graves_e_medios_na_ordem():
+    achados = Achados.de_lista([achado("medio", problema="m"), achado("baixo"), achado("grave", problema="g")])
+    assert [item["problema"] for item in achados.verificaveis().para_lista()] == ["m", "g"]
+
+
+def test_para_verificacao_numera_os_alvos_em_ordem():
+    achados = Achados.de_lista([achado("baixo"), achado("grave", problema="g"), achado("medio", problema="m")])
+    numerados = achados.para_verificacao((1, 2))
+    assert [(numero, dados["problema"]) for numero, dados in numerados] == [(0, "g"), (1, "m")]
+
+
+def test_achados_nao_mudam_quando_rebaixados():
+    achados = Achados.de_lista([achado("grave")])
+    achados.com_graves_rebaixados()
+    assert gravidades(achados) == ["grave"]

@@ -48,10 +48,11 @@ Atualizado em 2026-12-21.
 |---|---|---|---|---|
 | 0 | Régua | feita e enviada ao GitHub | `41563cd` | 334 |
 | 1 | Domínio | feita e enviada ao GitHub | `ad7bf9a` | 385 |
-| 2 | Agente | próxima | — | — |
-| 3 a 6 | Preparo, Publicação, Banco, Ciclo | pendentes | — | — |
+| 2 | Agente | feita e enviada ao GitHub | `f017952` | 420 |
+| 3 | Preparo | próxima | — | — |
+| 4 a 6 | Publicação, Banco, Ciclo | pendentes | — | — |
 
-Ponto de partida das fatias 2 a 6, medido no fim da fatia 1:
+Ponto de partida das fatias 3 a 6, medido no fim da fatia 2:
 
 | Módulo | Violações do verificador | Erros do `mypy` |
 |---|---|---|
@@ -59,15 +60,16 @@ Ponto de partida das fatias 2 a 6, medido no fim da fatia 1:
 | `preparador.py` | 14 | 5 |
 | `jira.py` | 10 | 6 |
 | `ciclo.py` | 8 | — |
-| `calibrar.py`, `revisor.py` | 6 cada | — |
+| `calibrar.py` | 6 | — |
 | `__main__.py` | 4 | — |
 | `banco.py` | 3 | — |
-| `config.py`, `verificador.py` | 2 cada | — |
+| `config.py` | 2 | — |
 | `vigia.py` | 1 | — |
-| **Total** | **73** | **11** |
+| **Total** | **65** | **11** |
 
 Na fatia 1, os 8 erros antigos do `mypy` em `banco.py`, `ciclo.py`, `prompt.py` e `publicador.py` foram corrigidos porque
-esses arquivos foram tocados. `verificador.py` caiu de 4 para 2 violações ao perder `aplicar_vereditos`.
+esses arquivos foram tocados. `verificador.py` caiu de 4 para 2 violações ao perder `aplicar_vereditos`. Na fatia 2,
+`revisor.py` (6) e `verificador.py` (2) chegaram a zero.
 
 Uma fatia só termina quando os módulos que ela migrou chegam a zero nas duas colunas.
 
@@ -164,7 +166,41 @@ Até a fatia 4, o `publicador` recebe `saida.para_dict()` e segue igual por dent
 
 Com tudo imutável, os `copy.deepcopy` de `revisor` e `verificador` deixam de ser necessários.
 
-### Fatias 2 a 6
+### Fatia 2: agente (feita)
+
+Plano: `docs/superpowers/plans/2026-12-21-refatoracao-poo-fatia-2-agente.md`. Módulos novos `erros.py`, `resposta.py`
+e `agente.py`. `revisor.py` e `verificador.py` ficam só com `Revisor` e `Verificador`. Em relação à tabela acima, a
+fatia entregou com estas trocas:
+
+- `revisar` e `verificar` ficam como pontes de duas linhas até a fatia 6, porque o `Ciclo` e a calibragem recebem
+  funções e os dublês `RevisarFalso` e `VerificarFalso` seguem essa assinatura.
+- Entraram três objetos além dos quatro da tabela: `ContainerDocker` (o `subprocess` do `docker`), `Tentativas` (a soma
+  das falhas e o motivo da última) e `SchemaDaResposta` (o schema compacto no comando e a validação). Sem eles, o
+  `AgenteDocker` passaria de 50 linhas e de 2 atributos.
+- `remover_orfaos` virou método de `ContainerDocker`, e `agente.py` publica o método ligado com o mesmo nome.
+- `LimiteUso` e `ErroDocker` também foram para `erros.py`, em `InterrompeCiclo`. `TetoPassos` e `FalhaRevisao` estão em
+  `DesfechoSemRevisao`, que leva as `metricas`. O `resultado` e a `mensagem()` dos desfechos ficam para a fatia 6.
+- Funções privadas de módulo (`_comando`, `_metricas_de`, `_julgada` e outras) continuam: "funções soltas" quer dizer a
+  interface pública.
+- `ResultadoRevisao` e `ResultadoVerificacao` ficaram `frozen`.
+- A revisão final achou uma diferença: o texto do erro passou a ser montado só quando preciso, e uma resposta de sucesso
+  com `errors` que não é lista deixava de levantar `TypeError`. Corrigido em `bf9a472`, com teste.
+- Testes movidos de `tests/test_revisor.py` para `tests/test_agente.py`, com o mesmo nome:
+  `test_comando_docker_isola_o_agente`, `test_ambiente_do_docker_leva_so_o_token_oauth`,
+  `test_timeout_remove_o_container_com_rm_f_e_conta_como_falha`, `test_timeout_com_docker_ausente_nao_propaga`,
+  `test_remover_orfaos_lista_e_remove_cada_container` e `test_remover_orfaos_engole_erro_e_timeout`. Nenhum foi
+  renomeado.
+
+Pontos da revisão deixados para as próximas fatias:
+
+- **Regra 3:** o par `(estruturada, metricas)` e a tupla `(codigo, saida_padrao, saida_erro)` do `docker` são candidatos
+  a registro próprio. A tupla é o contrato do `ExecutarFalso`, então a troca cabe na fatia 6.
+- `ContainerDocker.executar` acha o nome do container procurando `--name` no comando, como o código antigo fazia.
+- Nenhum teste confere que `AgenteDocker(config)` sem `executar` usa o `ContainerDocker`.
+- `Callable[..., Any]` em `ContainerDocker` e `dict` sem parâmetro em `rodar` e `interpretada` podem ganhar tipos mais
+  estreitos.
+
+### Fatias 3 a 6
 
 Os objetos e as responsabilidades estão na tabela acima. Os detalhes ficam no plano de cada fatia, mas sempre dentro das
 regras desta spec e da política de erros abaixo.

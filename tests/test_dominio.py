@@ -1,8 +1,9 @@
 import pytest
-from conftest import achado
+from conftest import achado, saida
 
 from revisor_ia.constantes import Gravidade, Veredito
-from revisor_ia.dominio import Achado, Achados, ChaveChamado, ChaveInvalida, DesfechoDaVerificacao, Vereditos
+from revisor_ia.dominio import (Achado, Achados, ChaveChamado, ChaveInvalida, DesfechoDaVerificacao, SaidaRevisao,
+                                Vereditos)
 
 
 def test_chave_valida_gera_o_nome_do_agente():
@@ -134,3 +135,38 @@ def test_aplicar_medio_plausivel_continua_medio_e_nao_conta_rebaixado():
 def test_aplicar_grave_refutado_conta_como_descartado():
     desfecho = Achados.de_lista([achado("grave")]).aplicar(vereditos((0, "refutado")), (0,))
     assert desfecho == DesfechoDaVerificacao(Achados(), 1, 0)
+
+
+def test_saida_vai_e_volta_de_dict_na_mesma_ordem():
+    dados = saida([achado("grave"), achado("baixo")], faltando=["f"], fora_do_escopo=["x"])
+    convertida = SaidaRevisao.de_dict(dados)
+    assert convertida.para_dict() == dados and list(convertida.para_dict()) == list(dados)
+
+
+def test_saida_com_achados_na_primeira_chave_mantem_a_posicao():
+    dados = {"achados": [achado("medio")], "resumo": "r"}
+    assert list(SaidaRevisao.de_dict(dados).para_dict()) == ["achados", "resumo"]
+
+
+def test_saida_sabe_se_tem_grave():
+    assert SaidaRevisao.de_dict(saida([achado("medio"), achado("grave")])).tem_grave()
+    assert not SaidaRevisao.de_dict(saida([achado("medio")])).tem_grave()
+
+
+def test_com_achados_troca_so_os_achados():
+    original = SaidaRevisao.de_dict(saida([achado("grave")], resumo="mantido"))
+    nova = original.com_achados(Achados())
+    assert nova.para_dict() == saida([], resumo="mantido")
+    assert original.para_dict() == saida([achado("grave")], resumo="mantido")
+
+
+def test_para_dict_devolve_objetos_novos_a_cada_chamada():
+    convertida = SaidaRevisao.de_dict(saida([achado("grave")]))
+    primeira = convertida.para_dict()
+    primeira["achados"][0]["problema"] = "alterado"
+    primeira["roteiro_qa"][0]["tela"] = "alterado"
+    assert convertida.para_dict() == saida([achado("grave")])
+
+
+def test_saidas_iguais_sao_iguais():
+    assert SaidaRevisao.de_dict(saida([achado("grave")])) == SaidaRevisao.de_dict(saida([achado("grave")]))

@@ -1,4 +1,5 @@
 """Tipos do domínio da revisão: chave do chamado, achados, vereditos da verificação e saída do agente."""
+import json
 from dataclasses import dataclass, replace
 from typing import Iterator
 
@@ -135,3 +136,29 @@ class DesfechoDaVerificacao:
     achados: Achados
     descartados: int
     rebaixados: int
+
+
+@dataclass(frozen=True)
+class SaidaRevisao:
+    """Saída validada do agente. O resto do JSON fica como texto para ser imutável. A chave "achados" fica nele
+    vazia, só para guardar a posição dela na ordem das chaves."""
+
+    achados: Achados
+    restante: str
+
+    @classmethod
+    def de_dict(cls, dados: dict) -> "SaidaRevisao":
+        restante = json.dumps({**dados, "achados": []}, ensure_ascii=False)
+        return cls(Achados.de_lista(dados["achados"]), restante)
+
+    def para_dict(self) -> dict:
+        dados: dict = json.loads(self.restante)
+        dados["achados"] = self.achados.para_lista()
+        return dados
+
+    def tem_grave(self) -> bool:
+        graves = self.achados.de_gravidade(Gravidade.GRAVE)
+        return len(graves) > 0
+
+    def com_achados(self, novos: Achados) -> "SaidaRevisao":
+        return replace(self, achados=novos)

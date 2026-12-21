@@ -16,7 +16,7 @@ class Preparo:
     ignoradas: list[str]
     head: str
     merge_base: str
-    modo: str
+    modo: Modo
     base_incremento: str | None
     diff: str
     enviados: list[str]
@@ -28,7 +28,7 @@ class Preparo:
     def __post_init__(self) -> None:
         object.__setattr__(self, "vazio", not self.enviados and not self.fora)
 
-    def para_registro(self) -> dict:
+    def para_registro(self) -> dict[str, str]:
         return {"branch": self.branch, "commit": self.head, "merge_base": self.merge_base, "modo": self.modo}
 
 

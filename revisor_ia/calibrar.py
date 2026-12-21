@@ -55,7 +55,8 @@ def _registrar(banco, chave, preparo, resultado, saida, metricas) -> None:
 def calibrar_chamado(chave, git, jira, banco, config, revisar=revisar, verificar=verificar,
                      caminho_worktree=DIR_WORKTREE, dir_saida=DIR_CALIBRAGEM,
                      carimbo=carimbo_utc) -> str:
-    preparador = Preparador(git, Segredos(config.arquivos_segredo))
+    segredos = Segredos(config.arquivos_segredo)
+    preparador = Preparador(git, segredos)
     head = EscolhaDeBranch(git).escolher(chave).head
     preparo = preparador.preparar(chave, None, base_forcada=preparador.base_mesclada(head))
     arquivo = f"{chave}-{config.effort}-{carimbo()}.json"
@@ -66,7 +67,7 @@ def calibrar_chamado(chave, git, jira, banco, config, revisar=revisar, verificar
         chamado = jira.chamado(chave)
         nome = ChaveChamado(chave).nome_do_agente(int(time.time()), "calibragem")
         try:
-            with Worktree(git, Segredos(config.arquivos_segredo)).aberta(preparo.head, caminho_worktree):
+            with Worktree(git, segredos).aberta(preparo.head, caminho_worktree):
                 prompt = montar_prompt(chamado, preparo, None, LIMITE_DIFF_CARACTERES)
                 revisado = revisar(config, prompt, nome)
                 saida_revisao = revisado.saida.para_dict()

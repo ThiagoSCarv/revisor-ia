@@ -49,7 +49,8 @@ class Preparador:
         return Preparo(branch=escolhida.branch, ignoradas=escolhida.ignoradas, head=escolhida.head,
                        merge_base=merge_base, modo=Modo.INCREMENTAL if base_incremento else Modo.COMPLETA,
                        base_incremento=base_incremento, diff=corte.diff, enviados=corte.enviados, fora=corte.fora,
-                       removidos=revisados.removidos(self._filtro), mapa=branch_inteira.mapa(corte.fora, self._filtro))
+                       removidos=revisados.fora_da_revisao(self._filtro),
+                       mapa=branch_inteira.mapa(corte.fora, self._filtro))
 
     def base_mesclada(self, head: str) -> str | None:
         merges = self._git("rev-list", "--ancestry-path", "--merges", f"{head}..origin/master").split()

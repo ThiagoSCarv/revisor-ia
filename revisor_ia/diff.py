@@ -43,7 +43,7 @@ class FiltroDaRevisao:
 class ArquivosDoDiff:
     itens: tuple[ArquivoDiff, ...]
 
-    def removidos(self, filtro: FiltroDaRevisao) -> list[str]:
+    def fora_da_revisao(self, filtro: FiltroDaRevisao) -> list[str]:
         return [arquivo.caminho for arquivo in self.itens if filtro.deixa_de_fora(arquivo)]
 
     def revisaveis(self, filtro: FiltroDaRevisao) -> "ArquivosDoDiff":

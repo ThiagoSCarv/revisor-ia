@@ -36,7 +36,7 @@ def test_sem_segredos_o_filtro_mantem_o_arquivo_de_segredo():
 
 def test_arquivos_separam_os_removidos_dos_revisaveis():
     arquivos = ArquivosDoDiff((arquivo("src/A.java"), arquivo("package-lock.json"), arquivo("src/B.java")))
-    assert arquivos.removidos(FILTRO) == ["package-lock.json"]
+    assert arquivos.fora_da_revisao(FILTRO) == ["package-lock.json"]
     assert arquivos.revisaveis(FILTRO) == ArquivosDoDiff((arquivo("src/A.java"), arquivo("src/B.java")))
 
 

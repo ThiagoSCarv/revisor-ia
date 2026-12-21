@@ -108,6 +108,7 @@ class AgenteDocker:
 
     def _tentar(self, nome: str, prompt: str, schema: SchemaDaResposta,
                 tentativas: Tentativas) -> tuple[dict, Metricas] | None:
+        """Devolve a resposta válida, ou `None` quando a falha ficou registrada em `tentativas`."""
         ambiente = {**_ambiente_minimo(), "CLAUDE_CODE_OAUTH_TOKEN": self._config.oauth_claude}
         codigo, saida_padrao, saida_erro = self._executar(_comando(self._config, nome, schema), prompt, ambiente)
         if codigo in CODIGOS_ERRO_DOCKER:

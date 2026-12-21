@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from .agente import AgenteDocker, Executar
 from .config import Configuracao
 from .constantes import SituacaoVerificacao
-from .dominio import SaidaRevisao, Vereditos
+from .dominio import Achados, SaidaRevisao, Vereditos
 from .erros import FalhaRevisao, TetoPassos
 from .modelos import Chamado, Metricas
 from .preparador import Preparo
@@ -37,13 +37,14 @@ class Verificador:
             estruturada, metricas = self._agente.rodar(prompt, nome, SCHEMA_VERIFICACAO)
         except (FalhaRevisao, TetoPassos) as erro:
             return _falhou(saida, erro.metricas)
-        return _julgada(saida, Vereditos.de_verificacoes(estruturada["verificacoes"]), metricas, quantidade)
+        return _julgada(saida, achados, Vereditos.de_verificacoes(estruturada["verificacoes"]), metricas, quantidade)
 
 
-def _julgada(saida: SaidaRevisao, vereditos: Vereditos, metricas: Metricas, quantidade: int) -> ResultadoVerificacao:
+def _julgada(saida: SaidaRevisao, achados: Achados, vereditos: Vereditos, metricas: Metricas,
+             quantidade: int) -> ResultadoVerificacao:
     if not vereditos.todos_no_intervalo(quantidade):
         return _falhou(saida, metricas)
-    desfecho = saida.achados.aplicar(vereditos)
+    desfecho = achados.aplicar(vereditos)
     return ResultadoVerificacao(saida.com_achados(desfecho.achados), metricas, SituacaoVerificacao.OK,
                                 desfecho.descartados, desfecho.rebaixados)
 

@@ -1,5 +1,6 @@
 import json
 import re
+from typing import cast
 
 from .config import LIMITE_DIFF_CARACTERES
 from .modelos import Chamado, RevisaoAnterior
@@ -82,7 +83,7 @@ def montar_prompt(chamado: Chamado, preparo: Preparo, anterior: RevisaoAnterior 
     partes = [INSTRUCOES]
     if preparo.modo == Modo.INCREMENTAL and anterior is not None:
         verificaveis = anterior.saida.achados_verificaveis()
-        partes.append(INCREMENTAL.format(commit=commit_curto(preparo.base_incremento),
+        partes.append(INCREMENTAL.format(commit=commit_curto(cast(str, preparo.base_incremento)),
                                          achados=_neutralizar(json.dumps(verificaveis, ensure_ascii=False,
                                                                          indent=1))))
     partes += _contexto_da_branch(chamado, preparo, limite)

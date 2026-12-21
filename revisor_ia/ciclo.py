@@ -74,7 +74,7 @@ class Ciclo:
         inicio = self.agora()
         try:
             preparador.buscar(self.git)
-            primeira = None
+            primeira: Exception | None = None
             for pendente in vigia.pendentes(self.jira, self.banco, self.agora(), self.config.projeto,
                                            self.config.so_chaves):
                 try:

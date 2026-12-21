@@ -1,6 +1,7 @@
 import json
 import sqlite3
 from datetime import datetime, timezone
+from typing import cast
 
 from .modelos import RegistroRevisao, RevisaoAnterior
 from .constantes import Gravidade, Modo, Resultado
@@ -109,7 +110,7 @@ class Banco:
                 (registro.chave, registro.data_transicao, registro.branch, registro.commit, registro.merge_base,
                  registro.modo, registro.resultado, saida_json, m.custo_usd, m.tokens_entrada, m.tokens_saida,
                  m.cache_leitura, m.cache_gravacao, m.passos, m.duracao_ms, agora_iso()))
-        return cursor.lastrowid
+        return cast(int, cursor.lastrowid)
 
     def registrar_limite(self, chave: str, mensagem: str) -> None:
         with self.con:

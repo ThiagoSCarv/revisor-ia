@@ -5,6 +5,7 @@ import re
 import urllib.parse
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from typing import cast
 
 from .config import LIMITE_COMENTARIO_JSON, STATUS_DEVOLUCAO, Configuracao
 from .jira import ErroJira
@@ -64,7 +65,7 @@ class Contexto:
 
 
 def _texto(conteudo: str, negrito: bool = False) -> dict:
-    no = {"type": "text", "text": conteudo}
+    no: dict = {"type": "text", "text": conteudo}
     if negrito:
         no["marks"] = [{"type": "strong"}]
     return no
@@ -93,7 +94,7 @@ def _prefixo(sombra: bool) -> str:
 
 def _cabecalho(ctx: Contexto) -> str:
     if ctx.modo == Modo.INCREMENTAL:
-        return f"{_prefixo(ctx.sombra)} · revisão incremental desde {commit_curto(ctx.base_incremento)}"
+        return f"{_prefixo(ctx.sombra)} · revisão incremental desde {commit_curto(cast(str, ctx.base_incremento))}"
     return f"{_prefixo(ctx.sombra)} · revisão completa"
 
 
@@ -232,7 +233,7 @@ def montar_comentario(ctx: Contexto, saida: dict, devolve: bool, limite: int = L
     graves = _achados_de(saida, Gravidade.GRAVE)
     roteiro = [] if graves else saida["roteiro_qa"]
 
-    def documento(corrente, n_roteiro, avisos=(), minimo=False):
+    def documento(corrente: dict, n_roteiro: int, avisos: tuple[str, ...] = (), minimo: bool = False) -> dict:
         return _documento(_blocos(ctx, corrente, graves, roteiro[:n_roteiro], len(roteiro) - n_roteiro, devolve,
                                   avisos, minimo))
 

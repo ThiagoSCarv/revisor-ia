@@ -65,7 +65,7 @@ def test_rebaixa_so_o_grave_sem_arquivo_linha_ou_cenario():
     assert gravidades(achados.com_graves_sem_prova_rebaixados()) == ["medio", "medio", "medio", "grave", "baixo"]
 
 
-def test_alvos_da_verificacao_sao_as_posicoes_dos_graves_e_medios():
+def test_para_verificacao_leva_so_graves_e_medios():
     achados = Achados.de_lista([achado("baixo"), achado("grave"), achado("baixo"), achado("medio")])
     numerados = achados.para_verificacao()
     assert [(numero, dados["gravidade"]) for numero, dados in numerados] == [(0, "grave"), (1, "medio")]

@@ -733,12 +733,14 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 ---
 
-### Tarefa 7: verificação final e PR
+### Tarefa 7: verificação final
+
+Sem PR nesta fatia: todas as fatias ficam na branch `refatoracao/poo-solid` e um único PR sai ao fim da fatia 6.
 
 - [ ] **Passo 1: suíte inteira**
 
 Rode: `.venv/bin/ruff check . && .venv/bin/python -m pytest -q 2>&1 | tail -1`
-Esperado: `All checks passed!` e `308 passed`.
+Esperado: `All checks passed!` e `330 passed`. Eram 308 no plano original; a revisão de qualidade acrescentou 22 casos.
 
 - [ ] **Passo 2: mypy**
 
@@ -751,34 +753,7 @@ Esperado: `Found 20 errors in 7 files (checked 17 source files)`, os mesmos da T
 Rode: `git diff --stat main -- revisor_ia/`
 Esperado: saída vazia.
 
-- [ ] **Passo 4: enviar a branch e abrir o PR**
+- [ ] **Passo 4: commit dos ajustes de documentação, se houver**
 
-```bash
-git push -u github refatoracao/poo-solid
-gh pr create --base main --title "ferramentas: régua da refatoração para objetos (fatia 0)" --body "$(cat <<'EOF'
-## O que muda
-
-Fatia 0 da refatoração para objetos (spec em `docs/superpowers/specs/2026-12-21-refatoracao-poo-solid-design.md`).
-Nenhum arquivo de `revisor_ia/` muda.
-
-- `mypy.ini`: `.venv/bin/mypy` roda sem argumentos e checa `revisor_ia`.
-- `tests/calistenia.py`: verificador com `ast` das regras 1, 2, 7 e 8 de object calisthenics.
-- `tests/test_calistenia.py`: 17 testes do verificador e a conferência dos módulos em `MODULOS_MIGRADOS`, que começa só
-  com o próprio verificador.
-- `CLAUDE.md`: comandos, TDD, as 9 regras com a exceção para `dataclass(frozen=True)`, convenções e fronteira de
-  confiança.
-- Spec e plano da fatia 0.
-
-## Verificação
-
-- `ruff check .` limpo.
-- `pytest -q`: 308 testes passando (eram 290).
-- `mypy`: 20 erros antigos em 7 arquivos de `revisor_ia` (10 deles são `[no-any-return]`, que o `warn_return_any`
-  passa a mostrar); `tests/calistenia.py` sem erro.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
-EOF
-)"
-```
-
-Esperado: o comando imprime a URL do PR.
+Se a revisão da fatia mudou o `CLAUDE.md`, a spec ou este plano, commite esses arquivos com `git add` dos caminhos
+exatos e uma mensagem `docs: ...`. Não abra PR.

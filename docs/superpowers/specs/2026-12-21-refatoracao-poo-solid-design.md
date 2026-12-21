@@ -33,7 +33,8 @@ a clareza, segue-se a regra e a troca é explicada no commit.
 - A fronteira de confiança não muda: o agente só lê a worktree e não recebe credenciais do Jira ou do repositório.
   Configuração ausente ou inválida continua desligando o serviço. Nenhuma saída de agente é publicada sem passar pela
   conferência de credenciais.
-- Um PR por fatia, mesclado na `main` antes de a próxima começar.
+- Todas as fatias ficam na branch `refatoracao/poo-solid`, uma depois da outra. Cada fatia fecha com revisão de
+  conformidade e de qualidade e com a suíte verde. Um único PR para a `main` é aberto ao fim da fatia 6.
 
 ## Fatias
 
@@ -62,7 +63,7 @@ Cada fatia ganha um plano próprio em `docs/superpowers/plans/`, escrito no iní
   - qualquer `else` (inclusive em `for`, `while` e `try`);
   - mais de um nível de indentação de bloco dentro de uma função;
   - classe que não é `dataclass(frozen=True)` atribuindo mais de 2 atributos distintos em `self`.
-  A lista começa vazia e cada fatia adiciona os módulos que migrou. As regras 3, 5, 6 e 9 ficam na revisão do PR.
+  A lista começa vazia e cada fatia adiciona os módulos que migrou. As regras 3, 5, 6 e 9 ficam na revisão de cada fatia.
 
 ### Fatia 1: domínio
 
@@ -131,7 +132,7 @@ Em cada fatia:
    contra o código atual e precisa passar logo de cara.
 2. **Vermelho e verde.** Cada objeto novo nasce do próprio teste.
 3. **Migrar.** Teste de uma função que virou detalhe privado é reescrito contra o objeto público, com o mesmo caso e o
-   mesmo nome. O PR lista os testes renomeados ou movidos.
+   mesmo nome. O último commit da fatia lista os testes renomeados ou movidos.
 
 Redes extras, criadas antes da fatia que pode quebrá-las:
 

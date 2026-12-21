@@ -49,7 +49,7 @@ As regras 8 e 9 não valem para registros de dados: `dataclass(frozen=True)` cuj
 clareza, siga a regra e explique a troca no commit.
 
 As regras 1, 2, 7 e 8 são conferidas por `tests/test_calistenia.py` nos módulos de `MODULOS_MIGRADOS`. Ao terminar a
-migração de um módulo, acrescente o módulo à lista. As outras regras ficam na revisão do PR.
+migração de um módulo, acrescente o módulo à lista. As outras regras ficam na revisão da mudança.
 
 ## Convenções
 

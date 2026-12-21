@@ -4,7 +4,6 @@ import sys
 import time
 from datetime import datetime, timezone
 
-from . import preparador
 from .banco import Banco, agora_iso
 from .branch import EscolhaDeBranch
 from .ciclo import trava
@@ -19,6 +18,7 @@ from .publicador import credencial_vazada
 from .agente import remover_orfaos
 from .erros import BranchAmbigua, BranchNaoEncontrada, ErroDocker, FalhaRevisao, LimiteUso, TetoPassos
 from .git import ErroGit, Git, ambiente_git, buscar, garantir_clone
+from .preparador import Preparador
 from .revisor import revisar
 from .segredos import Segredos
 from .verificador import verificar
@@ -47,7 +47,7 @@ def _vazou(config, *valores) -> bool:
 
 
 def _registrar(banco, chave, preparo, resultado, saida, metricas) -> None:
-    campos = {**preparo.campos_do_registro(), "modo": Modo.CALIBRAGEM}
+    campos = {**preparo.para_registro(), "modo": Modo.CALIBRAGEM}
     banco.registrar_revisao(RegistroRevisao(chave=chave, data_transicao=f"calibragem-{agora_iso()}",
                                             resultado=resultado, saida=saida, metricas=metricas, **campos))
 
@@ -55,9 +55,9 @@ def _registrar(banco, chave, preparo, resultado, saida, metricas) -> None:
 def calibrar_chamado(chave, git, jira, banco, config, revisar=revisar, verificar=verificar,
                      caminho_worktree=DIR_WORKTREE, dir_saida=DIR_CALIBRAGEM,
                      carimbo=carimbo_utc) -> str:
+    preparador = Preparador(git, Segredos(config.arquivos_segredo))
     head = EscolhaDeBranch(git).escolher(chave).head
-    preparo = preparador.preparar(git, chave, None, base_forcada=preparador.base_de_branch_mesclada(git, head),
-                                  segredos=config.arquivos_segredo)
+    preparo = preparador.preparar(chave, None, base_forcada=preparador.base_mesclada(head))
     arquivo = f"{chave}-{config.effort}-{carimbo()}.json"
     resultado, saida, metricas = Resultado.DIFF_VAZIO, None, Metricas()
     extra = {"saida_revisao": None, "verificacao": None, "descartados": 0, "rebaixados": 0,

@@ -197,7 +197,7 @@ class Ciclo:
         self._registrar(pendente, resultado, preparo, None, metricas or Metricas())
 
     def _registrar(self, pendente, resultado, preparo, saida, metricas) -> None:
-        campos = preparo.campos_do_registro() if preparo else {}
+        campos = preparo.para_registro() if preparo else {}
         self.banco.registrar_revisao(RegistroRevisao(chave=pendente.chave, data_transicao=pendente.data_transicao,
                                                      resultado=resultado, saida=saida, metricas=metricas, **campos))
         log.info("%s: %s", pendente.chave, resultado)

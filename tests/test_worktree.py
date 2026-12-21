@@ -3,7 +3,7 @@ import os
 import pytest
 
 from conftest import RepoTeste, _git, branch_revisada, com_branch
-from revisor_ia.preparador import preparar
+from revisor_ia.preparador import Preparador
 from revisor_ia.segredos import Segredos
 from revisor_ia.worktree import Worktree
 
@@ -15,7 +15,7 @@ def test_worktree_nao_tem_arquivo_de_segredo(tmp_path):
         "config/app.properties": "x=1\n",
         "docs/senhas.txt": "senha\n",
         "deploy/teste/secret.yaml": "token: x\n"})
-    preparo = preparar(repo.git, "PROJ-64", None, segredos=SEGREDOS.padroes)
+    preparo = Preparador(repo.git, SEGREDOS).preparar("PROJ-64", None)
     caminho = tmp_path / "wt"
     with Worktree(repo.git, SEGREDOS).aberta(preparo.head, str(caminho)):
         for segredo in ("config/app.properties", "docs/senhas.txt", "deploy/teste/secret.yaml"):
@@ -35,7 +35,7 @@ def test_worktree_usa_a_config_do_master_e_some_no_fim(tmp_path):
     repo.escrever("src/modulo/.claude/settings.json", "{}\n")
     repo.commit("config")
     repo.buscar()
-    preparo = preparar(repo.git, "PROJ-30", None)
+    preparo = Preparador(repo.git).preparar("PROJ-30", None)
     assert {".claude/settings.json", ".claude/rules/nova.md", ".mcp.json", "CLAUDE.md"} <= set(preparo.enviados)
     caminho = tmp_path / "wt"
     with Worktree(repo.git).aberta(preparo.head, str(caminho)):
@@ -77,7 +77,7 @@ def test_worktree_remove_config_aninhada_de_todos_os_tipos(tmp_path):
     repo.escrever("src/modulo/.mcp.json", "{}\n")
     repo.commit("config")
     repo.buscar()
-    preparo = preparar(repo.git, "PROJ-31", None)
+    preparo = Preparador(repo.git).preparar("PROJ-31", None)
     caminho = tmp_path / "wt"
     with Worktree(repo.git).aberta(preparo.head, str(caminho)):
         for sobra in ("AGENTS.md", "src/modulo/AGENTS.md", "src/modulo/CLAUDE.local.md", "src/modulo/.mcp.json"):
@@ -99,7 +99,7 @@ def test_worktree_com_claude_symlink_na_raiz_e_aninhado(tmp_path):
     os.symlink(str(fora), repo.origem / "src/x/.claude")
     repo.commit("symlinks")
     repo.buscar()
-    preparo = preparar(repo.git, "PROJ-32", None)
+    preparo = Preparador(repo.git).preparar("PROJ-32", None)
     caminho = tmp_path / "wt"
     with Worktree(repo.git).aberta(preparo.head, str(caminho)):
         assert not (caminho / ".claude").is_symlink()
@@ -119,7 +119,7 @@ def test_worktree_ignora_gitattributes_da_branch_na_config_do_master(tmp_path):
     _git(repo.origem, "add", ".gitattributes")
     _git(repo.origem, "commit", "-m", "attributes")
     repo.buscar()
-    preparo = preparar(repo.git, "PROJ-33", None)
+    preparo = Preparador(repo.git).preparar("PROJ-33", None)
     caminho = tmp_path / "wt"
     with Worktree(repo.git).aberta(preparo.head, str(caminho)):
         assert (caminho / "CLAUDE.md").read_bytes() == b"regras do master\n"
@@ -138,7 +138,7 @@ def test_worktree_com_claude_que_nao_e_diretorio_recebe_a_config_do_master(tmp_p
         os.symlink("nao/existe", repo.origem / ".claude")
     repo.commit("claude estranho")
     repo.buscar()
-    preparo = preparar(repo.git, "PROJ-35", None)
+    preparo = Preparador(repo.git).preparar("PROJ-35", None)
     caminho = tmp_path / "wt"
     with Worktree(repo.git).aberta(preparo.head, str(caminho)):
         assert (caminho / ".claude").is_dir() and not (caminho / ".claude").is_symlink()

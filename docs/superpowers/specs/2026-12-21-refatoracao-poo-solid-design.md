@@ -47,24 +47,27 @@ Atualizado em 2026-12-21.
 | # | Fatia | Situação | Último commit | Testes |
 |---|---|---|---|---|
 | 0 | Régua | feita e enviada ao GitHub | `41563cd` | 334 |
-| 1 | Domínio | próxima | — | — |
-| 2 a 6 | Agente, Preparo, Publicação, Banco, Ciclo | pendentes | — | — |
+| 1 | Domínio | feita e enviada ao GitHub | `ad7bf9a` | 385 |
+| 2 | Agente | próxima | — | — |
+| 3 a 6 | Preparo, Publicação, Banco, Ciclo | pendentes | — | — |
 
-Ponto de partida das fatias 1 a 6, medido no fim da fatia 0:
+Ponto de partida das fatias 2 a 6, medido no fim da fatia 1:
 
 | Módulo | Violações do verificador | Erros do `mypy` |
 |---|---|---|
-| `publicador.py` | 17 | 5 |
+| `publicador.py` | 17 | — |
 | `preparador.py` | 14 | 5 |
 | `jira.py` | 10 | 6 |
-| `ciclo.py` | 8 | 1 |
+| `ciclo.py` | 8 | — |
 | `calibrar.py`, `revisor.py` | 6 cada | — |
-| `__main__.py`, `verificador.py` | 4 cada | 1 em `verificador.py` |
-| `banco.py` | 3 | 1 |
-| `config.py`, `modelos.py` | 2 cada | — |
+| `__main__.py` | 4 | — |
+| `banco.py` | 3 | — |
+| `config.py`, `verificador.py` | 2 cada | — |
 | `vigia.py` | 1 | — |
-| `prompt.py` | — | 1 |
-| **Total** | **77** | **20** |
+| **Total** | **73** | **11** |
+
+Na fatia 1, os 8 erros antigos do `mypy` em `banco.py`, `ciclo.py`, `prompt.py` e `publicador.py` foram corrigidos porque
+esses arquivos foram tocados. `verificador.py` caiu de 4 para 2 violações ao perder `aplicar_vereditos`.
 
 Uma fatia só termina quando os módulos que ela migrou chegam a zero nas duas colunas.
 
@@ -114,7 +117,25 @@ Plano: `docs/superpowers/plans/2026-12-21-refatoracao-poo-fatia-0-regua.md`. Nen
   Os testes matam os mutantes de cada ramo do verificador. As duas rodadas de revisão de qualidade exigiram isso.
 - As regras 3, 5, 6 e 9 ficam na revisão de cada fatia.
 
-### Fatia 1: domínio
+### Fatia 1: domínio (feita)
+
+Plano: `docs/superpowers/plans/2026-12-21-refatoracao-poo-fatia-1-dominio.md`. Em relação ao texto abaixo, a fatia
+entregou com estas trocas:
+
+- `Metricas` soma com `__add__`, porque um método `somada` tiraria dela a isenção da regra 8.
+- A conversão para `SaidaRevisao` fica em `revisor.revisar`, porque `interpretar` também lê a resposta da verificação.
+- `ChaveChamado.projeto()` fica para a fatia 4. Hoje `publicador.comentar` recebe chaves não validadas.
+- `util.achados_de` virou `_achados_de`, privado, no publicador, até a fatia 4.
+- `Vereditos.cobre` virou `todos_no_intervalo`. `Achados` calcula os próprios alvos, e o `aplicar(vereditos)` não
+  recebe mais o parâmetro. `SaidaRevisao` ganhou `com_graves_rebaixados()`, `com_graves_sem_prova_rebaixados()`,
+  `quantidade_de_graves()` e `achados_verificaveis()`, para os chamadores não precisarem puxar os achados.
+- `Achado.para_dict()` grava as 6 chaves na ordem do schema. As chaves do nível de cima mantêm a ordem do agente. Com
+  isso, `credencial_vazada` passa a juntar os textos de cada achado numa ordem fixa, e não mais na ordem do agente.
+- A contagem de testes caiu uma vez, de 382 para 381 em `446bc83`, porque saiu o teste duplicado
+  `test_util.py::test_achados_de_filtra_pela_gravidade`. O mesmo caso, com o mesmo nome, continua em `test_dominio.py`.
+- Testes movidos ou renomeados: `test_achados_de_filtra_pela_gravidade` saiu de `test_util.py` e foi para
+  `test_dominio.py`. O antigo `test_alvos_da_verificacao_sao_as_posicoes_dos_graves_e_medios` virou
+  `test_para_verificacao_leva_so_graves_e_medios`.
 
 Módulo novo `revisor_ia/dominio.py`.
 

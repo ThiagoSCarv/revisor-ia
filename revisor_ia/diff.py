@@ -54,7 +54,8 @@ class ArquivosDoDiff:
         for arquivo in self.itens:
             cabem.extend(_se_couber(arquivo, cabem, limite))
         enviados = [arquivo.caminho for arquivo in cabem]
-        fora = [arquivo.caminho for arquivo in self.itens if arquivo.caminho not in enviados]
+        entraram = {id(arquivo) for arquivo in cabem}
+        fora = [arquivo.caminho for arquivo in self.itens if id(arquivo) not in entraram]
         return Corte("".join(arquivo.texto for arquivo in cabem), enviados, fora)
 
     def mapa(self, fora: list[str], filtro: FiltroDaRevisao) -> str:

@@ -45,6 +45,11 @@ def test_corte_guloso_pula_o_que_nao_cabe_e_segue_a_ordem():
     assert arquivos.cortados(10) == Corte("x" * 6 + "z" * 4, ["a", "c"], ["b"])
 
 
+def test_corte_com_caminho_repetido_poe_o_que_nao_cabe_no_fora():
+    arquivos = ArquivosDoDiff((arquivo("a", "x" * 6), arquivo("a", "y" * 6)))
+    assert arquivos.cortados(10) == Corte("x" * 6, ["a"], ["a"])
+
+
 def test_corte_no_limite_exato_ainda_cabe():
     arquivos = ArquivosDoDiff((arquivo("a", "x" * 10),))
     assert arquivos.cortados(10) == Corte("x" * 10, ["a"], [])

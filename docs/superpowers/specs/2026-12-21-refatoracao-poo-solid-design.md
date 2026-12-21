@@ -49,15 +49,15 @@ Atualizado em 2026-12-21.
 | 0 | Régua | feita e enviada ao GitHub | `41563cd` | 334 |
 | 1 | Domínio | feita e enviada ao GitHub | `ad7bf9a` | 385 |
 | 2 | Agente | feita e enviada ao GitHub | `f017952` | 420 |
-| 3 | Preparo | próxima | — | — |
-| 4 a 6 | Publicação, Banco, Ciclo | pendentes | — | — |
+| 3 | Preparo | feita e enviada ao GitHub | `0ea3ce2` | 463 |
+| 4 | Publicação | próxima | — | — |
+| 5 e 6 | Banco, Ciclo | pendentes | — | — |
 
-Ponto de partida das fatias 3 a 6, medido no fim da fatia 2:
+Ponto de partida das fatias 4 a 6, medido no fim da fatia 3:
 
 | Módulo | Violações do verificador | Erros do `mypy` |
 |---|---|---|
 | `publicador.py` | 17 | — |
-| `preparador.py` | 14 | 5 |
 | `jira.py` | 10 | 6 |
 | `ciclo.py` | 8 | — |
 | `calibrar.py` | 6 | — |
@@ -65,7 +65,7 @@ Ponto de partida das fatias 3 a 6, medido no fim da fatia 2:
 | `banco.py` | 3 | — |
 | `config.py` | 2 | — |
 | `vigia.py` | 1 | — |
-| **Total** | **65** | **11** |
+| **Total** | **51** | **6** |
 
 Na fatia 1, os 8 erros antigos do `mypy` em `banco.py`, `ciclo.py`, `prompt.py` e `publicador.py` foram corrigidos porque
 esses arquivos foram tocados. `verificador.py` caiu de 4 para 2 violações ao perder `aplicar_vereditos`. Na fatia 2,
@@ -200,7 +200,43 @@ Pontos da revisão deixados para as próximas fatias:
 - `Callable[..., Any]` em `ContainerDocker` e `dict` sem parâmetro em `rodar` e `interpretada` podem ganhar tipos mais
   estreitos.
 
-### Fatias 3 a 6
+### Fatia 3: preparo (feita)
+
+Plano: `docs/superpowers/plans/2026-12-21-refatoracao-poo-fatia-3-preparo.md`. Módulos novos `git.py`, `segredos.py`,
+`branch.py`, `diff.py` e `worktree.py`. `preparador.py` fica com `Preparo` e `Preparador`. Em relação à tabela acima, a
+fatia entregou com estas trocas:
+
+- `preparar` fica como ponte de uma linha até a fatia 6, porque o `test_ciclo.py` a troca com `monkeypatch`.
+- Entraram seis objetos além dos quatro da tabela: `Segredos`, `FiltroDaRevisao`, `ArquivosDoDiff` e os registros
+  `Corte`, `BranchEscolhida` e `Candidata`. Sem eles, as classes da tabela passariam de 2 atributos ou de 50 linhas.
+- `DiffVazio` fica para a fatia 6: hoje ninguém a levantaria, e quem decide o aviso é o `RevisaoDoChamado`.
+- `BranchNaoEncontrada` e `BranchAmbigua` foram para `erros.py`, em `DesfechoSemRevisao`, com `Metricas()` zeradas e a
+  mesma mensagem.
+- `Preparo` ficou `frozen`, com `vazio` calculado no `__post_init__`. `campos_do_registro()` virou `para_registro()`.
+- `ArquivoDiff` virou registro puro, e o que fica fora da revisão é decidido por `FiltroDaRevisao.deixa_de_fora`.
+- `ambiente_git`, `garantir_clone` e `buscar` continuam funções, agora em `git.py`.
+- `base_de_branch_mesclada` virou `Preparador.base_mesclada(head)`. A calibragem continua escolhendo a branch duas
+  vezes, como antes.
+- A revisão final não achou diferença de comportamento. Entraram cinco ajustes: `Git` com atributos privados e os
+  verbos `linha` e `eh_ancestral`, `Preparo.modo` tipado como `Modo`, o corte decidindo o que fica fora arquivo por
+  arquivo, como o código antigo, e `ArquivosDoDiff.fora_da_revisao`.
+- Testes movidos de `tests/test_preparador.py`, com o mesmo nome: 6 para `tests/test_git.py`, 3 para
+  `tests/test_segredos.py`, 2 para `tests/test_diff.py` e 10 funções para `tests/test_worktree.py`. Nenhum foi
+  renomeado.
+
+Pontos da revisão deixados para as próximas fatias:
+
+- **Regra 3:** `EscolhaDeBranch` e `Preparador` recebem a chave como texto e a revalidam, em vez de receber
+  `ChaveChamado`. Trocar muda o desfecho de chave inválida, então fica para a fatia 6. Os `str` de head e commit e o
+  intervalo `"a..b"` podem virar tipo quando o banco (fatia 5) também os usar. `config.arquivos_segredo` pode chegar como
+  `Segredos` pela raiz de composição.
+- O `Preparo`, a `BranchEscolhida` e o `Corte` são imutáveis só na superfície: os campos de lista continuam `list`.
+- `Segredos.padroes` e `ArquivosDoDiff.itens` são públicos e lidos em teste.
+- Na fatia 6, a calibragem pode escolher a branch uma vez só, e `base_mesclada` pode sair do `Preparador`.
+- Os casos de escolha de branch são testados através do `Preparador`. Podem ir para `tests/test_branch.py`, e
+  `tests/test_worktree.py` pode tirar o `head` de `RepoTeste` em vez do `Preparador`.
+
+### Fatias 4 a 6
 
 Os objetos e as responsabilidades estão na tabela acima. Os detalhes ficam no plano de cada fatia, mas sempre dentro das
 regras desta spec e da política de erros abaixo.
@@ -224,8 +260,8 @@ O tipo do erro diz o alcance, por polimorfismo: some o `if erro.indisponivel` e 
   caminhos: o recusado vira `FalhaComentario` e o indisponível propaga.
 - Textos de mensagem e valores de `Resultado` não mudam. As constantes `MSG_*` só mudam de módulo.
 
-Cada exceção nasce na fatia em que o dono dela é refatorado: `TetoPassos` e `FalhaRevisao` na 2, as de branch e
-`DiffVazio` na 3, `ComentarioPublico` e `JiraIndisponivel` na 4. A hierarquia passa a ser usada pelo `Ciclo` na fatia 6.
+Cada exceção nasce na fatia em que o dono dela é refatorado: `TetoPassos` e `FalhaRevisao` na 2, as de branch na 3,
+`DiffVazio` na 6, `ComentarioPublico` e `JiraIndisponivel` na 4. A hierarquia passa a ser usada pelo `Ciclo` na fatia 6.
 
 ## Estratégia de testes
 

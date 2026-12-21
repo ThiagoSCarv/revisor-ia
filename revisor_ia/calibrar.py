@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 
 from . import preparador
 from .banco import Banco, agora_iso
+from .branch import EscolhaDeBranch
 from .ciclo import trava
 from .config import (ARQUIVO_BANCO, ARQUIVO_TRAVA, CODIGO_CONFIGURACAO_INVALIDA, CODIGO_LOTE_COM_FALHA,
                      DIR_CALIBRAGEM, DIR_CLONE, DIR_WORKTREE, FORMATO_CARIMBO, LIMITE_DIFF_CARACTERES,
@@ -52,7 +53,7 @@ def _registrar(banco, chave, preparo, resultado, saida, metricas) -> None:
 def calibrar_chamado(chave, git, jira, banco, config, revisar=revisar, verificar=verificar,
                      caminho_worktree=DIR_WORKTREE, dir_saida=DIR_CALIBRAGEM,
                      carimbo=carimbo_utc) -> str:
-    _, _, head = preparador.head_da_branch(git, chave)
+    head = EscolhaDeBranch(git).escolher(chave).head
     preparo = preparador.preparar(git, chave, None, base_forcada=preparador.base_de_branch_mesclada(git, head),
                                   segredos=config.arquivos_segredo)
     arquivo = f"{chave}-{config.effort}-{carimbo()}.json"

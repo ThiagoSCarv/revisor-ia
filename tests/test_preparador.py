@@ -2,23 +2,12 @@ import os
 
 import pytest
 
-from conftest import RepoTeste, _git, saida_revisao
+from conftest import RepoTeste, _git, com_branch, saida_revisao
 from revisor_ia import preparador
 from revisor_ia.erros import BranchAmbigua, BranchNaoEncontrada
 from revisor_ia.modelos import RevisaoAnterior
 
 SEGREDOS = ("config/app.properties", "deploy/*/secret.yaml", "docs/senhas.txt")
-
-
-def com_branch(tmp_path, nome, arquivos, data=None):
-    repo = RepoTeste(tmp_path)
-    repo.branch(nome)
-    for caminho, texto in arquivos.items():
-        repo.escrever(caminho, texto)
-    repo.commit(nome, data=data)
-    repo.master()
-    repo.buscar()
-    return repo
 
 
 @pytest.mark.parametrize("prefixo", ["feature", "bugfix", "hotfix"])

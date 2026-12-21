@@ -192,6 +192,17 @@ class RepoTeste:
         return self.git("rev-parse", f"origin/{nome}").strip()
 
 
+def com_branch(tmp_path, nome, arquivos, data=None):
+    repo = RepoTeste(tmp_path)
+    repo.branch(nome)
+    for caminho, texto in arquivos.items():
+        repo.escrever(caminho, texto)
+    repo.commit(nome, data=data)
+    repo.master()
+    repo.buscar()
+    return repo
+
+
 import json
 
 

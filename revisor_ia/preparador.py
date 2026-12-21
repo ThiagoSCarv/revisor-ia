@@ -4,14 +4,13 @@ import shutil
 from contextlib import contextmanager
 from dataclasses import dataclass
 
-from .config import DIR_WORKTREE, LIMITE_DIFF_CARACTERES, PADRAO_CHAVE
-from .erros import BranchAmbigua, BranchNaoEncontrada
+from .branch import EscolhaDeBranch
+from .config import DIR_WORKTREE, LIMITE_DIFF_CARACTERES
 from .git import ErroGit, Git
 from .modelos import RevisaoAnterior
 from .segredos import Segredos
 from .constantes import Modo
 
-PREFIXOS = ("feature", "bugfix", "hotfix")
 NOMES_FORA_DA_REVISAO = {"package-lock.json", "bun.lock", "cidades.txt"}
 EXTENSOES_FORA_DA_REVISAO = (".jasper",)
 OPCOES_DIFF = ("--no-renames", "--no-ext-diff", "--no-color")
@@ -58,29 +57,6 @@ class Preparo:
 
     def campos_do_registro(self) -> dict:
         return {"branch": self.branch, "commit": self.head, "merge_base": self.merge_base, "modo": self.modo}
-
-
-def escolher_branch(git: Git, chave: str) -> tuple[str, list[str]]:
-    if not PADRAO_CHAVE.fullmatch(chave):
-        raise BranchNaoEncontrada(chave)
-    padrao = re.compile(rf"^origin/({'|'.join(PREFIXOS)})/{re.escape(chave)}(?![0-9])")
-    saida = git("for-each-ref", "--format=%(refname:lstrip=2)%09%(committerdate:unix)",
-                *(f"refs/remotes/origin/{prefixo}/" for prefixo in PREFIXOS))
-    candidatas = []
-    for linha in saida.splitlines():
-        nome, _, data = linha.partition("\t")
-        achado = padrao.match(nome)
-        if achado:
-            candidatas.append((-int(data), PREFIXOS.index(achado.group(1)), nome))
-    if not candidatas:
-        raise BranchNaoEncontrada(chave)
-    candidatas.sort()
-    abertas = [c for c in candidatas if git.codigo("merge-base", "--is-ancestor", f"refs/remotes/{c[2]}",
-                                                   "origin/master") != 0]
-    if len(abertas) > 1:
-        raise BranchAmbigua([nome.removeprefix("origin/") for _, _, nome in abertas])
-    escolhida = abertas[0] if abertas else candidatas[0]
-    return escolhida[2], [c[2] for c in candidatas if c is not escolhida]
 
 
 def arquivos_do_diff(git: Git, intervalo: str) -> list[ArquivoDiff]:
@@ -131,14 +107,10 @@ def _incremento_valido(git: Git, anterior: RevisaoAnterior, head: str, merge_bas
             and git.codigo("merge-base", "--is-ancestor", anterior.commit, head) == 0)
 
 
-def head_da_branch(git: Git, chave: str) -> tuple[str, list[str], str]:
-    ref, ignoradas = escolher_branch(git, chave)
-    return ref, ignoradas, git("rev-parse", f"refs/remotes/{ref}").strip()
-
-
 def preparar(git: Git, chave: str, anterior: RevisaoAnterior | None, limite: int = LIMITE_DIFF_CARACTERES,
              base_forcada: str | None = None, segredos: tuple[str, ...] = ()) -> Preparo:
-    ref, ignoradas, head = head_da_branch(git, chave)
+    escolhida = EscolhaDeBranch(git).escolher(chave)
+    head = escolhida.head
     merge_base = base_forcada or git("merge-base", "origin/master", head).strip()
     branch_inteira = arquivos_do_diff(git, f"{merge_base}..{head}")
     modo, base_incremento, revisados = Modo.COMPLETA, None, branch_inteira
@@ -148,8 +120,8 @@ def preparar(git: Git, chave: str, anterior: RevisaoAnterior | None, limite: int
     removidos = [a.caminho for a in revisados if a.fora_da_revisao(segredos)]
     diff, enviados, fora = cortar([a for a in revisados if not a.fora_da_revisao(segredos)], limite)
     return Preparo(
-        branch=ref.removeprefix("origin/"),
-        ignoradas=[nome.removeprefix("origin/") for nome in ignoradas],
+        branch=escolhida.branch,
+        ignoradas=escolhida.ignoradas,
         head=head, merge_base=merge_base, modo=modo, base_incremento=base_incremento,
         diff=diff, enviados=enviados, fora=fora, removidos=removidos,
         mapa=mapa_da_branch(branch_inteira, fora, segredos),

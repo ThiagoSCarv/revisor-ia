@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from .config import LIMITE_COMENTARIO_JSON, STATUS_DEVOLUCAO, Configuracao
 from .jira import ErroJira
 from .modelos import Metricas
-from .util import achados_de, commit_curto
+from .util import commit_curto
 from .constantes import Gravidade, Modo, Resultado, SituacaoVerificacao
 
 PREFIXO = "Revisão IA"
@@ -26,6 +26,10 @@ AVISO_CORTE_LISTAS = AVISO_CORTE + "itens de regressão, falta do chamado e fora
 AVISO_CORTE_MINIMO = AVISO_CORTE + "só o resultado foi mantido."
 GRAVIDADES_DO_ANEXO = ((Gravidade.GRAVE, "Achados graves"), (Gravidade.MEDIO, "Achados médios"),
                        (Gravidade.BAIXO, "Achados baixos"))
+
+
+def _achados_de(saida: dict, gravidade: str) -> list[dict]:
+    return [achado for achado in saida["achados"] if achado["gravidade"] == gravidade]
 
 
 class FalhaComentario(Exception):
@@ -116,7 +120,7 @@ def montar_anexo(ctx: Contexto, saida: dict) -> str | None:
     if ctx.commit:
         partes[-1] += f" · commit {commit_curto(ctx.commit)}"
     for gravidade, titulo in GRAVIDADES_DO_ANEXO:
-        achados = achados_de(saida, gravidade)
+        achados = _achados_de(saida, gravidade)
         if achados:
             partes += [f"## {titulo}", "\n".join(_achado_md(a) for a in achados)]
     return "\n\n".join(partes) + "\n"
@@ -138,7 +142,7 @@ def _situacao_devolucao(ctx: Contexto, devolve: bool) -> str:
 def _blocos_do_anexo(ctx, saida, graves, devolve) -> list[dict]:
     blocos = []
     if saida["achados"]:
-        contagem = {gravidade: len(achados_de(saida, gravidade)) for gravidade, _ in GRAVIDADES_DO_ANEXO}
+        contagem = {gravidade: len(_achados_de(saida, gravidade)) for gravidade, _ in GRAVIDADES_DO_ANEXO}
         blocos.append(_paragrafo(_texto(f"Achados técnicos ({contagem[Gravidade.GRAVE]} grave(s), "
                                         f"{contagem[Gravidade.MEDIO]} médio(s), {contagem[Gravidade.BAIXO]} baixo(s)) "
                                         "no anexo "),
@@ -225,7 +229,7 @@ def _maior_que_cabe(maximo: int, cabe) -> int:
 
 
 def montar_comentario(ctx: Contexto, saida: dict, devolve: bool, limite: int = LIMITE_COMENTARIO_JSON) -> dict:
-    graves = achados_de(saida, Gravidade.GRAVE)
+    graves = _achados_de(saida, Gravidade.GRAVE)
     roteiro = [] if graves else saida["roteiro_qa"]
 
     def documento(corrente, n_roteiro, avisos=(), minimo=False):
@@ -329,7 +333,7 @@ def publicar_revisao(jira, config: Configuracao, ctx: Contexto, saida: dict) -> 
     if vazada:
         comentar(jira, ctx.chave, comentario_aviso(ctx.sombra, MSG_CREDENCIAL.format(nome=vazada)))
         return Resultado.CREDENCIAL
-    tem_grave = bool(achados_de(saida, Gravidade.GRAVE))
+    tem_grave = bool(_achados_de(saida, Gravidade.GRAVE))
     devolve = tem_grave and config.devolver and not ctx.sombra
     conteudo = montar_anexo(ctx, saida)
     if conteudo:

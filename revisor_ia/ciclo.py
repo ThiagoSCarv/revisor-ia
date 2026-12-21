@@ -12,8 +12,9 @@ from .dominio import ChaveChamado
 from .jira import ErroJira
 from .modelos import Metricas, RegistroRevisao
 from .prompt import montar_prompt
+from .agente import remover_orfaos
 from .erros import ErroDocker, FalhaRevisao, LimiteUso, TetoPassos
-from .revisor import remover_orfaos, revisar
+from .revisor import revisar
 from .verificador import verificar
 from .constantes import Modo, Resultado
 

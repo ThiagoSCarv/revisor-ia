@@ -15,8 +15,9 @@ from .jira import ClienteJira, ErroJira
 from .modelos import Metricas, RegistroRevisao
 from .prompt import montar_prompt
 from .publicador import credencial_vazada
+from .agente import remover_orfaos
 from .erros import ErroDocker, FalhaRevisao, LimiteUso, TetoPassos
-from .revisor import remover_orfaos, revisar
+from .revisor import revisar
 from .verificador import verificar
 from .constantes import Modo, Resultado
 

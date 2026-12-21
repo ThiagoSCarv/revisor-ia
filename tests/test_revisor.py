@@ -1,37 +1,14 @@
+import dataclasses
 import json
-import subprocess
 from pathlib import Path
 
 import pytest
 
 from conftest import ExecutarFalso, achado, config_teste, resultado_cli, saida
 from revisor_ia import revisor
+from revisor_ia.agente import AgenteDocker
 from revisor_ia.erros import ErroDocker, FalhaRevisao, LimiteUso, TetoPassos
-
-
-def test_comando_docker_isola_o_agente():
-    comando = revisor.comando_docker(config_teste(), "revisor-agente-x")
-    texto = " ".join(comando)
-    assert {"--rm", "-i", "--strict-mcp-config"} <= set(comando)
-    for trecho in ("--memory 2g", "--memory-swap 2g", "--pids-limit 256", "--user 10001:10001",
-                   "--permission-mode dontAsk", "--cap-drop ALL", "--security-opt no-new-privileges",
-                   "-v revisor-trabalho:/trabalho:ro", "-w /trabalho/wt", "--tools Read,Grep,Glob",
-                   "--disallowedTools mcp__*", "--setting-sources project",
-                   "--settings /opt/revisor/settings-agente.json", "--max-turns 40", "--effort high",
-                   "--model claude-opus-5-5", "--output-format json", "-e LANG=C.UTF-8"):
-        assert trecho in texto, trecho
-    assert comando[comando.index("-e") + 1] == "CLAUDE_CODE_OAUTH_TOKEN"
-    assert "ANTHROPIC_API_KEY" not in texto
-    assert "oauth-segredo-123" not in texto
-    assert "docker.sock" not in texto and "revisor-repo" not in texto and "revisor-dados" not in texto
-
-
-def test_ambiente_do_docker_leva_so_o_token_oauth(monkeypatch):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "chave-api")
-    monkeypatch.setenv("REVISOR_JIRA_TOKEN", "jira-segredo-456")
-    ambiente = revisor.ambiente_docker(config_teste())
-    assert ambiente["CLAUDE_CODE_OAUTH_TOKEN"] == "oauth-segredo-123"
-    assert "ANTHROPIC_API_KEY" not in ambiente and "REVISOR_JIRA_TOKEN" not in ambiente
+from revisor_ia.revisor import Revisor
 
 
 def test_prompt_grande_vai_pelo_stdin_e_nao_no_argumento():
@@ -104,36 +81,6 @@ def test_cada_tentativa_usa_um_nome_de_container_proprio():
     assert nomes == ["n-t1", "n-t2", "n-t3"]
 
 
-def test_timeout_remove_o_container_com_rm_f_e_conta_como_falha(monkeypatch):
-    chamadas = []
-
-    def run_falso(comando, **opcoes):
-        chamadas.append((comando, opcoes))
-        if len(chamadas) == 1:
-            raise subprocess.TimeoutExpired(comando, 1)
-        raise subprocess.TimeoutExpired(comando, 60)
-
-    monkeypatch.setattr(revisor.subprocess, "run", run_falso)
-    codigo, saida_padrao, saida_erro = revisor.executar_docker(
-        revisor.comando_docker(config_teste(), "n-t1"), "p", {})
-    assert chamadas[1][0] == ["docker", "rm", "-f", "n-t1"]
-    assert chamadas[1][1]["timeout"] == 60
-    assert codigo is None and "1800" in saida_erro
-
-
-def test_timeout_com_docker_ausente_nao_propaga(monkeypatch):
-    chamadas = []
-
-    def run_falso(comando, **opcoes):
-        chamadas.append(comando)
-        if len(chamadas) == 1:
-            raise subprocess.TimeoutExpired(comando, 1)
-        raise OSError("docker sumiu")
-
-    monkeypatch.setattr(revisor.subprocess, "run", run_falso)
-    assert revisor.executar_docker(revisor.comando_docker(config_teste(), "n-t1"), "p", {})[0] is None
-
-
 def test_mensagem_atual_de_limite_levanta_limite_de_uso():
     executar = ExecutarFalso(resultado_cli(is_error=True, structured_output=None,
                                            result="You've hit your session limit · resets 3:45pm"))
@@ -161,33 +108,6 @@ def test_motivo_da_falha_traz_o_codigo_de_saida():
     executar = ExecutarFalso(*[(3, "", "quebrou")] * 3)
     with pytest.raises(FalhaRevisao, match="código 3: quebrou"):
         revisor.revisar(config_teste(), "p", "n", executar)
-
-
-class ComandoFalso:
-    def __init__(self, ids="abc\ndef\n", erro=None):
-        self.ids = ids
-        self.erro = erro
-        self.chamadas = []
-
-    def __call__(self, comando, **opcoes):
-        self.chamadas.append((comando, opcoes))
-        if self.erro:
-            raise self.erro
-        return subprocess.CompletedProcess(comando, 0, self.ids if comando[1] == "ps" else "", "")
-
-
-def test_remover_orfaos_lista_e_remove_cada_container(monkeypatch):
-    monkeypatch.setenv("SEGREDO_QUALQUER", "x")
-    executar = ComandoFalso()
-    revisor.remover_orfaos(executar)
-    assert executar.chamadas[0][0] == ["docker", "ps", "-aq", "--filter", "name=revisor-agente-"]
-    assert [c[0] for c in executar.chamadas[1:]] == [["docker", "rm", "-f", "abc"], ["docker", "rm", "-f", "def"]]
-    assert all(c[1]["timeout"] == 60 and "SEGREDO_QUALQUER" not in c[1]["env"] for c in executar.chamadas)
-
-
-def test_remover_orfaos_engole_erro_e_timeout():
-    revisor.remover_orfaos(ComandoFalso(erro=subprocess.TimeoutExpired("docker", 60)))
-    revisor.remover_orfaos(ComandoFalso(erro=FileNotFoundError("docker")))
 
 
 def test_erro_sem_texto_usa_o_subtipo_como_motivo():
@@ -261,3 +181,12 @@ def test_codigo_de_erro_do_docker_para_na_primeira_tentativa(codigo):
     with pytest.raises(ErroDocker, match="docker recusou"):
         revisor.revisar(config_teste(), "p", "n", executar)
     assert len(executar.chamadas) == 1
+
+
+def test_revisor_rebaixa_o_grave_sem_prova():
+    resposta = saida([achado("grave", linha=0), achado("grave")])
+    agente = AgenteDocker(config_teste(), ExecutarFalso(resultado_cli(structured_output=resposta)))
+    resultado = Revisor(agente).revisar("p", "n")
+    assert [a["gravidade"] for a in resultado.saida.para_dict()["achados"]] == ["medio", "grave"]
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        resultado.metricas = None

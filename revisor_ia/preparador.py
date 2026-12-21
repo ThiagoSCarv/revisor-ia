@@ -1,40 +1,18 @@
 import os
-import re
 import shutil
 from contextlib import contextmanager
 from dataclasses import dataclass
 
 from .branch import EscolhaDeBranch
 from .config import DIR_WORKTREE, LIMITE_DIFF_CARACTERES
-from .git import ErroGit, Git
+from .diff import DiffDaBranch, FiltroDaRevisao
+from .git import Git
 from .modelos import RevisaoAnterior
 from .segredos import Segredos
 from .constantes import Modo
 
-NOMES_FORA_DA_REVISAO = {"package-lock.json", "bun.lock", "cidades.txt"}
-EXTENSOES_FORA_DA_REVISAO = (".jasper",)
-OPCOES_DIFF = ("--no-renames", "--no-ext-diff", "--no-color")
-MARCA_FORA = "  [fora do diff enviado: leia com Read]"
-MARCA_FORA_DA_REVISAO = " [fora da revisão: binário ou gerado]"
 ARQUIVOS_CONFIG_AGENTE = {"CLAUDE.md", "CLAUDE.local.md", ".mcp.json", "AGENTS.md"}
 PASTA_CONFIG_AGENTE = ".claude"
-
-
-@dataclass(frozen=True)
-class ArquivoDiff:
-    caminho: str
-    adicionadas: str
-    removidas: str
-    texto: str
-
-    @property
-    def binario(self) -> bool:
-        return self.adicionadas == "-"
-
-    def fora_da_revisao(self, segredos: tuple[str, ...] = ()) -> bool:
-        nome = os.path.basename(self.caminho)
-        return (self.binario or Segredos(segredos).cobre(self.caminho) or nome in NOMES_FORA_DA_REVISAO
-                or nome.endswith(EXTENSOES_FORA_DA_REVISAO))
 
 
 @dataclass
@@ -59,49 +37,6 @@ class Preparo:
         return {"branch": self.branch, "commit": self.head, "merge_base": self.merge_base, "modo": self.modo}
 
 
-def arquivos_do_diff(git: Git, intervalo: str) -> list[ArquivoDiff]:
-    estatistica = [e for e in git("diff", *OPCOES_DIFF, "--numstat", "-z", intervalo).split("\0") if e]
-    blocos = []
-    for bloco in re.split(r"(?m)^(?=diff --git )", git("diff", *OPCOES_DIFF, intervalo)):
-        if not bloco:
-            continue
-        if blocos and blocos[-1].partition("\n")[0] == bloco.partition("\n")[0]:
-            blocos[-1] += bloco
-        else:
-            blocos.append(bloco)
-    if len(blocos) != len(estatistica):
-        raise ErroGit(f"diff com {len(blocos)} arquivos e numstat com {len(estatistica)} em {intervalo}")
-    arquivos = []
-    for linha, bloco in zip(estatistica, blocos, strict=True):
-        adicionadas, removidas, caminho = linha.split("\t", 2)
-        arquivos.append(ArquivoDiff(caminho, adicionadas, removidas, bloco))
-    return arquivos
-
-
-def cortar(arquivos: list[ArquivoDiff], limite: int) -> tuple[str, list[str], list[str]]:
-    partes, enviados, fora, total = [], [], [], 0
-    for arquivo in arquivos:
-        if total + len(arquivo.texto) > limite:
-            fora.append(arquivo.caminho)
-            continue
-        partes.append(arquivo.texto)
-        enviados.append(arquivo.caminho)
-        total += len(arquivo.texto)
-    return "".join(partes), enviados, fora
-
-
-def mapa_da_branch(arquivos: list[ArquivoDiff], fora: list[str], segredos: tuple[str, ...] = ()) -> str:
-    de_fora = set(fora)
-    return "\n".join(f"{a.caminho} | +{a.adicionadas} -{a.removidas}{_marca(a, de_fora, segredos)}"
-                     for a in arquivos)
-
-
-def _marca(arquivo: ArquivoDiff, de_fora: set[str], segredos: tuple[str, ...]) -> str:
-    if arquivo.fora_da_revisao(segredos):
-        return MARCA_FORA_DA_REVISAO
-    return MARCA_FORA if arquivo.caminho in de_fora else ""
-
-
 def _incremento_valido(git: Git, anterior: RevisaoAnterior, head: str, merge_base: str) -> bool:
     return (bool(anterior.commit) and anterior.merge_base == merge_base
             and git.codigo("merge-base", "--is-ancestor", anterior.commit, head) == 0)
@@ -109,22 +44,22 @@ def _incremento_valido(git: Git, anterior: RevisaoAnterior, head: str, merge_bas
 
 def preparar(git: Git, chave: str, anterior: RevisaoAnterior | None, limite: int = LIMITE_DIFF_CARACTERES,
              base_forcada: str | None = None, segredos: tuple[str, ...] = ()) -> Preparo:
+    filtro = FiltroDaRevisao(Segredos(segredos))
     escolhida = EscolhaDeBranch(git).escolher(chave)
     head = escolhida.head
     merge_base = base_forcada or git("merge-base", "origin/master", head).strip()
-    branch_inteira = arquivos_do_diff(git, f"{merge_base}..{head}")
+    diff = DiffDaBranch(git)
+    branch_inteira = diff.arquivos(f"{merge_base}..{head}")
     modo, base_incremento, revisados = Modo.COMPLETA, None, branch_inteira
     if anterior is not None and _incremento_valido(git, anterior, head, merge_base):
         modo, base_incremento = Modo.INCREMENTAL, anterior.commit
-        revisados = arquivos_do_diff(git, f"{anterior.commit}..{head}")
-    removidos = [a.caminho for a in revisados if a.fora_da_revisao(segredos)]
-    diff, enviados, fora = cortar([a for a in revisados if not a.fora_da_revisao(segredos)], limite)
+        revisados = diff.arquivos(f"{anterior.commit}..{head}")
+    corte = revisados.revisaveis(filtro).cortados(limite)
     return Preparo(
-        branch=escolhida.branch,
-        ignoradas=escolhida.ignoradas,
+        branch=escolhida.branch, ignoradas=escolhida.ignoradas,
         head=head, merge_base=merge_base, modo=modo, base_incremento=base_incremento,
-        diff=diff, enviados=enviados, fora=fora, removidos=removidos,
-        mapa=mapa_da_branch(branch_inteira, fora, segredos),
+        diff=corte.diff, enviados=corte.enviados, fora=corte.fora, removidos=revisados.removidos(filtro),
+        mapa=branch_inteira.mapa(corte.fora, filtro),
     )
 
 

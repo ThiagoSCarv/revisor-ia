@@ -4,6 +4,7 @@ import pytest
 
 from conftest import RepoTeste, _git, com_branch, saida_revisao
 from revisor_ia import preparador
+from revisor_ia.diff import MARCA_FORA_DA_REVISAO
 from revisor_ia.erros import BranchAmbigua, BranchNaoEncontrada
 from revisor_ia.modelos import RevisaoAnterior
 
@@ -136,7 +137,7 @@ def test_filtro_tira_lock_jasper_cidades_e_binario(tmp_path):
     assert sorted(preparo.removidos) == ["dados/cidades.txt", "img/logo.png", "relatorios/vendas.jasper",
                                          "src/angular/bun.lock", "src/angular/package-lock.json"]
     assert "package-lock" not in preparo.diff
-    assert f"src/angular/package-lock.json | +1 -0{preparador.MARCA_FORA_DA_REVISAO}" in preparo.mapa
+    assert f"src/angular/package-lock.json | +1 -0{MARCA_FORA_DA_REVISAO}" in preparo.mapa
 
 
 def test_arquivo_de_segredo_sai_do_diff(tmp_path):
@@ -148,8 +149,8 @@ def test_arquivo_de_segredo_sai_do_diff(tmp_path):
     assert "valor-secreto" not in preparo.diff
     assert sorted(preparo.removidos) == ["config/app.properties", "deploy/teste/secret.yaml"]
     assert preparo.enviados == ["src/A.java"]
-    assert f"config/app.properties | +1 -0{preparador.MARCA_FORA_DA_REVISAO}" in preparo.mapa
-    assert f"deploy/teste/secret.yaml | +1 -0{preparador.MARCA_FORA_DA_REVISAO}" in preparo.mapa
+    assert f"config/app.properties | +1 -0{MARCA_FORA_DA_REVISAO}" in preparo.mapa
+    assert f"deploy/teste/secret.yaml | +1 -0{MARCA_FORA_DA_REVISAO}" in preparo.mapa
 
 
 def test_worktree_nao_tem_arquivo_de_segredo(tmp_path):
@@ -211,7 +212,7 @@ def test_corte_guloso_continua_com_os_arquivos_que_cabem(tmp_path):
 def test_mapa_mostra_arquivo_fora_da_revisao_com_marca_propria(tmp_path):
     repo = com_branch(tmp_path, "feature/PROJ-18", {"src/B.java": "class B {}\n", "package-lock.json": "{}\n"})
     preparo = preparador.preparar(repo.git, "PROJ-18", None)
-    assert f"package-lock.json | +1 -0{preparador.MARCA_FORA_DA_REVISAO}" in preparo.mapa
+    assert f"package-lock.json | +1 -0{MARCA_FORA_DA_REVISAO}" in preparo.mapa
     assert "src/B.java | +1 -0" in preparo.mapa.splitlines()
 
 
@@ -511,21 +512,6 @@ def test_worktree_com_claude_que_nao_e_diretorio_recebe_a_config_do_master(tmp_p
     with preparador.worktree(repo.git, preparo.head, str(caminho)):
         assert (caminho / ".claude").is_dir() and not (caminho / ".claude").is_symlink()
         assert (caminho / ".claude/settings.json").read_text(encoding="utf-8") == "{}\n"
-
-
-class GitDescasado:
-    def __call__(self, *args):
-        return "1\t0\tsrc/A.java\0" if "--numstat" in args else ""
-
-
-def test_diff_e_numstat_descasados_viram_erro_git():
-    with pytest.raises(preparador.ErroGit, match=r"^diff com 0 arquivos e numstat com 1 em a\.\.b$"):
-        preparador.arquivos_do_diff(GitDescasado(), "a..b")
-
-
-def test_corte_no_limite_exato_ainda_cabe():
-    arquivo = preparador.ArquivoDiff("a", "1", "0", "x" * 10)
-    assert preparador.cortar([arquivo], 10) == ("x" * 10, ["a"], [])
 
 
 def preparo_teste(**campos):

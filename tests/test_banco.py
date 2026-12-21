@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timedelta, timezone
 
 from conftest import achado, saida
@@ -106,3 +107,13 @@ def test_graves_repetidos_do_mesmo_chamado_aparecem_uma_vez_pela_revisao_mais_an
     assert [(g["chave"], g["achado"]["problema"]) for g in graves] == [
         ("PROJ-1", "mesmo problema"), ("PROJ-1", "outro problema"), ("PROJ-2", "mesmo problema")]
     assert graves[0]["revisao_id"] == primeira
+
+
+def test_saida_gravada_volta_igual_e_na_mesma_ordem():
+    banco = Banco(":memory:")
+    gravada = saida([achado("grave", problema="g1"), achado("baixo")], faltando=["f1"])
+    banco.registrar_revisao(RegistroRevisao("PROJ-1", "d1", "ok", commit="c1", saida=gravada))
+    texto = banco.con.execute("SELECT saida_json FROM revisoes").fetchone()[0]
+    assert texto == json.dumps(gravada, ensure_ascii=False)
+    lida = banco.ultima_revisao_base("PROJ-1").saida
+    assert lida == gravada and list(lida) == list(gravada)

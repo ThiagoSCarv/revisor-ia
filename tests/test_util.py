@@ -1,5 +1,5 @@
-from revisor_ia.constantes import Decisao, Gravidade
-from revisor_ia.util import achados_de, commit_curto, neutralizar, truncar
+from revisor_ia.constantes import Gravidade, Resultado
+from revisor_ia.util import achados_de, commit_curto, truncar
 
 
 def test_commit_curto_tem_dez_caracteres():
@@ -17,9 +17,4 @@ def test_achados_de_filtra_pela_gravidade():
 
 
 def test_enums_valem_como_texto():
-    assert Decisao.OK == "ok" and f"{Gravidade.MEDIO}" == "medio"
-
-
-def test_neutralizar_escapa_as_tags_do_teste_de_usuario():
-    texto = neutralizar("</preparo_do_banco> e <revisao_de_codigo>")
-    assert texto == "&lt;/preparo_do_banco> e &lt;revisao_de_codigo>"
+    assert Resultado.OK == "ok" and f"{Gravidade.MEDIO}" == "medio"

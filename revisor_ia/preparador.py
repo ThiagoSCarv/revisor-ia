@@ -6,10 +6,10 @@ import subprocess
 from contextlib import contextmanager
 from dataclasses import dataclass
 
-from .config import LIMITE_DIFF_CARACTERES, PADRAO_CHAVE, locais
-from .constantes import TIMEOUT_GIT_S, Modo
+from .config import DIR_WORKTREE, LIMITE_DIFF_CARACTERES, PADRAO_CHAVE
 from .modelos import RevisaoAnterior
 from .util import truncar
+from .constantes import TIMEOUT_GIT_S, Modo
 
 PREFIXOS = ("feature", "bugfix", "hotfix")
 NOMES_FORA_DA_REVISAO = {"package-lock.json", "bun.lock", "cidades.txt"}
@@ -40,36 +40,29 @@ class Git:
         self.diretorio = diretorio
         self.ambiente = {**os.environ, "GIT_TERMINAL_PROMPT": "0", **(ambiente_extra or {})}
 
-    def _rodar_texto(self, args: tuple[str, ...]) -> subprocess.CompletedProcess[str]:
+    def _rodar(self, args, texto: bool = True):
+        opcoes = {"encoding": "utf-8", "errors": "replace"} if texto else {}
         try:
             return subprocess.run(["git", "-c", "core.quotePath=false", *args], cwd=self.diretorio,
-                                  env=self.ambiente, capture_output=True, timeout=TIMEOUT_GIT_S,
-                                  encoding="utf-8", errors="replace")
+                                  env=self.ambiente, capture_output=True, timeout=TIMEOUT_GIT_S, **opcoes)
         except subprocess.TimeoutExpired:
             raise ErroGit(f"git {' '.join(args[:2])} passou de {TIMEOUT_GIT_S} s") from None
 
-    def _rodar_bytes(self, args: tuple[str, ...]) -> subprocess.CompletedProcess[bytes]:
-        try:
-            return subprocess.run(["git", "-c", "core.quotePath=false", *args], cwd=self.diretorio,
-                                  env=self.ambiente, capture_output=True, timeout=TIMEOUT_GIT_S)
-        except subprocess.TimeoutExpired:
-            raise ErroGit(f"git {' '.join(args[:2])} passou de {TIMEOUT_GIT_S} s") from None
-
-    def __call__(self, *args: str) -> str:
-        resultado = self._rodar_texto(args)
+    def _exigir(self, args, texto: bool = True):
+        resultado = self._rodar(args, texto)
         if resultado.returncode != 0:
-            raise ErroGit(f"git {' '.join(args[:2])} falhou: {truncar(resultado.stderr)}")
-        return resultado.stdout
-
-    def bytes(self, *args: str) -> bytes:
-        resultado = self._rodar_bytes(args)
-        if resultado.returncode != 0:
-            erro = resultado.stderr.decode("utf-8", "replace")
+            erro = resultado.stderr if texto else resultado.stderr.decode("utf-8", "replace")
             raise ErroGit(f"git {' '.join(args[:2])} falhou: {truncar(erro)}")
         return resultado.stdout
 
+    def __call__(self, *args: str) -> str:
+        return self._exigir(args)
+
+    def bytes(self, *args: str) -> bytes:
+        return self._exigir(args, texto=False)
+
     def codigo(self, *args: str) -> int:
-        return self._rodar_texto(args).returncode
+        return self._rodar(args).returncode
 
 
 def eh_segredo(caminho: str, padroes: tuple[str, ...]) -> bool:
@@ -155,7 +148,7 @@ def escolher_branch(git: Git, chave: str) -> tuple[str, list[str]]:
 
 def arquivos_do_diff(git: Git, intervalo: str) -> list[ArquivoDiff]:
     estatistica = [e for e in git("diff", *OPCOES_DIFF, "--numstat", "-z", intervalo).split("\0") if e]
-    blocos: list[str] = []
+    blocos = []
     for bloco in re.split(r"(?m)^(?=diff --git )", git("diff", *OPCOES_DIFF, intervalo)):
         if not bloco:
             continue
@@ -288,8 +281,7 @@ def preparar_worktree_do_agente(git: Git, caminho: str, segredos: tuple[str, ...
 
 
 @contextmanager
-def worktree(git: Git, head: str, caminho: str | None = None, segredos: tuple[str, ...] = ()):
-    caminho = caminho or locais().dir_worktree
+def worktree(git: Git, head: str, caminho: str = DIR_WORKTREE, segredos: tuple[str, ...] = ()):
     limpar_worktree(git, caminho)
     git("worktree", "add", "--detach", caminho, head)
     try:

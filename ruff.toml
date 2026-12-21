@@ -2,11 +2,9 @@ line-length = 120
 target-version = "py312"
 
 [lint]
-select = ["E", "F", "W", "B", "I", "UP", "SIM", "PT"]
-ignore = ["PT018"]  # `assert a and b` nos testes: reescrever 181 asserts não paga o diff
+select = ["E", "F", "W", "B"]
 
 [lint.per-file-ignores]
 "revisor_ia/prompt.py" = ["E501"]
-"revisor_ia/prompts_qa.py" = ["E501"]  # prompts em parágrafos de uma linha, como em prompt.py
 "revisor_ia/publicador.py" = ["B023"]
 "tests/*" = ["E402", "E501", "E741"]

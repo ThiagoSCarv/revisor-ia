@@ -7,9 +7,9 @@ import urllib.request
 import uuid
 
 from .config import TIPO_SERVICE_DESK
-from .constantes import STATUS_HTTP_ERRO_SERVIDOR, STATUS_HTTP_LIMITE
 from .modelos import Chamado
 from .util import truncar
+from .constantes import STATUS_HTTP_ERRO_SERVIDOR, STATUS_HTTP_LIMITE
 
 BLOCOS_ADF = {"paragraph", "heading", "listItem", "codeBlock", "blockquote", "rule"}
 
@@ -56,11 +56,11 @@ def _chave(chave: str) -> str:
 class ClienteJira:
     def __init__(self, url: str, email: str, token: str, abrir=urllib.request.urlopen):
         self.url = url.rstrip("/")
-        credencial = base64.b64encode(f"{email}:{token}".encode()).decode("ascii")
+        credencial = base64.b64encode(f"{email}:{token}".encode("utf-8")).decode("ascii")
         self.cabecalhos = {"Authorization": f"Basic {credencial}", "Accept": "application/json",
                            "Content-Type": "application/json"}
         self.abrir = abrir
-        self.tipos_de_projeto: dict[str, bool] = {}
+        self.tipos_de_projeto = {}
 
     def _requisitar(self, metodo: str, caminho: str, corpo=None, dados: bytes | None = None,
                     cabecalhos: dict | None = None):
@@ -116,34 +116,25 @@ class ClienteJira:
         return self.tipos_de_projeto[projeto]
 
     def comentar(self, chave: str, adf: dict, interno: bool = True) -> dict:
-        corpo: dict[str, object] = {"body": adf}
+        corpo = {"body": adf}
         if interno:
             corpo["properties"] = [{"key": "sd.public.comment", "value": {"internal": True}}]
-        comentario: dict = self._requisitar("POST", f"/rest/api/3/issue/{_chave(chave)}/comment", corpo)
-        return comentario
+        return self._requisitar("POST", f"/rest/api/3/issue/{_chave(chave)}/comment", corpo)
 
     def excluir_comentario(self, chave: str, id_comentario: str) -> None:
         self._requisitar("DELETE", f"/rest/api/3/issue/{_chave(chave)}/comment/{_chave(id_comentario)}")
 
     def anexar(self, chave: str, nome: str, conteudo: str) -> list[dict]:
-        return self.anexar_arquivo(chave, nome, conteudo.encode("utf-8"), "text/markdown; charset=utf-8")
-
-    def anexar_arquivo(self, chave: str, nome: str, dados: bytes, tipo: str) -> list[dict]:
-        nome = "".join("_" if c in '\r\n"' else c for c in nome)
         fronteira = uuid.uuid4().hex
-        corpo = (f'--{fronteira}\r\nContent-Disposition: form-data; name="file"; filename="{nome}"\r\n'
-                 f"Content-Type: {tipo}\r\n\r\n").encode()
-        corpo += dados + f"\r\n--{fronteira}--\r\n".encode("ascii")
-        anexos: list[dict] = self._requisitar(
-            "POST", f"/rest/api/3/issue/{_chave(chave)}/attachments", dados=corpo,
-            cabecalhos={"Content-Type": f"multipart/form-data; boundary={fronteira}",
-                        "X-Atlassian-Token": "no-check"})
-        return anexos
+        dados = (f'--{fronteira}\r\nContent-Disposition: form-data; name="file"; filename="{nome}"\r\n'
+                 "Content-Type: text/markdown; charset=utf-8\r\n\r\n").encode("utf-8")
+        dados += conteudo.encode("utf-8") + f"\r\n--{fronteira}--\r\n".encode("ascii")
+        return self._requisitar("POST", f"/rest/api/3/issue/{_chave(chave)}/attachments", dados=dados,
+                                cabecalhos={"Content-Type": f"multipart/form-data; boundary={fronteira}",
+                                            "X-Atlassian-Token": "no-check"})
 
     def transicoes(self, chave: str) -> list[dict]:
-        resposta: dict = self._requisitar("GET", f"/rest/api/3/issue/{_chave(chave)}/transitions")
-        transicoes: list[dict] = resposta.get("transitions", [])
-        return transicoes
+        return self._requisitar("GET", f"/rest/api/3/issue/{_chave(chave)}/transitions").get("transitions", [])
 
     def transicionar(self, chave: str, id_transicao: str) -> None:
         self._requisitar("POST", f"/rest/api/3/issue/{_chave(chave)}/transitions",

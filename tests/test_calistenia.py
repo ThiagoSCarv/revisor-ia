@@ -197,6 +197,54 @@ def test_classvar_nao_conta(anotacao):
     assert violacoes(codigo) == []
 
 
+def test_classvar_em_dataclass_nao_conta():
+    codigo = _codigo("""
+        @dataclass
+        class Registro:
+            X: ClassVar[int] = 1
+            Y: typing.ClassVar[int] = 1
+            a: int
+            b: int
+    """)
+    assert violacoes(codigo) == []
+
+
+def test_classvar_em_dataclass_fica_fora_da_contagem_que_acusa():
+    codigo = _codigo("""
+        @dataclass
+        class Registro:
+            X: ClassVar[int] = 1
+            a: int
+            b: int
+            c: int
+    """)
+    assert _regras(codigo) == ["classe Registro com 3 atributos: a, b, c"]
+
+
+def test_leitura_de_self_nao_conta():
+    codigo = _codigo("""
+        class A:
+            def __init__(self):
+                self.a = 1
+                self.b = 2
+
+            def m(self):
+                return self.c + self.d
+    """)
+    assert violacoes(codigo) == []
+
+
+def test_dataclasses_dataclass_mutavel_acusa():
+    codigo = _codigo("""
+        @dataclasses.dataclass
+        class Registro:
+            a: int
+            b: int
+            c: int
+    """)
+    assert _regras(codigo) == ["classe Registro com 3 atributos: a, b, c"]
+
+
 def test_campo_anotado_fora_de_dataclass_e_atributo_de_classe():
     codigo = _codigo("""
         class A:

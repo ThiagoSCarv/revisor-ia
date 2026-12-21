@@ -115,7 +115,7 @@ def _eh_classvar(anotacao: ast.expr) -> bool:
 
 
 def _eh_dataclass(classe: ast.ClassDef) -> bool:
-    chamados = [d.func if isinstance(d, ast.Call) else d for d in classe.decorator_list]
+    chamados = [decorador.func if isinstance(decorador, ast.Call) else decorador for decorador in classe.decorator_list]
     return any(_nome(chamado) == "dataclass" for chamado in chamados)
 
 

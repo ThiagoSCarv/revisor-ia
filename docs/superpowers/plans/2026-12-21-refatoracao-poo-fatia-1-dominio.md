@@ -40,6 +40,19 @@ A spec manda seguir a regra e explicar a troca. Estas quatro trocas entram no co
    `test_achados_de_filtra_pela_gravidade` vai para `tests/test_dominio.py`, com o mesmo nome, contra
    `Achados.de_gravidade`.
 
+**Ajustes da revisão de qualidade das Tarefas 1 a 7.** O código das Tarefas 2 a 7 abaixo é o que foi escrito
+primeiro. A revisão trocou:
+
+- `Vereditos.cobre` passou a se chamar `todos_no_intervalo`, porque o nome antigo sugeria que faltar veredito é falha, e
+  não é;
+- `Achados` passou a calcular os próprios alvos, e `alvos_da_verificacao()` virou `_alvos()`, privado. Ficaram sem
+  parâmetro `para_verificacao()` e `aplicar(vereditos)`. Quem precisa da quantidade usa `len(achados.verificaveis())`;
+- `Vereditos.do_alvo` passou a receber só `int`, e o achado fora dos alvos não é julgado;
+- `nome_do_agente(carimbo, papel)` passou a pôr o hífen sozinho, e o chamador passa `"calibragem"`;
+- o campo de `Achados` virou `_itens`, privado.
+
+As Tarefas 9 e 10 já usam essas assinaturas.
+
 Duas consequências que ficam registradas:
 
 - `Achado.para_dict()` devolve as chaves na ordem do schema (`gravidade`, `arquivo`, `linha`, `problema`, `cenario`,
@@ -813,7 +826,8 @@ Esperado: nenhuma linha.
 - [ ] **Passo 6: rodar a suíte inteira**
 
 Run: `.venv/bin/python -m pytest -q`
-Esperado: tudo passa, 373 testes ao todo: 334 de partida, 1 da tarefa 1 e 38 de `test_dominio.py`.
+Esperado: tudo passa, 376 testes ao todo: 334 de partida, 1 da tarefa 1 e 41 de `test_dominio.py` (38 do plano e 3
+de borda pedidos pela revisão).
 
 - [ ] **Passo 7: commit**
 
@@ -1013,19 +1027,19 @@ def _falhou(saida: SaidaRevisao, metricas: Metricas) -> ResultadoVerificacao:
 def verificar(config, chamado: Chamado, preparo: Preparo, saida: SaidaRevisao, nome: str,
               executar=executar_docker) -> ResultadoVerificacao:
     achados = saida.achados
-    alvos = achados.alvos_da_verificacao()
-    if not alvos:
+    quantidade = len(achados.verificaveis())
+    if not quantidade:
         return ResultadoVerificacao(saida, Metricas(), SituacaoVerificacao.NAO_RODOU)
-    prompt = montar_prompt_verificacao(chamado, preparo, achados.para_verificacao(alvos))
+    prompt = montar_prompt_verificacao(chamado, preparo, achados.para_verificacao())
     try:
         estruturada, metricas = executar_agente(config, prompt, nome, SCHEMA_VERIFICACAO_COMPACTO,
                                                 VALIDADOR_VERIFICACAO, executar)
     except (FalhaRevisao, TetoPassos) as erro:
         return _falhou(saida, erro.metricas)
     vereditos = Vereditos.de_verificacoes(estruturada["verificacoes"])
-    if not vereditos.cobre(len(alvos)):
+    if not vereditos.todos_no_intervalo(quantidade):
         return _falhou(saida, metricas)
-    desfecho = achados.aplicar(vereditos, alvos)
+    desfecho = achados.aplicar(vereditos)
     return ResultadoVerificacao(saida.com_achados(desfecho.achados), metricas, SituacaoVerificacao.OK,
                                 desfecho.descartados, desfecho.rebaixados)
 ```
@@ -1137,7 +1151,7 @@ então `ChaveInvalida` não acontece aqui.
 - [ ] **Passo 2: `calibrar.py`**
 
 ```python
-        nome = ChaveChamado(chave).nome_do_agente(int(time.time()), "calibragem-")
+        nome = ChaveChamado(chave).nome_do_agente(int(time.time()), "calibragem")
 ```
 
 Imports: `from .dominio import ChaveChamado`; tire `PREFIXO_AGENTE` do import de `.config`. `head_da_branch`, na
@@ -1250,7 +1264,7 @@ Esperado:
 - `ruff` limpo;
 - `mypy` sem erro em `constantes.py`, `dominio.py`, `modelos.py` e `util.py`, e no máximo os 19 erros antigos nos
   demais;
-- `pytest` verde, com `372 tests collected`: 373 da tarefa 8, menos o teste movido de `test_util.py`;
+- `pytest` verde, com `375 tests collected`: 376 da tarefa 8, menos o teste movido de `test_util.py`;
 - o `grep` não acha nada.
 
 - [ ] **Passo 4: revisões da fatia**

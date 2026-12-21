@@ -45,7 +45,7 @@ Valem para todo código novo ou alterado:
 8. No máximo duas variáveis de instância por classe com comportamento.
 9. Sem getters e setters: peça ao objeto que faça a tarefa, em vez de pedir os dados dele.
 
-As regras 8 e 9 não valem para registros de dados `dataclass(frozen=True)` sem comportamento. Se uma regra brigar com a
+As regras 8 e 9 não valem para registros de dados: `dataclass(frozen=True)` cujos métodos sejam só dunders ou conversões com nome `de_*` e `para_*`. Se uma regra brigar com a
 clareza, siga a regra e explique a troca no commit.
 
 As regras 1, 2, 7 e 8 são conferidas por `tests/test_calistenia.py` nos módulos de `MODULOS_MIGRADOS`. Ao terminar a

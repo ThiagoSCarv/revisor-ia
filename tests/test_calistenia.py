@@ -135,6 +135,180 @@ def test_dataclass_mutavel_entra_no_limite_de_atributos():
     assert _regras(codigo) == ["classe Registro com 3 atributos: a, b, c"]
 
 
+def test_classe_aninhada_nao_soma_na_externa():
+    codigo = _codigo("""
+        class Externa:
+            def __init__(self):
+                self.a = 1
+
+            class Interna:
+                def __init__(self):
+                    self.b = 1
+                    self.c = 2
+    """)
+    assert violacoes(codigo) == []
+
+
+def test_desempacotamento_conta_cada_atributo():
+    codigo = _codigo("""
+        class A:
+            def __init__(self):
+                self.a, self.b, self.c = 1, 2, 3
+    """)
+    assert _regras(codigo) == ["classe A com 3 atributos: a, b, c"]
+
+
+def test_atributo_atribuido_fora_do_init_conta():
+    codigo = _codigo("""
+        class A:
+            def __init__(self):
+                self.a = 1
+                self.b = 2
+
+            def mudar(self):
+                self.c = 3
+    """)
+    assert _regras(codigo) == ["classe A com 3 atributos: a, b, c"]
+
+
+def test_atribuicao_em_for_e_with_conta():
+    codigo = _codigo("""
+        class A:
+            def __init__(self, itens):
+                self.a = 1
+                for self.b in itens:
+                    pass
+                with abrir() as self.c:
+                    pass
+    """)
+    assert _regras(codigo) == ["classe A com 3 atributos: a, b, c"]
+
+
+@pytest.mark.parametrize("anotacao", ["ClassVar[int]", "typing.ClassVar[int]", "ClassVar"])
+def test_classvar_nao_conta(anotacao):
+    codigo = _codigo(f"""
+        class A:
+            LIMITE: {anotacao} = 3
+
+            def __init__(self):
+                self.a = 1
+                self.b = 2
+    """)
+    assert violacoes(codigo) == []
+
+
+def test_campo_anotado_fora_de_dataclass_e_atributo_de_classe():
+    codigo = _codigo("""
+        class A:
+            LIMITE: int = 3
+
+            def __init__(self):
+                self.a = 1
+                self.b = 2
+    """)
+    assert violacoes(codigo) == []
+
+
+def test_dataclass_frozen_com_conversoes_e_dunders_passa():
+    codigo = _codigo("""
+        @dataclass(frozen=True)
+        class Registro:
+            a: int
+            b: int
+            c: int
+
+            def __str__(self):
+                return "registro"
+
+            def para_dict(self):
+                return {}
+
+            @classmethod
+            def de_dict(cls, dados):
+                return cls(**dados)
+    """)
+    assert violacoes(codigo) == []
+
+
+def test_dataclass_frozen_com_comportamento_acusa():
+    codigo = _codigo("""
+        @dataclass(frozen=True)
+        class Registro:
+            a: int
+            b: int
+            c: int
+
+            def executar(self):
+                return self.a
+    """)
+    assert _regras(codigo) == ["classe Registro com 3 atributos: a, b, c"]
+
+
+def test_dataclasses_dataclass_frozen_passa():
+    codigo = _codigo("""
+        @dataclasses.dataclass(frozen=True)
+        class Registro:
+            a: int
+            b: int
+            c: int
+    """)
+    assert violacoes(codigo) == []
+
+
+@pytest.mark.parametrize("decorador", ["@dataclass(frozen=False)", "@dataclass(eq=True)"])
+def test_dataclass_sem_frozen_verdadeiro_acusa(decorador):
+    codigo = _codigo(f"""
+        {decorador}
+        class Registro:
+            a: int
+            b: int
+            c: int
+    """)
+    assert _regras(codigo) == ["classe Registro com 3 atributos: a, b, c"]
+
+
+@pytest.mark.parametrize("bloco", [
+    "while a:\n        if b:\n            pass",
+    "with abrir():\n        if b:\n            pass",
+    "try:\n        pass\n    except Exception:\n        if b:\n            pass",
+    "try:\n        pass\n    finally:\n        if b:\n            pass",
+    "match a:\n        case 1:\n            if b:\n                pass",
+])
+def test_bloco_aninhado_em_cada_tipo_de_bloco_acusa(bloco):
+    codigo = f"def funcao(a, b):\n    {bloco}\n"
+    assert _regras(codigo) == ["função funcao com mais de um nível de indentação"]
+
+
+def test_bloco_aninhado_em_funcao_assincrona_acusa():
+    codigo = _codigo("""
+        async def funcao(itens):
+            for item in itens:
+                if item:
+                    pass
+    """)
+    assert _regras(codigo) == ["função funcao com mais de um nível de indentação"]
+
+
+def test_bloco_aninhado_em_metodo_acusa():
+    codigo = _codigo("""
+        class A:
+            def metodo(self, itens):
+                for item in itens:
+                    if item:
+                        pass
+    """)
+    assert _regras(codigo) == ["função metodo com mais de um nível de indentação"]
+
+
+def test_funcao_assincrona_de_16_linhas_acusa_o_tamanho():
+    assert _regras(_funcao_de(16).replace("def", "async def", 1)) == ["função funcao com 16 linhas"]
+
+
+def test_decorador_nao_conta_no_tamanho():
+    codigo = "@um\n@outro\n" + _funcao_de(15)
+    assert violacoes(codigo) == []
+
+
 @pytest.mark.parametrize("modulo", MODULOS_MIGRADOS)
 def test_modulo_migrado_segue_as_regras(modulo):
     assert violacoes_do_arquivo(RAIZ / modulo) == []

@@ -23,7 +23,7 @@ TDD (vermelho, verde, refatorar; um ciclo, um comportamento) e as 9 regras:
 8. No máximo duas variáveis de instância por classe com comportamento.
 9. Sem getters e setters: pedir ao objeto a tarefa, não os dados.
 
-As regras 8 e 9 não valem para registros de dados `dataclass(frozen=True)` sem comportamento. Quando uma regra brigar com
+As regras 8 e 9 não valem para registros de dados: `dataclass(frozen=True)` cujos métodos sejam só dunders ou conversões com nome `de_*` e `para_*`. Quando uma regra brigar com
 a clareza, segue-se a regra e a troca é explicada no commit.
 
 ## Invariantes de toda fatia

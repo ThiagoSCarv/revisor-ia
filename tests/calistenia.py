@@ -1,4 +1,8 @@
-"""Confere as regras mecânicas de object calisthenics: tamanho, indentação, else e atributos de instância."""
+"""Confere as regras mecânicas de object calisthenics: tamanho, indentação, else e atributos de instância.
+
+Limitações: o verificador reconhece `dataclass` pelo nome (`dataclass` ou `dataclasses.dataclass`, sem alias),
+aceita só `frozen=True` literal e conta os atributos de instância pelo nome `self`.
+"""
 import ast
 from dataclasses import dataclass
 from pathlib import Path
@@ -83,25 +87,45 @@ def _corpos(bloco: ast.stmt) -> list[ast.stmt]:
 
 
 def _atributos_de_instancia(classe: ast.ClassDef) -> set[str]:
-    em_self = {alvo.attr for no in ast.walk(classe) for alvo in _alvos(no) if _eh_de_self(alvo)}
-    campos = {no.target.id for no in classe.body if isinstance(no, ast.AnnAssign) and isinstance(no.target, ast.Name)}
-    return em_self | campos
+    return _atributos_de_self(classe) | _campos_de_dataclass(classe)
 
 
-def _alvos(no: ast.AST) -> list[ast.expr]:
-    if isinstance(no, ast.Assign):
-        return no.targets
-    if isinstance(no, (ast.AnnAssign, ast.AugAssign)):
-        return [no.target]
-    return []
+def _atributos_de_self(classe: ast.ClassDef) -> set[str]:
+    metodos = [no for no in classe.body if isinstance(no, FUNCOES)]
+    return {no.attr for metodo in metodos for no in ast.walk(metodo) if _grava_em_self(no)}
 
 
-def _eh_de_self(alvo: ast.expr) -> TypeGuard[ast.Attribute]:
-    return isinstance(alvo, ast.Attribute) and isinstance(alvo.value, ast.Name) and alvo.value.id == "self"
+def _grava_em_self(no: ast.AST) -> TypeGuard[ast.Attribute]:
+    if not isinstance(no, ast.Attribute) or not isinstance(no.ctx, ast.Store):
+        return False
+    return isinstance(no.value, ast.Name) and no.value.id == "self"
+
+
+def _campos_de_dataclass(classe: ast.ClassDef) -> set[str]:
+    if not _eh_dataclass(classe):
+        return set()
+    campos = [no for no in classe.body if isinstance(no, ast.AnnAssign)]
+    nomeados = [campo for campo in campos if isinstance(campo.target, ast.Name)]
+    return {_nome(campo.target) for campo in nomeados if not _eh_classvar(campo.annotation)}
+
+
+def _eh_classvar(anotacao: ast.expr) -> bool:
+    alvo = anotacao.value if isinstance(anotacao, ast.Subscript) else anotacao
+    return _nome(alvo) == "ClassVar"
+
+
+def _eh_dataclass(classe: ast.ClassDef) -> bool:
+    chamados = [d.func if isinstance(d, ast.Call) else d for d in classe.decorator_list]
+    return any(_nome(chamado) == "dataclass" for chamado in chamados)
 
 
 def _registro_imutavel(classe: ast.ClassDef) -> bool:
-    return any(_eh_dataclass_frozen(decorador) for decorador in classe.decorator_list)
+    frozen = any(_eh_dataclass_frozen(decorador) for decorador in classe.decorator_list)
+    return frozen and all(_eh_conversao(no.name) for no in classe.body if isinstance(no, FUNCOES))
+
+
+def _eh_conversao(nome: str) -> bool:
+    return (nome.startswith("__") and nome.endswith("__")) or nome.startswith(("de_", "para_"))
 
 
 def _eh_dataclass_frozen(decorador: ast.expr) -> bool:

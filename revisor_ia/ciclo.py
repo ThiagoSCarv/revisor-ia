@@ -14,6 +14,7 @@ from .modelos import Metricas, RegistroRevisao
 from .prompt import montar_prompt
 from .agente import remover_orfaos
 from .erros import BranchAmbigua, BranchNaoEncontrada, ErroDocker, FalhaRevisao, LimiteUso, TetoPassos
+from .git import buscar
 from .revisor import revisar
 from .verificador import verificar
 from .constantes import Modo, Resultado
@@ -75,7 +76,7 @@ class Ciclo:
         self.remover_orfaos()
         inicio = self.agora()
         try:
-            preparador.buscar(self.git)
+            buscar(self.git)
             primeira: Exception | None = None
             for pendente in vigia.pendentes(self.jira, self.banco, self.agora(), self.config.projeto,
                                            self.config.so_chaves):

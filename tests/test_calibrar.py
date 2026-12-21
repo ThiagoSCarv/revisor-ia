@@ -13,7 +13,7 @@ from revisor_ia.dominio import SaidaRevisao
 from revisor_ia.jira import ErroJira
 from revisor_ia.modelos import Metricas
 from revisor_ia.erros import BranchAmbigua, BranchNaoEncontrada
-from revisor_ia.preparador import ErroGit
+from revisor_ia.git import ErroGit
 from revisor_ia.erros import ErroDocker, LimiteUso
 from revisor_ia.revisor import ResultadoRevisao
 from revisor_ia.verificador import ResultadoVerificacao
@@ -217,7 +217,7 @@ def test_main_sem_argumentos_devolve_2():
 def test_main_com_trava_ocupada_devolve_1(tmp_path, monkeypatch):
     ambiente_valido(monkeypatch, tmp_path)
     eventos = []
-    monkeypatch.setattr(calibrar.preparador, "garantir_clone", lambda *a: eventos.append("clone"))
+    monkeypatch.setattr(calibrar, "garantir_clone", lambda *a: eventos.append("clone"))
     monkeypatch.setattr(calibrar, "remover_orfaos", lambda: eventos.append("orfaos"))
     with trava(str(tmp_path / "trava")) as obtida:
         assert obtida
@@ -228,8 +228,8 @@ def test_main_com_trava_ocupada_devolve_1(tmp_path, monkeypatch):
 def test_main_limpa_orfaos_e_clona_dentro_da_trava(tmp_path, monkeypatch):
     ambiente_valido(monkeypatch, tmp_path)
     eventos = []
-    monkeypatch.setattr(calibrar.preparador, "garantir_clone", lambda *a: eventos.append("clone"))
-    monkeypatch.setattr(calibrar.preparador, "buscar", lambda git: eventos.append("buscar"))
+    monkeypatch.setattr(calibrar, "garantir_clone", lambda *a: eventos.append("clone"))
+    monkeypatch.setattr(calibrar, "buscar", lambda git: eventos.append("buscar"))
     monkeypatch.setattr(calibrar, "remover_orfaos", lambda: eventos.append("orfaos"))
     monkeypatch.setattr(calibrar, "calibrar_lote", lambda *a, **k: eventos.append("lote") or 0)
     assert calibrar.main(["PROJ-1"]) == 0

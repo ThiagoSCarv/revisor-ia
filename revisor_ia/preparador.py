@@ -2,15 +2,14 @@ import fnmatch
 import os
 import re
 import shutil
-import subprocess
 from contextlib import contextmanager
 from dataclasses import dataclass
 
 from .config import DIR_WORKTREE, LIMITE_DIFF_CARACTERES, PADRAO_CHAVE
 from .erros import BranchAmbigua, BranchNaoEncontrada
+from .git import ErroGit, Git
 from .modelos import RevisaoAnterior
-from .util import truncar
-from .constantes import TIMEOUT_GIT_S, Modo
+from .constantes import Modo
 
 PREFIXOS = ("feature", "bugfix", "hotfix")
 NOMES_FORA_DA_REVISAO = {"package-lock.json", "bun.lock", "cidades.txt"}
@@ -22,57 +21,8 @@ ARQUIVOS_CONFIG_AGENTE = {"CLAUDE.md", "CLAUDE.local.md", ".mcp.json", "AGENTS.m
 PASTA_CONFIG_AGENTE = ".claude"
 
 
-class ErroGit(Exception):
-    pass
-
-
-class Git:
-    def __init__(self, diretorio: str, ambiente_extra: dict[str, str] | None = None):
-        self.diretorio = diretorio
-        self.ambiente = {**os.environ, "GIT_TERMINAL_PROMPT": "0", **(ambiente_extra or {})}
-
-    def _rodar(self, args, texto: bool = True):
-        opcoes = {"encoding": "utf-8", "errors": "replace"} if texto else {}
-        try:
-            return subprocess.run(["git", "-c", "core.quotePath=false", *args], cwd=self.diretorio,
-                                  env=self.ambiente, capture_output=True, timeout=TIMEOUT_GIT_S, **opcoes)
-        except subprocess.TimeoutExpired:
-            raise ErroGit(f"git {' '.join(args[:2])} passou de {TIMEOUT_GIT_S} s") from None
-
-    def _exigir(self, args, texto: bool = True):
-        resultado = self._rodar(args, texto)
-        if resultado.returncode != 0:
-            erro = resultado.stderr if texto else resultado.stderr.decode("utf-8", "replace")
-            raise ErroGit(f"git {' '.join(args[:2])} falhou: {truncar(erro)}")
-        return resultado.stdout
-
-    def __call__(self, *args: str) -> str:
-        return self._exigir(args)
-
-    def bytes(self, *args: str) -> bytes:
-        return self._exigir(args, texto=False)
-
-    def codigo(self, *args: str) -> int:
-        return self._rodar(args).returncode
-
-
 def eh_segredo(caminho: str, padroes: tuple[str, ...]) -> bool:
     return any(fnmatch.fnmatchcase(caminho, padrao) for padrao in padroes)
-
-
-def ambiente_git(token_bitbucket: str) -> dict[str, str]:
-    return {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.extraHeader",
-            "GIT_CONFIG_VALUE_0": f"Authorization: Bearer {token_bitbucket}"}
-
-
-def garantir_clone(diretorio: str, url: str, ambiente_extra: dict[str, str]) -> None:
-    if not os.path.isdir(os.path.join(diretorio, ".git")):
-        Git("/", ambiente_extra)("clone", "--no-checkout", url, diretorio)
-    Git(diretorio, ambiente_extra)("config", "core.symlinks", "false")
-
-
-def buscar(git: Git) -> None:
-    git("fetch", "--prune", "origin")
 
 
 @dataclass(frozen=True)

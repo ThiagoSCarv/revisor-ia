@@ -246,17 +246,18 @@ def test_erro_local_nao_trava_o_chamado_seguinte_mas_falha_o_ciclo(cenario):
 
 def test_erro_do_git_num_chamado_nao_trava_o_seguinte(cenario, monkeypatch):
     from revisor_ia import preparador
+    from revisor_ia.git import ErroGit
     _, jira, banco, _ = cenario
     dois_chamados(cenario)
     original = preparador.preparar
 
     def preparar(git, chave, anterior, *args, **opcoes):
         if chave == "PROJ-1":
-            raise preparador.ErroGit("git quebrou")
+            raise ErroGit("git quebrou")
         return original(git, chave, anterior, *args, **opcoes)
 
     monkeypatch.setattr(preparador, "preparar", preparar)
-    with pytest.raises(preparador.ErroGit):
+    with pytest.raises(ErroGit):
         ciclo(cenario, RevisarFalso(resultado_ok())).executar()
     assert banco.ja_revisado("PROJ-2", D1) and not banco.ja_revisado("PROJ-1", D1)
 

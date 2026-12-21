@@ -122,7 +122,7 @@ from pathlib import Path
 
 import pytest
 
-from revisor_ia.preparador import Git
+from revisor_ia.git import Git
 
 
 @pytest.fixture(autouse=True)

@@ -17,6 +17,7 @@ from .prompt import montar_prompt
 from .publicador import credencial_vazada
 from .agente import remover_orfaos
 from .erros import BranchAmbigua, BranchNaoEncontrada, ErroDocker, FalhaRevisao, LimiteUso, TetoPassos
+from .git import ErroGit, Git, ambiente_git, buscar, garantir_clone
 from .revisor import revisar
 from .verificador import verificar
 from .constantes import Modo, Resultado
@@ -105,7 +106,7 @@ def calibrar_lote(chaves, git, jira, banco, config, calibrar=calibrar_chamado) -
             print(f"{chave}: branch não encontrada")
         except BranchAmbigua as erro:
             print(f"{chave}: mais de uma branch ({erro})")
-        except (ErroJira, preparador.ErroGit) as erro:
+        except (ErroJira, ErroGit) as erro:
             print(f"{chave}: falhou ({type(erro).__name__})")
             falhou = True
         except LimiteUso as erro:
@@ -128,17 +129,17 @@ def main(chaves=None) -> int:
     except ConfiguracaoInvalida as erro:
         print(f"configuração inválida: {erro}", file=sys.stderr)
         return CODIGO_CONFIGURACAO_INVALIDA
-    ambiente = preparador.ambiente_git(config.bitbucket_token)
-    git = preparador.Git(DIR_CLONE, ambiente)
+    ambiente = ambiente_git(config.bitbucket_token)
+    git = Git(DIR_CLONE, ambiente)
     banco = Banco(ARQUIVO_BANCO)
     jira = ClienteJira(config.jira_url, config.jira_email, config.jira_token)
     with trava(ARQUIVO_TRAVA) as obtida:
         if not obtida:
             print("O revisor está no meio de um ciclo: tente de novo em alguns minutos.", file=sys.stderr)
             return 1
-        preparador.garantir_clone(DIR_CLONE, config.repo_url, ambiente)
+        garantir_clone(DIR_CLONE, config.repo_url, ambiente)
         remover_orfaos()
-        preparador.buscar(git)
+        buscar(git)
         return calibrar_lote(chaves, git, jira, banco, config)
 
 

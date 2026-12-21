@@ -3,11 +3,11 @@ import signal
 import sys
 import threading
 
-from . import preparador
 from .banco import Banco
 from .ciclo import Ciclo, trava
 from .config import (ARQUIVO_BANCO, ARQUIVO_TRAVA, CODIGO_CONFIGURACAO_INVALIDA, DIR_CLONE, INTERVALO_CICLO_S,
                      INTERVALO_INATIVO_S, ConfiguracaoInvalida, carregar)
+from .git import Git, ambiente_git, garantir_clone
 from .jira import ClienteJira
 
 log = logging.getLogger("revisor_ia")
@@ -42,16 +42,16 @@ def main() -> int:
     if not config.ativo:
         laco(config, evento, lambda: None)
         return 0
-    ambiente = preparador.ambiente_git(config.bitbucket_token)
+    ambiente = ambiente_git(config.bitbucket_token)
     ciclo = Ciclo(config, Banco(ARQUIVO_BANCO), ClienteJira(config.jira_url, config.jira_email, config.jira_token),
-                  preparador.Git(DIR_CLONE, ambiente))
+                  Git(DIR_CLONE, ambiente))
     log.info("revisor ativo; sombra=%s, devolver=%s, só as chaves=%s", config.sombra, config.devolver,
              ", ".join(config.so_chaves) or "todas")
 
     def executar_ciclo() -> None:
         with trava(ARQUIVO_TRAVA) as obtida:
             if obtida:
-                preparador.garantir_clone(DIR_CLONE, config.repo_url, ambiente)
+                garantir_clone(DIR_CLONE, config.repo_url, ambiente)
                 ciclo.executar()
 
     laco(config, evento, executar_ciclo)

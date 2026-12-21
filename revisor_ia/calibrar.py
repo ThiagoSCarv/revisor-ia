@@ -9,7 +9,8 @@ from .banco import Banco, agora_iso
 from .ciclo import trava
 from .config import (ARQUIVO_BANCO, ARQUIVO_TRAVA, CODIGO_CONFIGURACAO_INVALIDA, CODIGO_LOTE_COM_FALHA,
                      DIR_CALIBRAGEM, DIR_CLONE, DIR_WORKTREE, FORMATO_CARIMBO, LIMITE_DIFF_CARACTERES,
-                     PREFIXO_AGENTE, ConfiguracaoInvalida, carregar)
+                     ConfiguracaoInvalida, carregar)
+from .dominio import ChaveChamado
 from .jira import ClienteJira, ErroJira
 from .modelos import Metricas, RegistroRevisao
 from .prompt import montar_prompt
@@ -57,7 +58,7 @@ def calibrar_chamado(chave, git, jira, banco, config, revisar=revisar, verificar
              "custo_verificacao": 0.0}
     if not preparo.vazio:
         chamado = jira.chamado(chave)
-        nome = f"{PREFIXO_AGENTE}calibragem-{chave.lower()}-{int(time.time())}"
+        nome = ChaveChamado(chave).nome_do_agente(int(time.time()), "calibragem")
         try:
             with preparador.worktree(git, preparo.head, caminho_worktree, config.arquivos_segredo):
                 prompt = montar_prompt(chamado, preparo, None, LIMITE_DIFF_CARACTERES)

@@ -6,8 +6,9 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from . import preparador, publicador, vigia
-from .config import (ARQUIVO_BLOQUEIO, DIR_WORKTREE, LIMITE_DIFF_CARACTERES, PREFIXO_AGENTE, TENTATIVAS_AGENTE,
+from .config import (ARQUIVO_BLOQUEIO, DIR_WORKTREE, LIMITE_DIFF_CARACTERES, TENTATIVAS_AGENTE,
                      TENTATIVAS_POR_CHAMADO)
+from .dominio import ChaveChamado
 from .jira import ErroJira
 from .modelos import Metricas, RegistroRevisao
 from .prompt import montar_prompt
@@ -145,7 +146,7 @@ class Ciclo:
             contexto.sem_mudanca = True
             self._publicar(pendente, preparo, contexto, anterior.saida)
             return
-        nome = f"{PREFIXO_AGENTE}{pendente.chave.lower()}-{int(time.time())}"
+        nome = ChaveChamado(pendente.chave).nome_do_agente(int(time.time()))
         try:
             with preparador.worktree(self.git, preparo.head, self.caminho_worktree,
                                         self.config.arquivos_segredo):

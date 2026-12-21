@@ -142,6 +142,30 @@ def test_vazamento_na_revisao_vira_credencial(tmp_path):
     assert "oauth-segredo-123" not in json.dumps(gravado)
 
 
+def test_vazamento_na_revisao_nao_vai_ao_json_parcial_quando_a_verificacao_estoura_o_limite(tmp_path):
+    repo = preparar_repo(tmp_path)
+    banco = Banco(":memory:")
+    vazada = saida([achado("grave", problema="usa oauth-segredo-123 no código")])
+    revisar = RevisarFalso(ResultadoRevisao(SaidaRevisao.de_dict(vazada), Metricas()))
+    with pytest.raises(LimiteUso):
+        chamar(tmp_path, repo, revisar, VerificarFalso(LimiteUso("usage limit")), banco=banco)
+    arquivos = list((tmp_path / "calibragem").glob("*")) if (tmp_path / "calibragem").exists() else []
+    assert all("oauth-segredo-123" not in arquivo.read_text(encoding="utf-8") for arquivo in arquivos)
+    assert banco.con.execute("SELECT saida_json FROM revisoes").fetchone()[0] is None
+
+
+def test_vazamento_na_revisao_com_verificacao_limpa_vira_credencial(tmp_path):
+    repo = preparar_repo(tmp_path)
+    vazada = saida([achado("grave", problema="usa oauth-segredo-123 no código")])
+    revisar = RevisarFalso(ResultadoRevisao(SaidaRevisao.de_dict(vazada), Metricas()))
+    verificar = VerificarFalso(ResultadoVerificacao(saida_revisao(), Metricas(), "ok"))
+    assert chamar(tmp_path, repo, revisar, verificar) == "credencial"
+    gravado = ler_gravado(tmp_path)
+    assert gravado["saida"] is None and gravado["saida_revisao"] is None
+    assert "oauth-segredo-123" not in (tmp_path / "calibragem" / f"PROJ-50-high-{CARIMBO}.json").read_text(
+        encoding="utf-8")
+
+
 def test_lote_continua_apos_erro_do_chamado_e_devolve_4(capsys):
     def falso(chave, *args, **kwargs):
         if chave == "PROJ-1":

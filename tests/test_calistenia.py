@@ -21,6 +21,7 @@ MODULOS_MIGRADOS = (
     "revisor_ia/segredos.py",
     "revisor_ia/branch.py",
     "revisor_ia/diff.py",
+    "revisor_ia/worktree.py",
 )
 
 

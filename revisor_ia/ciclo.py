@@ -16,7 +16,9 @@ from .agente import remover_orfaos
 from .erros import BranchAmbigua, BranchNaoEncontrada, ErroDocker, FalhaRevisao, LimiteUso, TetoPassos
 from .git import buscar
 from .revisor import revisar
+from .segredos import Segredos
 from .verificador import verificar
+from .worktree import Worktree
 from .constantes import Modo, Resultado
 
 log = logging.getLogger("revisor_ia")
@@ -151,8 +153,8 @@ class Ciclo:
             return
         nome = ChaveChamado(pendente.chave).nome_do_agente(int(time.time()))
         try:
-            with preparador.worktree(self.git, preparo.head, self.caminho_worktree,
-                                        self.config.arquivos_segredo):
+            worktree = Worktree(self.git, Segredos(self.config.arquivos_segredo))
+            with worktree.aberta(preparo.head, self.caminho_worktree):
                 prompt = montar_prompt(chamado, preparo, anterior, LIMITE_DIFF_CARACTERES)
                 resultado = self.revisar(self.config, prompt, nome)
                 verificacao = self.verificar(self.config, chamado, preparo, resultado.saida, f"{nome}-verificacao")

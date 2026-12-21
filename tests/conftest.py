@@ -123,6 +123,7 @@ from pathlib import Path
 import pytest
 
 from revisor_ia.git import Git
+from revisor_ia.preparador import preparar
 
 
 @pytest.fixture(autouse=True)
@@ -201,6 +202,15 @@ def com_branch(tmp_path, nome, arquivos, data=None):
     repo.master()
     repo.buscar()
     return repo
+
+
+def branch_revisada(tmp_path, chave="PROJ-20"):
+    repo = RepoTeste(tmp_path)
+    repo.branch(f"feature/{chave}")
+    repo.escrever("src/B.java", "class B {}\n")
+    repo.commit("b")
+    repo.buscar()
+    return repo, preparar(repo.git, chave, None)
 
 
 import json

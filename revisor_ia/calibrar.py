@@ -20,7 +20,9 @@ from .agente import remover_orfaos
 from .erros import BranchAmbigua, BranchNaoEncontrada, ErroDocker, FalhaRevisao, LimiteUso, TetoPassos
 from .git import ErroGit, Git, ambiente_git, buscar, garantir_clone
 from .revisor import revisar
+from .segredos import Segredos
 from .verificador import verificar
+from .worktree import Worktree
 from .constantes import Modo, Resultado
 
 USO = "uso: python -m revisor_ia.calibrar PROJ-1 PROJ-2 ..."
@@ -64,7 +66,7 @@ def calibrar_chamado(chave, git, jira, banco, config, revisar=revisar, verificar
         chamado = jira.chamado(chave)
         nome = ChaveChamado(chave).nome_do_agente(int(time.time()), "calibragem")
         try:
-            with preparador.worktree(git, preparo.head, caminho_worktree, config.arquivos_segredo):
+            with Worktree(git, Segredos(config.arquivos_segredo)).aberta(preparo.head, caminho_worktree):
                 prompt = montar_prompt(chamado, preparo, None, LIMITE_DIFF_CARACTERES)
                 revisado = revisar(config, prompt, nome)
                 saida_revisao = revisado.saida.para_dict()

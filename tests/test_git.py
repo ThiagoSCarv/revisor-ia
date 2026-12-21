@@ -4,8 +4,8 @@ import subprocess
 import pytest
 
 from conftest import RepoTeste
-from revisor_ia import preparador
 from revisor_ia.git import ErroGit, Git, ambiente_git, garantir_clone
+from revisor_ia.worktree import Worktree
 
 
 def test_git_que_passa_do_timeout_vira_erro_git(tmp_path, monkeypatch):
@@ -52,7 +52,7 @@ def test_garantir_clone_desliga_symlinks_e_a_branch_vira_arquivo_de_texto(tmp_pa
     garantir_clone(str(clone), str(repo.origem), {})
     git = Git(str(clone))
     caminho = tmp_path / "wt"
-    with preparador.worktree(git, git("rev-parse", "origin/feature/PROJ-34").strip(), str(caminho)):
+    with Worktree(git).aberta(git("rev-parse", "origin/feature/PROJ-34").strip(), str(caminho)):
         assert not os.path.islink(caminho / "src/a.txt")
         assert (caminho / "src/a.txt").read_text(encoding="utf-8").strip() == "/etc/hostname"
 

@@ -1,18 +1,12 @@
-import os
-import shutil
-from contextlib import contextmanager
 from dataclasses import dataclass
 
 from .branch import EscolhaDeBranch
-from .config import DIR_WORKTREE, LIMITE_DIFF_CARACTERES
+from .config import LIMITE_DIFF_CARACTERES
 from .diff import DiffDaBranch, FiltroDaRevisao
 from .git import Git
 from .modelos import RevisaoAnterior
 from .segredos import Segredos
 from .constantes import Modo
-
-ARQUIVOS_CONFIG_AGENTE = {"CLAUDE.md", "CLAUDE.local.md", ".mcp.json", "AGENTS.md"}
-PASTA_CONFIG_AGENTE = ".claude"
 
 
 @dataclass
@@ -69,67 +63,3 @@ def base_de_branch_mesclada(git: Git, head: str) -> str | None:
         if git.codigo("merge-base", "--is-ancestor", head, f"{merge}^1") != 0:
             return git("merge-base", f"{merge}^1", head).strip()
     return None
-
-
-def limpar_worktree(git: Git, caminho: str) -> None:
-    if os.path.exists(caminho):
-        git.codigo("worktree", "remove", "--force", caminho)
-        shutil.rmtree(caminho, ignore_errors=True)
-    git("worktree", "prune")
-
-
-def _remover_config(destino: str) -> None:
-    if os.path.islink(destino) or not os.path.isdir(destino):
-        os.unlink(destino)
-    else:
-        shutil.rmtree(destino)
-
-
-def limpar_config_da_branch(caminho: str) -> None:
-    for raiz, pastas, arquivos in os.walk(caminho):
-        for nome in [n for n in pastas if n == PASTA_CONFIG_AGENTE or n in ARQUIVOS_CONFIG_AGENTE]:
-            _remover_config(os.path.join(raiz, nome))
-            pastas.remove(nome)
-        for nome in arquivos:
-            if nome in ARQUIVOS_CONFIG_AGENTE or nome == PASTA_CONFIG_AGENTE:
-                _remover_config(os.path.join(raiz, nome))
-
-
-def copiar_config_do_master(git: Git, caminho: str) -> None:
-    entradas = git("ls-tree", "-r", "-z", "origin/master", "--", "CLAUDE.md", PASTA_CONFIG_AGENTE)
-    for entrada in filter(None, entradas.split("\0")):
-        meta, _, relativo = entrada.partition("\t")
-        modo, _, sha = meta.split()
-        if modo not in ("100644", "100755"):
-            continue
-        destino = os.path.join(caminho, relativo)
-        os.makedirs(os.path.dirname(destino), exist_ok=True)
-        with open(destino, "wb") as arquivo:
-            arquivo.write(git.bytes("cat-file", "blob", sha))
-        if modo == "100755":
-            os.chmod(destino, 0o755)
-
-
-def remover_segredos(caminho: str, segredos: tuple[str, ...]) -> None:
-    for raiz, _, arquivos in os.walk(caminho):
-        for nome in arquivos:
-            destino = os.path.join(raiz, nome)
-            if Segredos(segredos).cobre(os.path.relpath(destino, caminho).replace(os.sep, "/")):
-                os.unlink(destino)
-
-
-def preparar_worktree_do_agente(git: Git, caminho: str, segredos: tuple[str, ...]) -> None:
-    limpar_config_da_branch(caminho)
-    copiar_config_do_master(git, caminho)
-    remover_segredos(caminho, segredos)
-
-
-@contextmanager
-def worktree(git: Git, head: str, caminho: str = DIR_WORKTREE, segredos: tuple[str, ...] = ()):
-    limpar_worktree(git, caminho)
-    git("worktree", "add", "--detach", caminho, head)
-    try:
-        preparar_worktree_do_agente(git, caminho, segredos)
-        yield caminho
-    finally:
-        limpar_worktree(git, caminho)

@@ -1,4 +1,5 @@
 import copy
+import dataclasses
 import json
 
 import pytest
@@ -8,7 +9,8 @@ from revisor_ia.dominio import SaidaRevisao
 from revisor_ia.modelos import Chamado
 from revisor_ia.preparador import Preparo
 from revisor_ia.erros import ErroDocker, LimiteUso
-from revisor_ia.verificador import verificar
+from revisor_ia.agente import AgenteDocker
+from revisor_ia.verificador import Verificador, verificar
 
 CHAMADO = Chamado("PROJ-1", "Corrigir salvar", "Ao salvar, some o campo")
 PREPARO = Preparo("feature/PROJ-1", [], "h" * 40, "m" * 40, "completa", None,
@@ -129,3 +131,12 @@ def test_teto_chama_uma_vez_e_devolve_as_metricas_do_teto():
                                 resultado_cli(subtype="error_max_turns", is_error=True, structured_output=None))
     assert len(executar.chamadas) == 1
     assert (resultado.metricas.custo_usd, resultado.metricas.passos) == (0.5, 8)
+
+
+def test_verificador_confirma_o_grave_e_devolve_resultado_imutavel():
+    executar = ExecutarFalso(resultado_cli(structured_output=vereditos((0, "confirmado"))))
+    verificador = Verificador(AgenteDocker(config_teste(), executar))
+    resultado = verificador.verificar(CHAMADO, PREPARO, SaidaRevisao.de_dict(saida([achado("grave")])), "n")
+    assert (resultado.situacao, achados_do(resultado)[0]["gravidade"]) == ("ok", "grave")
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        resultado.situacao = "falhou"

@@ -15,6 +15,7 @@ MODULOS_MIGRADOS = (
     "revisor_ia/erros.py",
     "revisor_ia/resposta.py",
     "revisor_ia/agente.py",
+    "revisor_ia/verificador.py",
 )
 
 

@@ -52,11 +52,11 @@ Medido em `b332d71`: 641 testes, `ruff` limpo, `mypy` com 0 erros. Violações d
 | `analise.py` | registro `Mudanca(chamado, preparo, anterior)`; `Agentes(revisor, verificador)`; `AnaliseNaWorktree(abrir, agentes)`; `AnaliseRegistrada(analise, limites)` |
 | `parecer.py` | registro `Parecer(contexto, saida)`; `Relator(sombra, analise)`; `Conclusao(relator, publicacao)` |
 | `revisao_do_chamado.py` | `Levantamento(jira, preparador)`; `EtapasDaRevisao(levantamento, conclusao)`; `RevisaoDoChamado(etapas, avisos)`: `executar(passagem)` |
-| `atendimento.py` | `FalhasLocais(tentativas, avisos)`; `Atendimento(revisao, falhas)`; `Fila(atendimento, bloqueio)`: `atender(passagens)` |
+| `atendimento.py` | `RevisaoVigiada(revisao, bloqueio)`; `AvisosVigiados(avisos, bloqueio)`; `FalhasLocais(tentativas, avisos)`; `Atendimento(revisao, falhas)`; `Fila(atendimento)`: `atender(passagens)` |
 | `ciclo.py` | `DiarioDeCiclos(historico, agora)`; `Liberacao(ativo, bloqueio)`; `Ciclo(liberacao, etapas)`: `executar()` |
 | `vigia.py` | `pendentes(jira, historico, revisoes, agora, projeto, so_chaves)` |
-| `laudo.py` | registros `Amostra` e `Laudo`; `GravacaoDaCalibragem(revisoes, dir_saida)`; `LaudosConferidos(conferencia, gravacao)` |
-| `calibragem.py` | `Coleta`, `EnsaioNaWorktree`, `Banca`, `Calibragem(coleta, banca)`: `calibrar(chave)` |
+| `laudo.py` | registros `Amostra` e `Laudo`; `GravacaoDosLaudos(revisoes, dir_saida)`; `LaudosConferidos(conferencia, gravacao)` |
+| `calibragem.py` | `SelecaoDaBranch(git, preparador)`; `Ensaio(abrir, agentes)`; `Banca(jira, ensaio)`; `Calibragem(banca, laudos)`: `calibrar(amostra)` |
 | `composicao.py` | registro `Adaptadores`; `adaptadores_de(config, caminho_banco)`, `montar_ciclo(config, adaptadores)`, `montar_calibragem(config, adaptadores, dir_saida, carimbo)` |
 | `calibrar.py` | `calibrar_lote(chaves, calibrar)`, `main(chaves)` |
 | `relatorio.py` | `main(argumentos, conexao, saida)` |

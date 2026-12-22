@@ -52,16 +52,10 @@ Atualizado em 2026-12-22.
 | 3 | Preparo | feita e enviada ao GitHub | `0ea3ce2` | 463 |
 | 4 | Publicação | feita e enviada ao GitHub | `bf6cd97` | 582 |
 | 5 | Banco | feita e enviada ao GitHub | `3d07180` | 641 |
-| 6 | Ciclo | próxima | — | — |
+| 6 | Ciclo | feita e enviada ao GitHub | o que atualiza esta linha | 728 |
 
-Ponto de partida da fatia 6, medido no fim da fatia 5:
-
-| Módulo | Violações do verificador | Erros do `mypy` |
-|---|---|---|
-| `ciclo.py` | 8 | — |
-| `calibrar.py` | 6 | — |
-| `__main__.py` | 4 | — |
-| **Total** | **18** | **0** |
+As 18 violações que restavam (`ciclo.py` 8, `calibrar.py` 6, `__main__.py` 4) foram a zero, e o `mypy` segue com 0 erros.
+Todos os módulos de `revisor_ia/` estão em `MODULOS_MIGRADOS`. Falta o PR único para a `main`.
 
 Na fatia 1, os 8 erros antigos do `mypy` em `banco.py`, `ciclo.py`, `prompt.py` e `publicador.py` foram corrigidos porque
 esses arquivos foram tocados. `verificador.py` caiu de 4 para 2 violações ao perder `aplicar_vereditos`. Na fatia 2,
@@ -304,10 +298,33 @@ Pontos deixados para a fatia 6:
   `avaliacoes` ao reabrir o arquivo; os efforts `low`, `medium` e `max`; mudança de outro campo com o nome do status; o
   changelog lido um chamado por vez.
 
-### Fatia 6
+### Fatia 6: ciclo (feita)
 
-Os objetos e as responsabilidades estão na tabela acima. Os detalhes ficam no plano da fatia, mas sempre dentro das
-regras desta spec e da política de erros abaixo.
+Plano: `docs/superpowers/plans/2026-12-22-refatoracao-poo-fatia-6-ciclo.md`. Módulos novos `trava.py`, `bloqueio.py`,
+`avisos.py`, `passagem.py`, `analise.py`, `parecer.py`, `revisao_do_chamado.py`, `atendimento.py`, `laudo.py`,
+`calibragem.py` e `composicao.py`. Saiu `banco.py`. Em relação à tabela acima, a fatia entregou com estas trocas:
+
+- A raiz de composição é `composicao.py`, e não o `__main__`: o serviço e a calibragem são dois programas e montam os
+  mesmos objetos. `Adaptadores` reúne o que fala com o mundo de fora, e é o que os testes trocam.
+- `comentario_aviso` continua função: ela monta o ADF, e o publicador também a usa. `Avisos` a publica no chamado.
+- O limite de uso é registrado por `AnaliseRegistrada`, dentro da revisão do chamado, e não pelo `RevisaoDoChamado`.
+- `Banco` virou ajudante do `conftest.py`. As pontes `revisar`, `verificar` e `preparar` saíram.
+- `test_ciclo.py` mudou no construtor e em mais dois pontos: o `ErroJira(503)` montado à mão virou `erro_do_jira(503)`, e
+  o erro do git é simulado em `Preparador.preparar`.
+- Teste renomeado: `test_ponte_preparar_usa_os_segredos` virou `test_preparador_tira_os_segredos_do_diff`.
+- O código de `b332d71` e o novo foram comparados em 1.440 cenários aleatórios, sem diferença.
+- A revisão final achou uma diferença que a comparação não cobria: a falha ao gravar o `BLOQUEADO` parava o ciclo, em vez
+  de contar como falha do chamado. Corrigida, com teste.
+- Ela também apontou lacunas de teste, algumas antigas. Entraram testes para: sombra que não devolve, segredos fora do
+  prompt e da worktree, credencial que só aparece na verificação e montagem de produção. 15 mutações foram conferidas.
+
+Pontos deixados para depois da refatoração:
+
+- **Regra 3:** `chave`, `data_transicao` e commits continuam `str`; `graves()` e `ResumoDoMes` devolvem `dict`; a saída do
+  `docker` continua tupla.
+- A calibragem escolhe a branch duas vezes, e `Passagem.chave` é um getter.
+- **Testes que faltam:** hora de fim do ciclo que falhou, `effort` no nome do JSON, textos de log do `__main__` e leitura
+  de `sys.argv`.
 
 ## Política de erros
 

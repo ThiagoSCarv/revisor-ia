@@ -22,7 +22,7 @@ tabela ao terminar.
 | # | Fatia | Situação |
 |---|---|---|
 | 0 | Protótipo, teste da leitura do limite e esta spec | feita |
-| 1 | Gravar a leitura do limite semanal e o resumo do chamado | a fazer |
+| 1 | Gravar a leitura do limite semanal e o resumo do chamado ([plano](../plans/2026-12-22-dashboard-fatia-1-coleta.md)) | a fazer |
 | 2 | Conversão de dólar para % e consultas da semana | a fazer |
 | 3 | Servidor HTTP e tela | a fazer |
 | 4 | Serviço no `docker compose` e README | a fazer |
@@ -40,6 +40,7 @@ custo e os achados, mas não o limite.
 | 4 | O servidor só escuta em `127.0.0.1`, porque quem abre o painel é a própria máquina | proposta |
 | 5 | O servidor é um serviço à parte, sem socket do Docker e sem credencial | proposta |
 | 6 | O gasto de cada revisão é estimado e aparece com "≈" | proposta |
+| 7 | US$ 20 de custo equivalem a 1% do limite semanal, sem calibração paga | usuário |
 
 ## O que foi testado
 

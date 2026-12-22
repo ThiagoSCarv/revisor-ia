@@ -1,6 +1,6 @@
 import pytest
 
-from revisor_ia.config import ConfiguracaoInvalida, carregar
+from revisor_ia.config import Configuracao, ConfiguracaoInvalida, carregar
 
 
 def test_ausente_vale_o_mais_seguro():
@@ -86,3 +86,45 @@ def test_arquivos_de_segredo_vem_da_lista_separada_por_virgula():
     assert carregar({"REVISOR_ARQUIVOS_SEGREDO": "a.txt, deploy/*/x.yaml ,"}).arquivos_segredo == (
         "a.txt", "deploy/*/x.yaml")
     assert carregar({}).arquivos_segredo == ()
+
+
+def test_ambiente_completo_preenche_cada_campo():
+    assert carregar({
+        "REVISOR_ATIVO": " TRUE ", "REVISOR_DEVOLVER": "true", "REVISOR_SOMBRA": " False ",
+        "CLAUDE_CODE_OAUTH_TOKEN": " oauth ", "REVISOR_JIRA_URL": "https://jira.teste//",
+        "REVISOR_JIRA_EMAIL": "servico@teste", "REVISOR_JIRA_TOKEN": "jira", "REVISOR_BITBUCKET_TOKEN": "bitbucket",
+        "REVISOR_REPO_URL": "https://bitbucket.teste/app.git/", "REVISOR_MODELO": "outro-modelo",
+        "REVISOR_EFFORT": " XHIGH ", "REVISOR_MAX_TURNS": " 12 ", "REVISOR_SO_CHAVES": "PROJ-1",
+        "REVISOR_PROJETO": "PROJ", "REVISOR_ARQUIVOS_SEGREDO": "a.txt",
+    }) == Configuracao(
+        ativo=True, devolver=True, sombra=False, oauth_claude="oauth", jira_url="https://jira.teste",
+        jira_email="servico@teste", jira_token="jira", bitbucket_token="bitbucket",
+        repo_url="https://bitbucket.teste/app.git/", modelo="outro-modelo", effort="xhigh", max_turns=12,
+        so_chaves=("PROJ-1",), projeto="PROJ", arquivos_segredo=("a.txt",))
+
+
+@pytest.mark.parametrize("valor", ["0", "-3", "1.5", ""])
+def test_max_turns_que_nao_e_inteiro_positivo_usa_o_padrao(valor):
+    assert carregar({"REVISOR_MAX_TURNS": valor}).max_turns == 40
+
+
+def test_erros_da_configuracao_saem_em_ordem():
+    invalidas = {"REVISOR_SO_CHAVES": "x, PROJ-1, y", "REVISOR_PROJETO": "a b"}
+    with pytest.raises(ConfiguracaoInvalida, match="ANTHROPIC_API_KEY"):
+        carregar({"ANTHROPIC_API_KEY": "sk-qualquer", **invalidas})
+    with pytest.raises(ConfiguracaoInvalida, match="REVISOR_SO_CHAVES .*: X, Y$"):
+        carregar(invalidas)
+
+
+def test_sem_argumento_le_as_variaveis_do_processo(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("REVISOR_MODELO", "modelo-do-processo")
+    assert carregar().modelo == "modelo-do-processo"
+
+
+def test_exigir_credenciais_lista_todas_na_ordem():
+    with pytest.raises(ConfiguracaoInvalida) as erro:
+        carregar({}).exigir_credenciais()
+    assert str(erro.value) == (
+        "Falta no arquivo de ambiente: CLAUDE_CODE_OAUTH_TOKEN, REVISOR_JIRA_URL, REVISOR_JIRA_EMAIL, "
+        "REVISOR_JIRA_TOKEN, REVISOR_BITBUCKET_TOKEN, REVISOR_REPO_URL, REVISOR_PROJETO")

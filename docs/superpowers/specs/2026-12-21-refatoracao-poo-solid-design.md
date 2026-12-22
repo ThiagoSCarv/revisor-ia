@@ -51,22 +51,17 @@ Atualizado em 2026-12-22.
 | 2 | Agente | feita e enviada ao GitHub | `f017952` | 420 |
 | 3 | Preparo | feita e enviada ao GitHub | `0ea3ce2` | 463 |
 | 4 | Publicação | feita e enviada ao GitHub | `bf6cd97` | 582 |
-| 5 | Banco | próxima | — | — |
-| 6 | Ciclo | pendente | — | — |
+| 5 | Banco | feita e enviada ao GitHub | `3d07180` | 641 |
+| 6 | Ciclo | próxima | — | — |
 
-Ponto de partida das fatias 5 e 6, medido no fim da fatia 4:
+Ponto de partida da fatia 6, medido no fim da fatia 5:
 
 | Módulo | Violações do verificador | Erros do `mypy` |
 |---|---|---|
 | `ciclo.py` | 8 | — |
 | `calibrar.py` | 6 | — |
 | `__main__.py` | 4 | — |
-| `banco.py` | 3 | — |
-| `config.py` | 2 | — |
-| `vigia.py` | 1 | — |
-| **Total** | **24** | **0** |
-
-`config.py` e `vigia.py` não estão em nenhuma fatia da tabela abaixo e precisam entrar em uma delas.
+| **Total** | **18** | **0** |
 
 Na fatia 1, os 8 erros antigos do `mypy` em `banco.py`, `ciclo.py`, `prompt.py` e `publicador.py` foram corrigidos porque
 esses arquivos foram tocados. `verificador.py` caiu de 4 para 2 violações ao perder `aplicar_vereditos`. Na fatia 2,
@@ -277,9 +272,41 @@ Defeitos antigos achados na revisão, iguais antes e depois da fatia, para um PR
   vez de `ComentarioPublico`: o comentário fica público e o serviço não bloqueia.
 - Um caractere substituto isolado (`\ud800`) na saída do agente levanta `UnicodeEncodeError` no envio e vira falha local.
 
-### Fatias 5 e 6
+### Fatia 5: banco (feita)
 
-Os objetos e as responsabilidades estão na tabela acima. Os detalhes ficam no plano de cada fatia, mas sempre dentro das
+Plano: `docs/superpowers/plans/2026-12-22-refatoracao-poo-fatia-5-banco.md`. Módulos novos `esquema.py`, `historico.py`,
+`revisoes.py`, `tentativas.py`, `limites.py`, `avaliacoes.py` e `resumo.py`. Em relação à tabela acima, a fatia entregou
+com estas trocas:
+
+- `Banco` fica como ponte de uma linha por método até a fatia 6, porque o `Ciclo`, a calibragem, o relatório e o vigia
+  recebem um objeto só.
+- A classe das falhas por chamado se chama `TentativasDoChamado`, porque `agente.py` já tem `Tentativas`.
+- Entraram `LimitesDeUso` e `ResumoDoMes`, para `Revisoes` não juntar três tabelas.
+- `agora_iso` foi para `util.py`.
+- `config.py` e `vigia.py`, que não tinham fatia, entraram nesta. `Ambiente` lê as variáveis, `Configuracao` virou
+  registro puro com `para_credenciais()`, e `exigir_credenciais(config)` virou função.
+- O parâmetro de `carregar` se chama `variaveis`, e não `ambiente` como no plano. Ninguém o passa por nome.
+- `carregar` desempacota quatro grupos de campos para caber em 15 linhas. O `mypy` não confere o tipo de cada campo ali;
+  quem confere os valores são os testes.
+- `Banco`, `carregar` e `pendentes` de `c3293d2` foram comparados com os novos em 12.000 passos aleatórios, sem diferença.
+- A revisão final não achou diferença de comportamento que a produção alcance. Entraram 11 testes para as lacunas que ela
+  apontou: transação fechada a cada gravação, janela que avança com o segundo ciclo ok, serviço ativo sem devolução,
+  JQL depois da chave do projeto, chamado sem a transição e o mesmo problema em dois arquivos.
+- Nenhum teste foi movido ou renomeado.
+
+Pontos deixados para a fatia 6:
+
+- **Raiz de composição:** passar os objetos novos direto a quem os usa e apagar `Banco`. `graves()` e `ResumoDoMes`
+  devolvem `dict` até o relatório ser refatorado.
+- **Regra 3:** `chave`, `data_transicao` e os commits continuam `str` no banco e no vigia.
+- **Testes que faltam nos chamadores:** a calibragem exigir as credenciais e o serviço inativo não as exigir.
+- **Outros testes que faltam:** outra data ou outro chamado posterior em `ja_feita` e `quantidade`; `limites` e
+  `avaliacoes` ao reabrir o arquivo; os efforts `low`, `medium` e `max`; mudança de outro campo com o nome do status; o
+  changelog lido um chamado por vez.
+
+### Fatia 6
+
+Os objetos e as responsabilidades estão na tabela acima. Os detalhes ficam no plano da fatia, mas sempre dentro das
 regras desta spec e da política de erros abaixo.
 
 ## Política de erros

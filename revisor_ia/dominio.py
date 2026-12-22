@@ -19,6 +19,9 @@ class ChaveChamado:
         if not PADRAO_CHAVE.fullmatch(self.texto):
             raise ChaveInvalida(self.texto)
 
+    def projeto(self) -> str:
+        return self.texto.split("-")[0]
+
     def nome_do_agente(self, carimbo: int, papel: str = "") -> str:
         prefixo = f"{PREFIXO_AGENTE}{papel}-" if papel else PREFIXO_AGENTE
         return f"{prefixo}{self.texto.lower()}-{carimbo}"

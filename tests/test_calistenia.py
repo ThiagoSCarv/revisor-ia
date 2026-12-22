@@ -31,6 +31,7 @@ MODULOS_MIGRADOS = (
     "revisor_ia/anexo.py",
     "revisor_ia/corpo.py",
     "revisor_ia/comentario.py",
+    "revisor_ia/canal.py",
 )
 
 

@@ -27,6 +27,10 @@ def test_chave_vira_texto():
     assert str(ChaveChamado("PROJ-1")) == "PROJ-1"
 
 
+def test_chave_diz_o_projeto():
+    assert ChaveChamado("AB2-10").projeto() == "AB2"
+
+
 def test_achado_vai_e_volta_de_dict():
     dados = achado("grave", arquivo="src/B.java", linha=3, problema="p", cenario="c", sugestao="s")
     convertido = Achado.de_dict(dados)

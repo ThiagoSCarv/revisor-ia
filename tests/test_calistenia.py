@@ -23,6 +23,7 @@ MODULOS_MIGRADOS = (
     "revisor_ia/diff.py",
     "revisor_ia/worktree.py",
     "revisor_ia/preparador.py",
+    "revisor_ia/adf.py",
 )
 
 

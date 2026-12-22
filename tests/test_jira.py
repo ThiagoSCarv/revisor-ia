@@ -7,7 +7,7 @@ import urllib.error
 import pytest
 
 from revisor_ia.erros import ErroJira
-from revisor_ia.jira import ClienteJira, adf_para_texto
+from revisor_ia.jira import ClienteJira
 
 
 class Resposta:
@@ -85,10 +85,6 @@ def test_erro_http_vira_erro_jira():
     assert erro.value.status == 403
 
 
-def test_adf_para_texto_vazio():
-    assert adf_para_texto(None) == ""
-
-
 class RespostaBruta:
     status = 200
 
@@ -121,17 +117,6 @@ def test_falhas_de_rede_e_resposta_invalida_viram_erro_jira():
     with pytest.raises(ErroJira) as erro:
         ClienteJira("https://x", "a@b", "tok", estourar_tempo).transicoes("PROJ-1")
     assert erro.value.status == 0
-
-
-def test_adf_para_texto_trata_mencao_e_cartao():
-    adf = {"type": "doc", "content": [{"type": "paragraph", "content": [
-        {"type": "text", "text": "Ver "},
-        {"type": "mention", "attrs": {"text": "@Fulano"}},
-        {"type": "text", "text": " e "},
-        {"type": "inlineCard", "attrs": {"url": "https://exemplo/x"}}]}]}
-    texto = adf_para_texto(adf)
-    assert "@Fulano" in texto
-    assert "https://exemplo/x" in texto
 
 
 def test_service_desk_le_o_tipo_do_projeto_uma_vez_so():
@@ -193,18 +178,6 @@ def test_leitura_cortada_vira_erro_jira_indisponivel():
     with pytest.raises(ErroJira) as erro:
         ClienteJira("https://x", "a@b", "tok", lambda pedido, timeout: RespostaCortada()).transicoes("PROJ-1")
     assert erro.value.indisponivel
-
-
-def test_adf_para_texto_quebra_linha_em_bloco_e_ignora_no_desconhecido():
-    adf = {"type": "doc", "content": [
-        {"type": "heading", "content": [{"type": "text", "text": "Título"}]},
-        {"type": "bulletList", "content": [{"type": "listItem", "content": [
-            {"type": "paragraph", "content": [{"type": "text", "text": "um"}, {"type": "hardBreak"},
-                                              {"type": "text", "text": "dois"}]}]}]},
-        {"type": "blockCard", "attrs": {"url": "https://exemplo/y"}},
-        {"type": "emoji", "attrs": {"text": ":)"}}, {"type": "mention"}, {"type": "mediaSingle", "content": None}]}
-    assert adf_para_texto(adf) == "Título\num\ndois\n\nhttps://exemplo/y:)"
-    assert adf_para_texto("texto cru") == "texto cru"
 
 
 def test_pedido_leva_metodo_prazo_cabecalhos_e_corpo_em_utf8():

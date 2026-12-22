@@ -39,8 +39,8 @@ def saida_revisao(*args, **campos):
     return SaidaRevisao.de_dict(saida(*args, **campos))
 
 
+from revisor_ia.adf import adf_para_texto
 from revisor_ia.erros import erro_do_jira
-from revisor_ia.jira import adf_para_texto
 from revisor_ia.modelos import Chamado
 
 

@@ -6,36 +6,10 @@ import urllib.parse
 import urllib.request
 import uuid
 
+from .adf import adf_para_texto
 from .config import TIPO_SERVICE_DESK
 from .erros import erro_do_jira
 from .modelos import Chamado
-
-BLOCOS_ADF = {"paragraph", "heading", "listItem", "codeBlock", "blockquote", "rule"}
-
-
-def adf_para_texto(no) -> str:
-    if not no:
-        return ""
-    if isinstance(no, str):
-        return no
-    partes = []
-
-    def visitar(atual):
-        if atual.get("type") == "text":
-            partes.append(atual.get("text", ""))
-        elif atual.get("type") in ("mention", "emoji"):
-            partes.append((atual.get("attrs") or {}).get("text", ""))
-        elif atual.get("type") in ("inlineCard", "blockCard"):
-            partes.append((atual.get("attrs") or {}).get("url", ""))
-        elif atual.get("type") == "hardBreak":
-            partes.append("\n")
-        for filho in atual.get("content") or []:
-            visitar(filho)
-        if atual.get("type") in BLOCOS_ADF:
-            partes.append("\n")
-
-    visitar(no)
-    return "".join(partes).strip()
 
 
 def _chave(chave: str) -> str:

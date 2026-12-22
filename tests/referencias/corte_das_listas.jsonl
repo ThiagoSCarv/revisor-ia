@@ -1,0 +1,13 @@
+{"type": "heading", "attrs": {"level": 3}, "content": [{"type": "text", "text": "Revisão IA · revisão completa"}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "Resultado: sem achado grave", "marks": [{"type": "strong"}]}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "Branch revisada: feature/PROJ-1"}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "Tokens: 10 de entrada, 20 de saída, 30 lidos do cache · custo equivalente US$ 1.23 · 8 passos"}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "Atenção: comentário cortado pelo limite do Jira: itens de regressão, falta do chamado e fora do escopo foram omitidos."}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "Atende ao chamado:", "marks": [{"type": "strong"}]}, {"type": "text", "text": " sim"}]}
+{"type": "heading", "attrs": {"level": 4}, "content": [{"type": "text", "text": "Falta do chamado"}]}
+{"type": "bulletList", "content": [{"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "falta"}]}]}, {"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "falta"}]}]}, {"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "falta"}]}]}]}
+{"type": "heading", "attrs": {"level": 4}, "content": [{"type": "text", "text": "Fora do escopo"}]}
+{"type": "bulletList", "content": [{"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "escopo"}]}]}, {"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "escopo"}]}]}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "Resumo da revisão."}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "Achados técnicos (0 grave(s), 1 médio(s), 0 baixo(s)) no anexo "}, {"type": "text", "text": "revisao-ia-PROJ-1.md", "marks": [{"type": "strong"}]}, {"type": "text", "text": "."}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "2 passo(s) do roteiro omitido(s) pelo limite do comentário."}]}

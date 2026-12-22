@@ -192,3 +192,64 @@ def test_leitura_cortada_vira_erro_jira_indisponivel():
     with pytest.raises(ErroJira) as erro:
         ClienteJira("https://x", "a@b", "tok", lambda pedido, timeout: RespostaCortada()).transicoes("PROJ-1")
     assert erro.value.indisponivel
+
+
+def test_adf_para_texto_quebra_linha_em_bloco_e_ignora_no_desconhecido():
+    adf = {"type": "doc", "content": [
+        {"type": "heading", "content": [{"type": "text", "text": "Título"}]},
+        {"type": "bulletList", "content": [{"type": "listItem", "content": [
+            {"type": "paragraph", "content": [{"type": "text", "text": "um"}, {"type": "hardBreak"},
+                                              {"type": "text", "text": "dois"}]}]}]},
+        {"type": "blockCard", "attrs": {"url": "https://exemplo/y"}},
+        {"type": "emoji", "attrs": {"text": ":)"}}, {"type": "mention"}, {"type": "mediaSingle", "content": None}]}
+    assert adf_para_texto(adf) == "Título\num\ndois\n\nhttps://exemplo/y:)"
+    assert adf_para_texto("texto cru") == "texto cru"
+
+
+def test_pedido_leva_metodo_prazo_cabecalhos_e_corpo_em_utf8():
+    prazos = []
+
+    def abrir(pedido, timeout):
+        prazos.append((pedido, timeout))
+        return Resposta({"id": "1"})
+
+    ClienteJira("https://x/", "a@b", "tok", abrir).comentar("PROJ-1", {"text": "ação"})
+    [(pedido, prazo)] = prazos
+    assert (pedido.method, prazo) == ("POST", 60)
+    assert pedido.get_header("Accept") == pedido.get_header("Content-type") == "application/json"
+    assert "ação".encode("utf-8") in pedido.data
+
+
+def test_leitura_vai_sem_corpo_e_com_a_chave_escapada():
+    abrir = AbrirFalso({"transitions": [{"id": "31"}]}, None)
+    cliente = ClienteJira("https://x", "a@b", "tok", abrir)
+    assert cliente.transicoes("../a") == [{"id": "31"}]
+    assert cliente.excluir_comentario("PROJ-1", "9/8") is None
+    leitura, exclusao = abrir.pedidos
+    assert (leitura.method, leitura.data) == ("GET", None)
+    assert leitura.full_url == "https://x/rest/api/3/issue/..%2Fa/transitions"
+    assert (exclusao.method, exclusao.full_url) == ("DELETE", "https://x/rest/api/3/issue/PROJ-1/comment/9%2F8")
+
+
+def test_changelog_para_na_pagina_vazia_e_busca_pede_os_campos():
+    abrir = AbrirFalso({"values": [], "isLast": False}, {"issues": []})
+    cliente = ClienteJira("https://x", "a@b", "tok", abrir)
+    assert cliente.changelog("PROJ-1") == [] and cliente.buscar("project = PROJ", ["summary"]) == []
+    assert abrir.pedidos[0].full_url.endswith("/issue/PROJ-1/changelog?startAt=0&maxResults=100")
+    assert corpo(abrir.pedidos[1]) == {"jql": "project = PROJ", "fields": ["summary"], "maxResults": 100}
+
+
+def test_resposta_que_nao_e_json_leva_o_status_e_nao_conta_como_indisponivel():
+    with pytest.raises(ErroJira, match="^Jira respondeu 200: resposta não é JSON$") as erro:
+        ClienteJira("https://x", "a@b", "tok", lambda pedido, timeout: RespostaBruta("<html>")).transicoes("PROJ-1")
+    assert not erro.value.indisponivel
+
+
+@pytest.mark.parametrize("status, indisponivel", [(400, False), (403, False), (429, True), (500, True), (503, True)])
+def test_status_do_jira_diz_se_ele_esta_indisponivel(status, indisponivel):
+    def abrir(pedido, timeout):
+        raise urllib.error.HTTPError(pedido.full_url, status, "erro", {}, io.BytesIO(b"motivo"))
+
+    with pytest.raises(ErroJira, match=f"^Jira respondeu {status}: motivo$") as erro:
+        ClienteJira("https://x", "a@b", "tok", abrir).transicoes("PROJ-1")
+    assert erro.value.indisponivel is indisponivel

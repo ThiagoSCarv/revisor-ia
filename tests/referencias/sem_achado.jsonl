@@ -1,0 +1,12 @@
+{"type": "heading", "attrs": {"level": 3}, "content": [{"type": "text", "text": "Revisão IA · revisão incremental desde 0123456789"}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "Resultado: sem achado grave", "marks": [{"type": "strong"}]}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "Branch revisada: feature/PROJ-1 (ignoradas: bugfix/PROJ-1, hotfix/PROJ-1)"}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "Tokens: 10 de entrada, 20 de saída, 30 lidos do cache · custo equivalente US$ 1.23 · 8 passos"}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "O diff passou do limite e foi cortado: 3 arquivo(s) ficaram fora do diff enviado e foram lidos sob demanda."}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "Verificação: 2 achado(s) descartado(s) e 1 grave(s) rebaixado(s) para médio."}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "Atende ao chamado:", "marks": [{"type": "strong"}]}, {"type": "text", "text": " sim"}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "Resumo da revisão."}]}
+{"type": "heading", "attrs": {"level": 4}, "content": [{"type": "text", "text": "Roteiro de QA"}]}
+{"type": "orderedList", "content": [{"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Estoque > Produto", "marks": [{"type": "strong"}]}, {"type": "text", "text": " — abrir; salvar. Esperado: salva sem erro"}]}]}, {"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Vendas", "marks": [{"type": "strong"}]}, {"type": "text", "text": " — emitir a nota. Esperado: nota autorizada"}]}]}]}
+{"type": "heading", "attrs": {"level": 4}, "content": [{"type": "text", "text": "Regressão"}]}
+{"type": "bulletList", "content": [{"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Listagem de produtos"}]}]}]}

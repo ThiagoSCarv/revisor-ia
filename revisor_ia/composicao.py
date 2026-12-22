@@ -7,16 +7,20 @@ from functools import partial
 from typing import Any
 
 from .agente import AgenteDocker, remover_orfaos
-from .analise import Agentes, AnaliseNaWorktree, AnaliseRegistrada
+from .analise import AbrirWorktree, Agentes, AnaliseNaWorktree, AnaliseRegistrada
 from .atendimento import Atendimento, FalhasLocais, Fila
 from .avisos import Avisos
 from .bloqueio import Bloqueio
+from .calibragem import Banca, Calibragem, Ensaio, SelecaoDaBranch, carimbo_utc
 from .ciclo import Ciclo, DiarioDeCiclos, Liberacao, agora_utc
-from .config import ARQUIVO_BLOQUEIO, DIR_CLONE, DIR_WORKTREE, Configuracao
+from .config import ARQUIVO_BLOQUEIO, DIR_CALIBRAGEM, DIR_CLONE, DIR_WORKTREE, Configuracao
+from .constantes import Resultado
+from .credenciais import ConferenciaDeCredenciais
 from .esquema import abrir
 from .git import Git, ambiente_git, buscar
 from .historico import HistoricoDeCiclos
 from .jira import ClienteJira
+from .laudo import Amostra, GravacaoDosLaudos, LaudosConferidos
 from .limites import LimitesDeUso
 from .parecer import Conclusao, Relator
 from .passagem import Passagem
@@ -85,7 +89,31 @@ def _atendimento(config: Configuracao, adaptadores: Adaptadores) -> Atendimento:
 
 
 def _analise(config: Configuracao, adaptadores: Adaptadores) -> AnaliseRegistrada:
+    na_worktree = AnaliseNaWorktree(_abrir_worktree(config, adaptadores), _agentes(adaptadores))
+    return AnaliseRegistrada(na_worktree, LimitesDeUso(adaptadores.conexao))
+
+
+def _abrir_worktree(config: Configuracao, adaptadores: Adaptadores) -> AbrirWorktree:
     worktree = Worktree(adaptadores.git, Segredos(config.arquivos_segredo))
-    abrir_worktree = partial(worktree.aberta, caminho=adaptadores.caminho_worktree)
-    agentes = Agentes(adaptadores.revisor, adaptadores.verificador)
-    return AnaliseRegistrada(AnaliseNaWorktree(abrir_worktree, agentes), LimitesDeUso(adaptadores.conexao))
+    return partial(worktree.aberta, caminho=adaptadores.caminho_worktree)
+
+
+def _agentes(adaptadores: Adaptadores) -> Agentes:
+    return Agentes(adaptadores.revisor, adaptadores.verificador)
+
+
+def montar_calibragem(config: Configuracao, adaptadores: Adaptadores, dir_saida: str = DIR_CALIBRAGEM,
+                      carimbo: Callable[[], str] = carimbo_utc) -> Callable[[str], Resultado]:
+    """Devolve a função que calibra um chamado; ela mede só os agentes e não recebe por onde publicar."""
+    preparador = Preparador(adaptadores.git, Segredos(config.arquivos_segredo))
+    selecao = SelecaoDaBranch(adaptadores.git, preparador)
+    banca = Banca(adaptadores.jira, Ensaio(_abrir_worktree(config, adaptadores), _agentes(adaptadores)))
+    conferencia = ConferenciaDeCredenciais(config.para_credenciais())
+    gravacao = GravacaoDosLaudos(Revisoes(adaptadores.conexao), dir_saida)
+    calibragem = Calibragem(banca, LaudosConferidos(conferencia, gravacao))
+
+    def calibrar(chave: str) -> Resultado:
+        preparo = selecao.preparar(chave)
+        return calibragem.calibrar(Amostra(chave, preparo, f"{chave}-{config.effort}-{carimbo()}.json"))
+
+    return calibrar

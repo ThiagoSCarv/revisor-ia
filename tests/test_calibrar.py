@@ -2,11 +2,11 @@ import json
 
 import pytest
 
-from conftest import FakeJira, RepoTeste, RevisarFalso, VerificarFalso, achado, config_teste, saida, \
-    saida_revisao
+from conftest import Banco, FakeJira, RepoTeste, RevisarFalso, VerificarFalso, achado, adaptadores_de_teste, \
+    config_teste, saida, saida_revisao
 from revisor_ia import calibrar
-from revisor_ia.banco import Banco
-from revisor_ia.calibrar import calibrar_chamado, calibrar_lote
+from revisor_ia.calibrar import calibrar_lote
+from revisor_ia.composicao import montar_calibragem
 from revisor_ia.config import PREFIXO_AGENTE
 from revisor_ia.dominio import SaidaRevisao
 from revisor_ia.modelos import Metricas
@@ -18,6 +18,14 @@ from revisor_ia.revisor import ResultadoRevisao
 from revisor_ia.verificador import ResultadoVerificacao
 
 CARIMBO = "20260101T000000Z"
+
+
+def calibrar_chamado(tmp_path, chave, git, jira, banco, revisar, verificar, **config):
+    adaptadores = adaptadores_de_teste(config_teste(**config), banco, jira, git, revisar, verificar,
+                                       caminho_worktree=str(tmp_path / "wt"))
+    calibragem = montar_calibragem(config_teste(**config), adaptadores, str(tmp_path / "calibragem"),
+                                   lambda: CARIMBO)
+    return calibragem(chave)
 
 
 def test_calibra_branch_ja_mesclada_sem_publicar(tmp_path):
@@ -35,10 +43,7 @@ def test_calibra_branch_ja_mesclada_sem_publicar(tmp_path):
     revisar = RevisarFalso(ResultadoRevisao(SaidaRevisao.de_dict(da_revisao), Metricas(custo_usd=0.7)),
                            str(tmp_path / "wt"))
     verificar = VerificarFalso(ResultadoVerificacao(saida_revisao(), Metricas(custo_usd=0.3), "ok", descartados=1))
-    resultado = calibrar_chamado("PROJ-50", repo.git, jira, banco, config_teste(), revisar=revisar,
-                                 verificar=verificar,
-                                 caminho_worktree=str(tmp_path / "wt"), dir_saida=str(tmp_path / "calibragem"),
-                                 carimbo=lambda: CARIMBO)
+    resultado = calibrar_chamado(tmp_path, "PROJ-50", repo.git, jira, banco, revisar, verificar)
     assert resultado == "calibragem"
     assert "class B" in revisar.prompts[0] and "class M" not in revisar.prompts[0]
     assert jira.comentarios == []
@@ -63,10 +68,8 @@ def preparar_repo(tmp_path):
 
 
 def chamar(tmp_path, repo, revisar, verificar=None, **extra):
-    return calibrar_chamado("PROJ-50", repo.git, FakeJira(), extra.pop("banco", Banco(":memory:")),
-                            config_teste(), revisar=revisar, verificar=verificar or VerificarFalso(),
-                            caminho_worktree=str(tmp_path / "wt"),
-                            dir_saida=str(tmp_path / "calibragem"), carimbo=lambda: CARIMBO, **extra)
+    return calibrar_chamado(tmp_path, "PROJ-50", repo.git, FakeJira(), extra.pop("banco", Banco(":memory:")), revisar,
+                            verificar or VerificarFalso(), **extra)
 
 
 def ler_gravado(tmp_path):
@@ -122,8 +125,7 @@ def test_erro_docker_na_verificacao_tambem_preserva(tmp_path):
 def test_chave_invalida_nao_grava_nada(tmp_path):
     repo = preparar_repo(tmp_path)
     with pytest.raises(BranchNaoEncontrada):
-        calibrar_chamado("../x", repo.git, FakeJira(), Banco(":memory:"), config_teste(),
-                         dir_saida=str(tmp_path / "calibragem"))
+        calibrar_chamado(tmp_path, "../x", repo.git, FakeJira(), Banco(":memory:"), None, None)
     assert not (tmp_path / "calibragem").exists() and not (tmp_path.parent / "x.json").exists()
 
 
@@ -176,7 +178,7 @@ def test_lote_continua_apos_erro_do_chamado_e_devolve_4(capsys):
             raise ErroGit("y")
         return "calibragem"
 
-    assert calibrar_lote(["PROJ-1", "PROJ-2", "PROJ-3"], None, None, None, None, calibrar=falso) == 4
+    assert calibrar_lote(["PROJ-1", "PROJ-2", "PROJ-3"],falso) == 4
     texto = capsys.readouterr().out
     assert "PROJ-1: falhou (ErroJira)" in texto and "PROJ-2: falhou (ErroGit)" in texto
     assert "PROJ-3: calibragem" in texto
@@ -188,14 +190,14 @@ def test_branch_ambigua_nao_para_o_lote(capsys):
             raise BranchAmbigua(["feature/PROJ-1", "bugfix/PROJ-1-x"])
         return "calibragem"
 
-    assert calibrar_lote(["PROJ-1", "PROJ-2"], None, None, None, None, calibrar=falso) == 0
+    assert calibrar_lote(["PROJ-1", "PROJ-2"],falso) == 0
     texto = capsys.readouterr().out
     assert "PROJ-1: mais de uma branch (feature/PROJ-1, bugfix/PROJ-1-x)" in texto
     assert "PROJ-2: calibragem" in texto
 
 
 def test_lote_sem_falha_devolve_0():
-    assert calibrar_lote(["PROJ-1"], None, None, None, None, calibrar=lambda *a, **k: "calibragem") == 0
+    assert calibrar_lote(["PROJ-1"],lambda *a, **k: "calibragem") == 0
 
 
 def test_limite_para_o_lote_com_3():
@@ -205,7 +207,7 @@ def test_limite_para_o_lote_com_3():
         chamadas.append(chave)
         raise LimiteUso("cheio")
 
-    assert calibrar_lote(["PROJ-1", "PROJ-2"], None, None, None, None, calibrar=falso) == 3
+    assert calibrar_lote(["PROJ-1", "PROJ-2"],falso) == 3
     assert chamadas == ["PROJ-1"]
 
 
@@ -316,7 +318,7 @@ def test_lote_diz_o_que_aconteceu_com_cada_chamado(erro, codigo, mensagem, capsy
             raise erro
         return "calibragem"
 
-    assert calibrar_lote(["PROJ-1", "PROJ-2"], None, None, None, None, calibrar=falso) == codigo
+    assert calibrar_lote(["PROJ-1", "PROJ-2"],falso) == codigo
     assert capsys.readouterr().out == mensagem
 
 
@@ -324,5 +326,5 @@ def test_lote_que_ja_falhou_e_para_no_limite_devolve_3(capsys):
     def falso(chave, *args, **kwargs):
         raise ErroGit("y") if chave == "PROJ-1" else LimiteUso("cheio")
 
-    assert calibrar_lote(["PROJ-1", "PROJ-2", "PROJ-3"], None, None, None, None, calibrar=falso) == 3
+    assert calibrar_lote(["PROJ-1", "PROJ-2", "PROJ-3"],falso) == 3
     assert "PROJ-3" not in capsys.readouterr().out

@@ -4,7 +4,7 @@ from dataclasses import replace
 
 from .constantes import Resultado
 from .dominio import SaidaRevisao
-from .modelos import Metricas, RegistroRevisao, RevisaoAnterior
+from .modelos import SEM_METRICAS, Metricas,RegistroRevisao, RevisaoAnterior
 from .preparador import Preparo
 from .revisoes import Revisoes
 from .tentativas import TentativasDoChamado
@@ -12,7 +12,6 @@ from .vigia import Pendente
 
 log = logging.getLogger("revisor_ia")
 SEM_RESULTADO = ""
-SEM_METRICAS = Metricas()
 
 
 class Passagem:

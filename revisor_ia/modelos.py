@@ -25,6 +25,9 @@ class Metricas:
         )
 
 
+SEM_METRICAS = Metricas()
+
+
 @dataclass(frozen=True)
 class Chamado:
     chave: str

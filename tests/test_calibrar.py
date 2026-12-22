@@ -178,7 +178,7 @@ def test_lote_continua_apos_erro_do_chamado_e_devolve_4(capsys):
             raise ErroGit("y")
         return "calibragem"
 
-    assert calibrar_lote(["PROJ-1", "PROJ-2", "PROJ-3"],falso) == 4
+    assert calibrar_lote(["PROJ-1", "PROJ-2", "PROJ-3"], falso) == 4
     texto = capsys.readouterr().out
     assert "PROJ-1: falhou (ErroJira)" in texto and "PROJ-2: falhou (ErroGit)" in texto
     assert "PROJ-3: calibragem" in texto
@@ -190,14 +190,14 @@ def test_branch_ambigua_nao_para_o_lote(capsys):
             raise BranchAmbigua(["feature/PROJ-1", "bugfix/PROJ-1-x"])
         return "calibragem"
 
-    assert calibrar_lote(["PROJ-1", "PROJ-2"],falso) == 0
+    assert calibrar_lote(["PROJ-1", "PROJ-2"], falso) == 0
     texto = capsys.readouterr().out
     assert "PROJ-1: mais de uma branch (feature/PROJ-1, bugfix/PROJ-1-x)" in texto
     assert "PROJ-2: calibragem" in texto
 
 
 def test_lote_sem_falha_devolve_0():
-    assert calibrar_lote(["PROJ-1"],lambda *a, **k: "calibragem") == 0
+    assert calibrar_lote(["PROJ-1"], lambda *a, **k: "calibragem") == 0
 
 
 def test_limite_para_o_lote_com_3():
@@ -207,7 +207,7 @@ def test_limite_para_o_lote_com_3():
         chamadas.append(chave)
         raise LimiteUso("cheio")
 
-    assert calibrar_lote(["PROJ-1", "PROJ-2"],falso) == 3
+    assert calibrar_lote(["PROJ-1", "PROJ-2"], falso) == 3
     assert chamadas == ["PROJ-1"]
 
 
@@ -242,6 +242,35 @@ def test_main_com_credencial_ausente_devolve_2(tmp_path, monkeypatch, capsys):
     monkeypatch.delenv("REVISOR_JIRA_TOKEN")
     assert calibrar.main(["PROJ-1"]) == 2
     assert capsys.readouterr().err == "configuração inválida: Falta no arquivo de ambiente: REVISOR_JIRA_TOKEN\n"
+
+
+def test_vazamento_so_na_verificacao_vira_credencial(tmp_path):
+    repo, banco = preparar_repo(tmp_path), Banco(":memory:")
+    revisar = RevisarFalso(ResultadoRevisao(saida_revisao(), Metricas()))
+    verificar = VerificarFalso(ResultadoVerificacao(saida_revisao(resumo="oauth-segredo-123"), Metricas(), "ok"))
+    assert chamar(tmp_path, repo, revisar, verificar, banco=banco) == "credencial"
+    assert "oauth-segredo-123" not in json.dumps(ler_gravado(tmp_path))
+    assert banco.con.execute("SELECT saida_json FROM revisoes").fetchone()[0] is None
+
+
+def test_arquivo_de_segredo_nao_chega_ao_agente_da_calibragem(tmp_path):
+    repo = preparar_repo(tmp_path)
+    repo.ir("feature/PROJ-50")
+    repo.escrever("config/app.properties", "senha=abc\n")
+    repo.commit("segredo")
+    repo.master()
+    repo.buscar()
+    revisar = RevisarFalso(ResultadoRevisao(saida_revisao(), Metricas()))
+    chamar(tmp_path, repo, revisar, arquivos_segredo=("config/*.properties",))
+    assert "class B" in revisar.prompts[0] and "senha=abc" not in revisar.prompts[0]
+
+
+def test_bug_na_calibragem_propaga_sem_gravar_laudo(tmp_path):
+    repo, banco = preparar_repo(tmp_path), Banco(":memory:")
+    with pytest.raises(RuntimeError):
+        chamar(tmp_path, repo, RevisarFalso(RuntimeError("bug")), banco=banco)
+    assert not (tmp_path / "calibragem").exists()
+    assert banco.con.execute("SELECT COUNT(*) FROM revisoes").fetchone()[0] == 0
 
 
 def metricas_gravadas(**campos):
@@ -318,7 +347,7 @@ def test_lote_diz_o_que_aconteceu_com_cada_chamado(erro, codigo, mensagem, capsy
             raise erro
         return "calibragem"
 
-    assert calibrar_lote(["PROJ-1", "PROJ-2"],falso) == codigo
+    assert calibrar_lote(["PROJ-1", "PROJ-2"], falso) == codigo
     assert capsys.readouterr().out == mensagem
 
 
@@ -326,5 +355,5 @@ def test_lote_que_ja_falhou_e_para_no_limite_devolve_3(capsys):
     def falso(chave, *args, **kwargs):
         raise ErroGit("y") if chave == "PROJ-1" else LimiteUso("cheio")
 
-    assert calibrar_lote(["PROJ-1", "PROJ-2", "PROJ-3"],falso) == 3
+    assert calibrar_lote(["PROJ-1", "PROJ-2", "PROJ-3"], falso) == 3
     assert "PROJ-3" not in capsys.readouterr().out

@@ -1,10 +1,10 @@
 import pytest
 
 from conftest import FakeJira, textos_dos_comentarios
-from revisor_ia.atendimento import Atendimento, FalhasLocais, Fila
+from revisor_ia.atendimento import Atendimento, AvisosVigiados, FalhasLocais, Fila, RevisaoVigiada
 from revisor_ia.avisos import Avisos
 from revisor_ia.bloqueio import Bloqueio
-from revisor_ia.erros import ComentarioPublico, ErroJira, FalhaComentario, LimiteUso, erro_do_jira
+from revisor_ia.erros import ComentarioPublico, ErroJira, FalhaComentario, JiraIndisponivel, LimiteUso, erro_do_jira
 from revisor_ia.esquema import abrir
 from revisor_ia.passagem import Passagem
 from revisor_ia.revisoes import Revisoes
@@ -27,8 +27,9 @@ class Cenario:
     def __init__(self, tmp_path, **erros):
         self.jira, self.conexao, self.revisao = FakeJira(), abrir(":memory:"), RevisaoFalsa(**erros)
         self.bloqueio = Bloqueio(str(tmp_path / "BLOQUEADO"))
-        falhas = FalhasLocais(TentativasDoChamado(self.conexao), Avisos(self.jira, sombra=False))
-        self.fila = Fila(Atendimento(self.revisao, falhas), self.bloqueio)
+        avisos = AvisosVigiados(Avisos(self.jira, sombra=False), self.bloqueio)
+        falhas = FalhasLocais(TentativasDoChamado(self.conexao), avisos)
+        self.fila = Fila(Atendimento(RevisaoVigiada(self.revisao, self.bloqueio), falhas))
 
     def atender(self, *chaves):
         self.fila.atender([Passagem(Revisoes(self.conexao), Pendente(chave, "d1")) for chave in chaves])
@@ -88,6 +89,14 @@ def test_aviso_recusado_nao_esconde_a_falha_do_chamado(tmp_path, caplog):
     falhar(cenario, 3, FalhaComentario)
     assert cenario.resultados() == [("PROJ-1", "erro_repetido")]
     assert "aviso de erro repetido de PROJ-1 não saiu" in caplog.messages
+
+
+def test_jira_fora_do_ar_no_aviso_interrompe_depois_de_desistir_do_chamado(tmp_path):
+    cenario = Cenario(tmp_path, PROJ_1=ValueError("um"))
+    falhar(cenario, 2)
+    cenario.jira.falhas_comentario, cenario.jira.status_falha_comentario = {0}, 503
+    falhar(cenario, 1, JiraIndisponivel)
+    assert cenario.resultados() == [("PROJ-1", "erro_repetido")]
 
 
 def test_aviso_que_sai_publico_bloqueia_o_servico(tmp_path):

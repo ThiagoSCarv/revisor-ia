@@ -15,10 +15,34 @@ MSG_ERRO_REPETIDO = (f"Revisão não rodou: o mesmo erro se repetiu em {TENTATIV
                      "serviço.")
 
 
+class RevisaoVigiada:
+    """Bloqueia o serviço se a revisão comentar em público."""
+
+    def __init__(self, revisao: RevisaoDoChamado, bloqueio: Bloqueio):
+        self._revisao = revisao
+        self._bloqueio = bloqueio
+
+    def executar(self, passagem: Passagem) -> None:
+        with self._bloqueio.se_sair_publico(passagem.chave):
+            self._revisao.executar(passagem)
+
+
+class AvisosVigiados:
+    """Bloqueia o serviço se o aviso sair público."""
+
+    def __init__(self, avisos: Avisos, bloqueio: Bloqueio):
+        self._avisos = avisos
+        self._bloqueio = bloqueio
+
+    def avisar(self, chave: str, mensagem: str) -> None:
+        with self._bloqueio.se_sair_publico(chave):
+            self._avisos.avisar(chave, mensagem)
+
+
 class FalhasLocais:
     """Conta as falhas de um chamado e, na última tentativa, desiste dele e avisa."""
 
-    def __init__(self, tentativas: TentativasDoChamado, avisos: Avisos):
+    def __init__(self, tentativas: TentativasDoChamado, avisos: AvisosVigiados):
         self._tentativas = tentativas
         self._avisos = avisos
 
@@ -37,7 +61,7 @@ class FalhasLocais:
 
 
 class Atendimento:
-    def __init__(self, revisao: RevisaoDoChamado, falhas: FalhasLocais):
+    def __init__(self, revisao: RevisaoVigiada, falhas: FalhasLocais):
         self._revisao = revisao
         self._falhas = falhas
 
@@ -56,16 +80,11 @@ class Atendimento:
 class Fila:
     """Atende um chamado por vez; a falha de um não impede os outros, mas é relançada no fim."""
 
-    def __init__(self, atendimento: Atendimento, bloqueio: Bloqueio):
+    def __init__(self, atendimento: Atendimento):
         self._atendimento = atendimento
-        self._bloqueio = bloqueio
 
     def atender(self, passagens: list[Passagem]) -> None:
-        falhas = [self._atendida(passagem) for passagem in passagens]
+        falhas = [self._atendimento.atender(passagem) for passagem in passagens]
         primeira = next(filter(None, falhas), None)
         if primeira:
             raise primeira
-
-    def _atendida(self, passagem: Passagem) -> Exception | None:
-        with self._bloqueio.se_sair_publico(passagem.chave):
-            return self._atendimento.atender(passagem)

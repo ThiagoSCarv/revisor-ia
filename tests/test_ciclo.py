@@ -577,6 +577,53 @@ def test_orfaos_saem_antes_do_horario_de_inicio(cenario):
     assert eventos == ["orfaos", "agora", "agora", "agora"]
 
 
+def test_bloqueio_que_nao_grava_vira_falha_local_e_segue_a_fila(cenario):
+    _, jira, banco, caminho = cenario
+    dois_chamados(cenario)
+    jira.publico = True
+    executor = ciclo_de_teste(config_teste(), banco, jira, cenario[0].git, RevisarFalso(resultado_ok()),
+                              VerificarFalso(), caminho_worktree=caminho, remover_orfaos=lambda: None,
+                              arquivo_bloqueio=caminho + ".nao-existe/BLOQUEADO")
+    with pytest.raises(FileNotFoundError):
+        executor.executar()
+    assert (banco.tentativas("PROJ-1", D1), banco.tentativas("PROJ-2", D1)) == (1, 1)
+
+
+@pytest.mark.parametrize("sombra, devolver, transicoes", [
+    (True, True, []), (False, False, []), (False, True, [("PROJ-1", "31")])])
+def test_grave_so_devolve_fora_da_sombra_e_com_a_devolucao_ligada(cenario, sombra, devolver, transicoes):
+    _, jira, _, _ = cenario
+    ciclo(cenario, RevisarFalso(resultado_ok(saida([achado("grave")]))), sombra=sombra, devolver=devolver).executar()
+    assert jira.transicionados == transicoes
+    assert textos_dos_comentarios(jira)[0].startswith("[revisão IA – teste]") is sombra
+
+
+def test_arquivo_de_segredo_nao_chega_ao_agente(cenario):
+    repo, _, _, caminho = cenario
+    repo.ir("feature/PROJ-1")
+    repo.escrever("config/app.properties", "senha=abc\n")
+    repo.commit("segredo")
+    repo.master()
+    presentes = []
+
+    class RevisarQueOlha(RevisarFalso):
+        def __call__(self, config, prompt, nome):
+            presentes.append(os.path.exists(os.path.join(caminho, "config/app.properties")))
+            return super().__call__(config, prompt, nome)
+
+    revisar = RevisarQueOlha(resultado_ok())
+    ciclo(cenario, revisar, arquivos_segredo=("config/*.properties",)).executar()
+    assert presentes == [False] and "senha=abc" not in revisar.prompts[0]
+
+
+def test_aviso_recusado_deixa_o_chamado_na_fila(cenario):
+    _, jira, banco, _ = cenario
+    jira.falhas_comentario = {0}
+    with pytest.raises(FalhaComentario):
+        ciclo(cenario, RevisarFalso(TetoPassos(Metricas()))).executar()
+    assert not banco.ja_revisado("PROJ-1", D1)
+
+
 def test_nomes_dos_containers_levam_a_chave_e_o_da_verificacao_deriva_do_da_revisao(cenario):
     nomes = []
 

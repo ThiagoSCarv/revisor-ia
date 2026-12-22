@@ -8,7 +8,7 @@ from typing import Any
 
 from .agente import AgenteDocker, remover_orfaos
 from .analise import AbrirWorktree, Agentes, AnaliseNaWorktree, AnaliseRegistrada
-from .atendimento import Atendimento, FalhasLocais, Fila
+from .atendimento import Atendimento, AvisosVigiados, FalhasLocais, Fila, RevisaoVigiada
 from .avisos import Avisos
 from .bloqueio import Bloqueio
 from .calibragem import Banca, Calibragem, Ensaio, SelecaoDaBranch, carimbo_utc
@@ -62,7 +62,7 @@ def adaptadores_de(config: Configuracao, caminho_banco: str) -> Adaptadores:
 def montar_ciclo(config: Configuracao, adaptadores: Adaptadores) -> Ciclo:
     bloqueio = Bloqueio(adaptadores.arquivo_bloqueio)
     diario = DiarioDeCiclos(HistoricoDeCiclos(adaptadores.conexao), adaptadores.agora)
-    fila = Fila(_atendimento(config, adaptadores), bloqueio)
+    fila = Fila(_atendimento(config, adaptadores, bloqueio))
 
     def atender_pendentes() -> None:
         buscar(adaptadores.git)
@@ -79,13 +79,14 @@ def _passagens(config: Configuracao, adaptadores: Adaptadores) -> list[Passagem]
     return [Passagem(revisoes, pendente) for pendente in encontrados]
 
 
-def _atendimento(config: Configuracao, adaptadores: Adaptadores) -> Atendimento:
+def _atendimento(config: Configuracao, adaptadores: Adaptadores, bloqueio: Bloqueio) -> Atendimento:
     avisos = Avisos(adaptadores.jira, config.sombra)
     levantamento = Levantamento(adaptadores.jira, Preparador(adaptadores.git, Segredos(config.arquivos_segredo)))
     relator = Relator(config.sombra, _analise(config, adaptadores))
     conclusao = Conclusao(relator, PublicacaoRevisao(adaptadores.jira, config))
-    return Atendimento(RevisaoDoChamado(EtapasDaRevisao(levantamento, conclusao), avisos),
-                       FalhasLocais(TentativasDoChamado(adaptadores.conexao), avisos))
+    revisao = RevisaoDoChamado(EtapasDaRevisao(levantamento, conclusao), avisos)
+    falhas = FalhasLocais(TentativasDoChamado(adaptadores.conexao), AvisosVigiados(avisos, bloqueio))
+    return Atendimento(RevisaoVigiada(revisao, bloqueio), falhas)
 
 
 def _analise(config: Configuracao, adaptadores: Adaptadores) -> AnaliseRegistrada:

@@ -46,9 +46,6 @@ class Laudo:
         return cls(Resultado.CALIBRAGEM, revisado.metricas + verificado.metricas, verificado.saida, revisado.saida,
                    verificado.situacao, verificado.descartados, verificado.rebaixados, verificado.metricas.custo_usd)
 
-    def para_descartado(self) -> "Laudo":
-        return replace(self, resultado=Resultado.CREDENCIAL, saida=None, saida_revisao=None)
-
     def para_dict(self) -> dict[str, Any]:
         return {"resultado": self.resultado, "saida": _dict_da_saida(self.saida),
                 "saida_revisao": _dict_da_saida(self.saida_revisao), "verificacao": self.verificacao,
@@ -58,6 +55,10 @@ class Laudo:
 
 def _dict_da_saida(saida: SaidaRevisao | None) -> dict | None:
     return None if saida is None else saida.para_dict()
+
+
+def _sem_a_saida_vazada(laudo: Laudo) -> Laudo:
+    return replace(laudo, resultado=Resultado.CREDENCIAL, saida=None, saida_revisao=None)
 
 
 class GravacaoDosLaudos:
@@ -104,7 +105,7 @@ class LaudosConferidos:
 
     def concluir(self, amostra: Amostra, laudo: Laudo) -> Resultado:
         vazou = self._vazou(laudo.saida, laudo.saida_revisao)
-        gravado = laudo.para_descartado() if vazou else laudo
+        gravado = _sem_a_saida_vazada(laudo) if vazou else laudo
         self._gravacao.completa(amostra, gravado)
         return gravado.resultado
 

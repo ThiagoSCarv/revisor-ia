@@ -4,7 +4,7 @@ from dataclasses import replace
 
 from .constantes import Resultado
 from .dominio import SaidaRevisao
-from .modelos import SEM_METRICAS, Metricas,RegistroRevisao, RevisaoAnterior
+from .modelos import SEM_METRICAS, Metricas, RegistroRevisao, RevisaoAnterior
 from .preparador import Preparo
 from .revisoes import Revisoes
 from .tentativas import TentativasDoChamado

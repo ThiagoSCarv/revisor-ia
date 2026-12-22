@@ -43,6 +43,14 @@ MODULOS_MIGRADOS = (
     "revisor_ia/banco.py",
     "revisor_ia/vigia.py",
     "revisor_ia/config.py",
+    "revisor_ia/trava.py",
+    "revisor_ia/bloqueio.py",
+    "revisor_ia/avisos.py",
+    "revisor_ia/passagem.py",
+    "revisor_ia/analise.py",
+    "revisor_ia/parecer.py",
+    "revisor_ia/revisao_do_chamado.py",
+    "revisor_ia/atendimento.py",
 )
 
 

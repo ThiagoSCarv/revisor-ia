@@ -1,5 +1,6 @@
 """Prepara a revisão de um chamado: a branch, o modo e o diff que o agente recebe."""
 from dataclasses import dataclass, field
+from typing import Any
 
 from .branch import EscolhaDeBranch
 from .config import LIMITE_DIFF_CARACTERES
@@ -28,7 +29,7 @@ class Preparo:
     def __post_init__(self) -> None:
         object.__setattr__(self, "vazio", not self.enviados and not self.fora)
 
-    def para_registro(self) -> dict[str, str]:
+    def para_registro(self) -> dict[str, Any]:
         return {"branch": self.branch, "commit": self.head, "merge_base": self.merge_base, "modo": self.modo}
 
 

@@ -6,7 +6,8 @@ import urllib.error
 
 import pytest
 
-from revisor_ia.jira import ClienteJira, ErroJira, adf_para_texto
+from revisor_ia.erros import ErroJira
+from revisor_ia.jira import ClienteJira, adf_para_texto
 
 
 class Resposta:

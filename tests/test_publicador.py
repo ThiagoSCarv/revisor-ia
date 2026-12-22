@@ -5,10 +5,10 @@ import pytest
 
 from conftest import FakeJira, achado, config_teste, saida, textos_dos_comentarios
 from revisor_ia.config import STATUS_DEVOLUCAO
-from revisor_ia.jira import ErroJira, adf_para_texto
+from revisor_ia.erros import ComentarioPublico, ErroJira, FalhaComentario
+from revisor_ia.jira import adf_para_texto
 from revisor_ia.modelos import Metricas
-from revisor_ia.publicador import (ComentarioPublico, Contexto, FalhaComentario, montar_comentario,
-                                   publicar_revisao)
+from revisor_ia.publicador import Contexto, montar_comentario, publicar_revisao
 
 
 def contexto(**campos):

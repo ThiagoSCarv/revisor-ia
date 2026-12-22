@@ -9,11 +9,11 @@ from . import preparador, publicador, vigia
 from .config import (ARQUIVO_BLOQUEIO, DIR_WORKTREE, LIMITE_DIFF_CARACTERES, TENTATIVAS_AGENTE,
                      TENTATIVAS_POR_CHAMADO)
 from .dominio import ChaveChamado
-from .jira import ErroJira
 from .modelos import Metricas, RegistroRevisao
 from .prompt import montar_prompt
 from .agente import remover_orfaos
-from .erros import BranchAmbigua, BranchNaoEncontrada, ErroDocker, FalhaRevisao, LimiteUso, TetoPassos
+from .erros import (BranchAmbigua, BranchNaoEncontrada, ComentarioPublico, ErroDocker, ErroJira, FalhaComentario,
+                    FalhaRevisao, LimiteUso, TetoPassos)
 from .git import buscar
 from .revisor import revisar
 from .segredos import Segredos
@@ -30,7 +30,7 @@ MSG_FALHA = ("Revisão falhou: o agente não devolveu um resultado válido em {t
              "sem revisão.")
 MSG_ERRO_REPETIDO = (f"Revisão não rodou: o mesmo erro se repetiu em {TENTATIVAS_POR_CHAMADO} ciclos; veja o log do "
                      "serviço.")
-ERROS_GLOBAIS = (LimiteUso, publicador.ComentarioPublico, ErroDocker)
+ERROS_GLOBAIS = (LimiteUso, ComentarioPublico, ErroDocker)
 MSG_TETO = "Revisão não concluiu: teto de passos atingido ({passos} passos, custo equivalente US$ {custo:.2f})."
 MSG_BRANCH_AMBIGUA = ("Revisão não rodou: mais de uma branch aberta com a chave do chamado ({branches}). Deixe só "
                       "uma (apague ou mescle as outras) e mova o chamado de novo para teste.")
@@ -108,7 +108,7 @@ class Ciclo:
     def _processar_sem_publico(self, pendente: vigia.Pendente) -> None:
         try:
             self.processar(pendente)
-        except publicador.ComentarioPublico as erro:
+        except ComentarioPublico as erro:
             self._bloquear(pendente, erro)
             raise
 
@@ -121,9 +121,9 @@ class Ciclo:
         try:
             publicador.comentar(self.jira, pendente.chave,
                                 publicador.comentario_aviso(self.config.sombra, MSG_ERRO_REPETIDO))
-        except publicador.FalhaComentario:
+        except FalhaComentario:
             log.warning("aviso de erro repetido de %s não saiu", pendente.chave)
-        except publicador.ComentarioPublico as publico:
+        except ComentarioPublico as publico:
             self._bloquear(pendente, publico)
             raise
 
@@ -185,7 +185,7 @@ class Ciclo:
     def _publicar(self, pendente, preparo, contexto, saida) -> None:
         try:
             resultado = publicador.publicar_revisao(self.jira, self.config, contexto, saida.para_dict())
-        except publicador.ComentarioPublico as erro:
+        except ComentarioPublico as erro:
             if erro.resultado:
                 self._registrar(pendente, erro.resultado, preparo, saida, contexto.metricas)
             raise

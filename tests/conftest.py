@@ -39,7 +39,8 @@ def saida_revisao(*args, **campos):
     return SaidaRevisao.de_dict(saida(*args, **campos))
 
 
-from revisor_ia.jira import ErroJira, adf_para_texto
+from revisor_ia.erros import erro_do_jira
+from revisor_ia.jira import adf_para_texto
 from revisor_ia.modelos import Chamado
 
 
@@ -74,7 +75,7 @@ class FakeJira:
 
     def buscar(self, jql, campos):
         if self.erro_busca:
-            raise ErroJira(503, "Jira fora do ar")
+            raise erro_do_jira(503, "Jira fora do ar")
         self.ultima_jql = jql
         return [{"key": chave} for chave in self.busca]
 
@@ -92,7 +93,7 @@ class FakeJira:
         self.chamadas_comentar += 1
         self.internos.append(interno)
         if indice in self.falhas_comentario:
-            raise ErroJira(self.status_falha_comentario, "comentário interno recusado")
+            raise erro_do_jira(self.status_falha_comentario, "comentário interno recusado")
         self.comentarios.append((chave, adf))
         self.eventos.append("comentario")
         return {"id": str(indice), "jsdPublic": self.publico}
@@ -102,7 +103,7 @@ class FakeJira:
 
     def anexar(self, chave, nome, conteudo):
         if self.falha_anexo is not None:
-            raise ErroJira(self.falha_anexo, "anexo recusado")
+            raise erro_do_jira(self.falha_anexo, "anexo recusado")
         self.anexos.append((chave, nome, conteudo))
         self.eventos.append("anexo")
         return [{"id": "900", "filename": nome}]
@@ -112,7 +113,7 @@ class FakeJira:
 
     def transicionar(self, chave, id_transicao):
         if self.erro_transicao:
-            raise ErroJira(400, "transição recusada")
+            raise erro_do_jira(400, "transição recusada")
         self.transicionados.append((chave, id_transicao))
 
 

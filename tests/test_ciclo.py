@@ -7,10 +7,8 @@ from conftest import FakeJira, RepoTeste, RevisarFalso, VerificarFalso, achado, 
 from revisor_ia.banco import Banco
 from revisor_ia.ciclo import Ciclo, trava
 from revisor_ia.dominio import SaidaRevisao
-from revisor_ia.jira import ErroJira
 from revisor_ia.modelos import Metricas
-from revisor_ia.publicador import ComentarioPublico, FalhaComentario
-from revisor_ia.erros import LimiteUso, TetoPassos
+from revisor_ia.erros import ComentarioPublico, ErroJira, FalhaComentario, LimiteUso, TetoPassos
 from revisor_ia.revisor import ResultadoRevisao
 from revisor_ia.verificador import ResultadoVerificacao
 

@@ -1,13 +1,33 @@
 import pytest
 
-from revisor_ia.erros import (BranchAmbigua, BranchNaoEncontrada, DesfechoSemRevisao, ErroDocker, FalhaRevisao,
-                              InterrompeCiclo, LimiteUso, TetoPassos)
+from revisor_ia.erros import (BranchAmbigua, BranchNaoEncontrada, ComentarioPublico, DesfechoSemRevisao, ErroDocker,
+                              ErroJira, FalhaRevisao, InterrompeCiclo, JiraIndisponivel, LimiteUso, TetoPassos,
+                              erro_do_jira)
 from revisor_ia.modelos import Metricas
 
 
 @pytest.mark.parametrize("erro", [LimiteUso("cheio"), ErroDocker("daemon parado")])
 def test_limite_e_docker_interrompem_o_ciclo(erro):
     assert isinstance(erro, InterrompeCiclo) and not isinstance(erro, DesfechoSemRevisao)
+
+
+@pytest.mark.parametrize("status", [0, 429, 500, 503])
+def test_jira_fora_do_ar_interrompe_o_ciclo_e_continua_sendo_erro_jira(status):
+    erro = erro_do_jira(status, " fora ")
+    assert isinstance(erro, JiraIndisponivel) and isinstance(erro, ErroJira) and isinstance(erro, InterrompeCiclo)
+    assert (str(erro), erro.status) == (f"Jira respondeu {status}: fora", status)
+
+
+@pytest.mark.parametrize("status", [200, 400, 404, 499])
+def test_recusa_do_jira_nao_interrompe_o_ciclo(status):
+    erro = erro_do_jira(status, "x")
+    assert type(erro) is ErroJira and not isinstance(erro, InterrompeCiclo)
+
+
+def test_comentario_publico_interrompe_o_ciclo_e_leva_o_resultado():
+    erro = ComentarioPublico("público", "devolucao_falhou")
+    assert isinstance(erro, InterrompeCiclo)
+    assert (str(erro), erro.resultado, ComentarioPublico("x").resultado) == ("público", "devolucao_falhou", None)
 
 
 def test_teto_leva_as_metricas_e_a_mensagem_de_hoje():

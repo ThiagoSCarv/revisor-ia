@@ -7,21 +7,10 @@ import urllib.request
 import uuid
 
 from .config import TIPO_SERVICE_DESK
+from .erros import erro_do_jira
 from .modelos import Chamado
-from .util import truncar
-from .constantes import STATUS_HTTP_ERRO_SERVIDOR, STATUS_HTTP_LIMITE
 
 BLOCOS_ADF = {"paragraph", "heading", "listItem", "codeBlock", "blockquote", "rule"}
-
-
-class ErroJira(Exception):
-    def __init__(self, status: int, corpo: str):
-        super().__init__(f"Jira respondeu {status}: {truncar(corpo)}")
-        self.status = status
-
-    @property
-    def indisponivel(self) -> bool:
-        return self.status in (0, STATUS_HTTP_LIMITE) or self.status >= STATUS_HTTP_ERRO_SERVIDOR
 
 
 def adf_para_texto(no) -> str:
@@ -73,13 +62,13 @@ class ClienteJira:
                 status = getattr(resposta, "status", 200)
                 texto = resposta.read().decode("utf-8")
         except urllib.error.HTTPError as erro:
-            raise ErroJira(erro.code, erro.read().decode("utf-8", "replace")) from None
+            raise erro_do_jira(erro.code, erro.read().decode("utf-8", "replace")) from None
         except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as erro:
-            raise ErroJira(0, f"{type(erro).__name__}: {erro}"[:200]) from None
+            raise erro_do_jira(0,f"{type(erro).__name__}: {erro}"[:200]) from None
         try:
             return json.loads(texto) if texto.strip() else None
         except json.JSONDecodeError:
-            raise ErroJira(status, "resposta não é JSON") from None
+            raise erro_do_jira(status,"resposta não é JSON") from None
 
     def buscar(self, jql: str, campos: list[str]) -> list[dict]:
         chamados, token = [], None

@@ -11,12 +11,12 @@ from .config import (ARQUIVO_BANCO, ARQUIVO_TRAVA, CODIGO_CONFIGURACAO_INVALIDA,
                      DIR_CALIBRAGEM, DIR_CLONE, DIR_WORKTREE, FORMATO_CARIMBO, LIMITE_DIFF_CARACTERES,
                      ConfiguracaoInvalida, carregar)
 from .dominio import ChaveChamado
-from .jira import ClienteJira, ErroJira
+from .jira import ClienteJira
 from .modelos import Metricas, RegistroRevisao
 from .prompt import montar_prompt
 from .publicador import credencial_vazada
 from .agente import remover_orfaos
-from .erros import BranchAmbigua, BranchNaoEncontrada, ErroDocker, FalhaRevisao, LimiteUso, TetoPassos
+from .erros import BranchAmbigua, BranchNaoEncontrada, ErroDocker, ErroJira, FalhaRevisao, LimiteUso, TetoPassos
 from .git import ErroGit, Git, ambiente_git, buscar, garantir_clone
 from .preparador import Preparador
 from .revisor import revisar
@@ -101,6 +101,10 @@ def calibrar_chamado(chave, git, jira, banco, config, revisar=revisar, verificar
     return resultado
 
 
+def _nome_da_falha(erro: ErroJira | ErroGit) -> str:
+    return ErroJira.__name__ if isinstance(erro, ErroJira) else type(erro).__name__
+
+
 def calibrar_lote(chaves, git, jira, banco, config, calibrar=calibrar_chamado) -> int:
     falhou = False
     for chave in chaves:
@@ -111,7 +115,7 @@ def calibrar_lote(chaves, git, jira, banco, config, calibrar=calibrar_chamado) -
         except BranchAmbigua as erro:
             print(f"{chave}: mais de uma branch ({erro})")
         except (ErroJira, ErroGit) as erro:
-            print(f"{chave}: falhou ({type(erro).__name__})")
+            print(f"{chave}: falhou ({_nome_da_falha(erro)})")
             falhou = True
         except LimiteUso as erro:
             print(f"{chave}: limite de uso atingido, calibragem parada ({erro})")

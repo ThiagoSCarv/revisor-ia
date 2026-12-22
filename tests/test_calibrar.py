@@ -10,11 +10,9 @@ from revisor_ia.calibrar import calibrar_chamado, calibrar_lote
 from revisor_ia.ciclo import trava
 from revisor_ia.config import PREFIXO_AGENTE
 from revisor_ia.dominio import SaidaRevisao
-from revisor_ia.jira import ErroJira
 from revisor_ia.modelos import Metricas
-from revisor_ia.erros import BranchAmbigua, BranchNaoEncontrada
+from revisor_ia.erros import BranchAmbigua, BranchNaoEncontrada, ErroDocker, LimiteUso, erro_do_jira
 from revisor_ia.git import ErroGit
-from revisor_ia.erros import ErroDocker, LimiteUso
 from revisor_ia.revisor import ResultadoRevisao
 from revisor_ia.verificador import ResultadoVerificacao
 
@@ -172,7 +170,7 @@ def test_vazamento_na_revisao_com_verificacao_limpa_vira_credencial(tmp_path):
 def test_lote_continua_apos_erro_do_chamado_e_devolve_4(capsys):
     def falso(chave, *args, **kwargs):
         if chave == "PROJ-1":
-            raise ErroJira(500, "x")
+            raise erro_do_jira(500, "x")
         if chave == "PROJ-2":
             raise ErroGit("y")
         return "calibragem"

@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import cast
 
 from .config import LIMITE_COMENTARIO_JSON, STATUS_DEVOLUCAO, Configuracao
-from .jira import ErroJira
+from .erros import ComentarioPublico, ErroJira, FalhaComentario, JiraIndisponivel, TransicaoInexistente
 from .modelos import Metricas
 from .util import commit_curto
 from .constantes import Gravidade, Modo, Resultado, SituacaoVerificacao
@@ -31,20 +31,6 @@ GRAVIDADES_DO_ANEXO = ((Gravidade.GRAVE, "Achados graves"), (Gravidade.MEDIO, "A
 
 def _achados_de(saida: dict, gravidade: str) -> list[dict]:
     return [achado for achado in saida["achados"] if achado["gravidade"] == gravidade]
-
-
-class FalhaComentario(Exception):
-    pass
-
-
-class ComentarioPublico(Exception):
-    def __init__(self, mensagem: str, resultado: str | None = None):
-        super().__init__(mensagem)
-        self.resultado = resultado
-
-
-class TransicaoInexistente(Exception):
-    pass
 
 
 @dataclass
@@ -297,9 +283,9 @@ def credencial_vazada(saida: dict, credenciais: dict[str, str]) -> str | None:
 def _recusa_vira_falha_comentario():
     try:
         yield
+    except JiraIndisponivel:
+        raise
     except ErroJira as erro:
-        if erro.indisponivel:
-            raise
         raise FalhaComentario(str(erro)) from erro
 
 

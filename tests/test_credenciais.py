@@ -37,7 +37,8 @@ def test_credencial_com_menos_de_8_caracteres_fica_de_fora(valor, nome):
 
 @pytest.mark.parametrize("codificar", [base64.b64encode, base64.urlsafe_b64encode])
 @pytest.mark.parametrize("antes", ["", "x", "xy"])
-def test_acha_o_base64_em_qualquer_alinhamento(codificar, antes):
+@pytest.mark.parametrize("depois", ["", " fim", "ÿ"])
+def test_acha_o_base64_em_qualquer_alinhamento(codificar, antes, depois):
     token = "~~~???>>>segredo"
-    codificado = codificar(f"{antes}{token} fim".encode("utf-8")).decode("ascii")
+    codificado = codificar(f"{antes}{token}{depois}".encode("utf-8")).decode("ascii")
     assert conferir({"resumo": codificado}, token=token) == "token"

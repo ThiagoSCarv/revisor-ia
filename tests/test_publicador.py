@@ -341,6 +341,14 @@ def test_aviso_de_credencial_que_falha_ao_comentar_levanta_falha():
         publicar_revisao(jira, config_teste(), contexto(), saida_com_problema(TOKEN_OAUTH))
 
 
+@pytest.mark.parametrize("sombra, prefixo", [(False, "Revisão IA\n"), (True, "[revisão IA – teste]\n")])
+def test_aviso_de_credencial_diz_qual_token_revogar_e_leva_o_prefixo_do_modo(sombra, prefixo):
+    jira = FakeJira()
+    publicar_revisao(jira, config_teste(), contexto(sombra=sombra), saida(resumo="jira-segredo-456"))
+    [texto] = textos_dos_comentarios(jira)
+    assert texto.startswith(prefixo) and "continha o token do Jira." in texto
+
+
 def test_a_sombra_do_contexto_decide_a_devolucao():
     jira = FakeJira()
     resultado = publicar_revisao(jira, config_teste(devolver=True, sombra=False), contexto(sombra=True),

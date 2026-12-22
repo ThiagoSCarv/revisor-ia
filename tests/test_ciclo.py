@@ -180,6 +180,29 @@ def test_comentario_publico_bloqueia_o_servico_ate_apagarem_a_trava(cenario):
     assert banco.ja_revisado("PROJ-1", D1)
 
 
+def test_comentario_publico_para_o_ciclo_antes_do_proximo_chamado(cenario):
+    _, jira, _, _ = cenario
+    jira.busca = ["PROJ-1", "PROJ-2"]
+    jira.historicos["PROJ-2"] = historico(D2)
+    jira.publico = True
+    with pytest.raises(ComentarioPublico):
+        ciclo(cenario, RevisarFalso(resultado_ok())).executar()
+    assert jira.chamadas_comentar == 1
+
+
+def test_aviso_de_erro_repetido_publico_bloqueia_o_servico(cenario):
+    _, jira, _, caminho = cenario
+    jira.falhas_comentario = {0, 1, 2}
+    jira.publico = True
+    executor = ciclo(cenario, RevisarFalso(resultado_ok()))
+    for _ in range(2):
+        with pytest.raises(FalhaComentario):
+            executor.executar()
+    with pytest.raises(ComentarioPublico):
+        executor.executar()
+    assert os.path.exists(caminho + ".bloqueado")
+
+
 def test_saida_com_credencial_nao_e_gravada(cenario):
     _, jira, banco, _ = cenario
     ciclo(cenario, RevisarFalso(resultado_ok(saida(resumo="oauth-segredo-123")))).executar()

@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Revisor IA: consumo e issues</title>
+<!-- Protótipo v2: painel em tela cheia no PC do revisor. Dados FICTÍCIOS. Todo número da tela é somado a partir de SEMANAS, para nunca divergir.
+     Azul = consumo do revisor. Vermelho, âmbar e cinza = gravidade. Nenhuma outra cor carrega significado. -->
+<style>
+:root{color-scheme:light;
+ --page:#f7f7f5;--card:#fff;--soft:#f1f1ee;--ink:#17171a;--ink2:#48484d;--muted:#66666d;--line:#e6e6e2;--line2:#cfcfca;
+ --accent:#3e63dd;--accent-soft:#eaeffc;--outros:#b9bcc6;--grave:#d23f45;--medio:#e09a1a;--baixo:#8790a2;
+ --grave-t:#a8242b;--grave-bg:#fbeaea;--ok-t:#0f6b4a;--ok-bg:#e6f4ee;--warn-t:#7a5200;--warn-bg:#fbf1dc;--tip:#1f2530}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;
+ --page:#0b0b0d;--card:#141417;--soft:#1d1d21;--ink:#f3f3f5;--ink2:#c4c4ca;--muted:#96969f;--line:#28282d;--line2:#3d3d44;
+ --accent:#7b96ff;--accent-soft:#1d2440;--outros:#565a66;--grave:#e0474d;--medio:#c9921a;--baixo:#7d8698;
+ --grave-t:#ff9a9e;--grave-bg:#3a1b1e;--ok-t:#5fd3a4;--ok-bg:#12301f;--warn-t:#f0c069;--warn-bg:#35280f;--tip:#2a3548}}
+:root[data-theme=dark]{color-scheme:dark;
+ --page:#0b0b0d;--card:#141417;--soft:#1d1d21;--ink:#f3f3f5;--ink2:#c4c4ca;--muted:#96969f;--line:#28282d;--line2:#3d3d44;
+ --accent:#7b96ff;--accent-soft:#1d2440;--outros:#565a66;--grave:#e0474d;--medio:#c9921a;--baixo:#7d8698;
+ --grave-t:#ff9a9e;--grave-bg:#3a1b1e;--ok-t:#5fd3a4;--ok-bg:#12301f;--warn-t:#f0c069;--warn-bg:#35280f;--tip:#2a3548}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+.pagina{max-width:1440px;margin:0 auto;padding:20px 28px 48px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:18px}
+h1{font-size:18px;font-weight:600;margin:0}
+h2{font-size:14px;font-weight:600;margin:0}
+.exemplo{font-size:12px;padding:3px 9px;border-radius:99px;background:var(--warn-bg);color:var(--warn-t)}
+.semana{display:flex;align-items:center;margin-left:auto;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.semana button{width:36px;height:36px;font-size:18px;color:var(--ink2)}
+.semana button:disabled{color:var(--line2);cursor:default}
+.semana span{min-width:158px;text-align:center;font-weight:500}
+.tema{height:38px;padding:0 13px;background:var(--card);border:1px solid var(--line);border-radius:10px;color:var(--ink2)}
+.cartao{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;min-width:0}
+.grade{display:grid;gap:16px;margin-bottom:16px}
+.topo{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}
+.meio{grid-template-columns:repeat(2,minmax(0,1fr))}
+.linha{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.fraco{color:var(--muted);font-size:13px}
+.heroi{display:flex;align-items:baseline;gap:14px;margin:8px 0 18px;flex-wrap:wrap}
+.heroi b{font-size:60px;line-height:1;font-weight:600;letter-spacing:-.03em}
+.heroi span{font-size:16px;color:var(--ink2)}
+.barra{display:flex;gap:2px;height:28px}
+.barra i{border-radius:5px;min-width:3px}
+.barra .livre{background:var(--soft)}
+.partes{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:12px;margin-top:14px}
+.partes b{display:block;font-size:20px;font-weight:600}
+.pt{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px;flex:none}
+.pares{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:8px 0 16px}
+.grande{font-size:38px;line-height:1.1;font-weight:600;letter-spacing:-.02em}
+.grav{display:grid;grid-template-columns:74px 1fr 30px;align-items:center;gap:10px;padding:5px 0}
+.grav .nome{display:flex;align-items:center}
+.grav .trilho{height:10px}
+.grav .trilho i{display:block;height:100%;border-radius:0 4px 4px 0}
+.grav b{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.legenda{display:flex;gap:14px;font-size:12px;color:var(--ink2)}
+.legenda span{display:flex;align-items:center}
+.colunas{display:grid;grid-template-columns:34px 1fr;height:176px;margin-top:14px}
+.eixo{position:relative;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.eixo span{position:absolute;right:8px;transform:translateY(50%)}
+.plot{position:relative;display:grid;grid-template-columns:repeat(6,1fr);margin-bottom:26px}
+.eixo{margin-bottom:26px}
+.plot hr{position:absolute;left:0;right:0;margin:0;border:0;border-top:1px solid var(--line)}
+.col{position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;padding:0;border-radius:8px}
+.col i{width:30px;border-top:2px solid var(--card);background-clip:padding-box!important}
+.col i:first-of-type{border-top:0;border-radius:4px 4px 0 0}
+.col em{position:absolute;bottom:-24px;font-style:normal;font-size:12px;color:var(--muted);white-space:nowrap}
+.col:hover{background:color-mix(in srgb,var(--soft) 60%,transparent)}
+.col[aria-pressed=true] em{color:var(--ink);font-weight:600}
+.col[aria-pressed=false] i{background:color-mix(in srgb,var(--c) 42%,var(--card))!important}
+.col .topo-v{font-size:12px;font-weight:600;margin-bottom:2px}
+.tab-topo{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-bottom:10px}
+.filtros{display:flex;gap:2px;background:var(--soft);padding:3px;border-radius:10px;margin-left:auto}
+.filtros button{padding:6px 12px;border-radius:8px;color:var(--ink2)}
+.filtros button[aria-pressed=true]{background:var(--card);color:var(--ink);font-weight:500;box-shadow:0 1px 2px #0002}
+table{width:100%;border-collapse:collapse}
+th{font-weight:500;font-size:13px;color:var(--muted);text-align:left;padding:0 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+th button{padding:9px 0;color:inherit}
+th button:hover,th[aria-sort] button{color:var(--ink)}
+td{padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tbody tr.rev{cursor:pointer}
+tbody tr.rev:hover{background:color-mix(in srgb,var(--soft) 65%,transparent)}
+.tarefa{display:flex;gap:10px;align-items:flex-start;text-align:left;padding:0}
+.seta{color:var(--muted);transition:transform .15s;line-height:1.5}
+[aria-expanded=true] .seta{transform:rotate(90deg)}
+.tarefa b{font-weight:600}
+.tarefa small{display:block;font-size:13px;color:var(--muted)}
+.chip{display:inline-block;font-size:12px;font-weight:500;padding:3px 9px;border-radius:99px;white-space:nowrap;background:var(--soft);color:var(--ink2)}
+.chip.ok{background:var(--ok-bg);color:var(--ok-t)}.chip.ruim{background:var(--grave-bg);color:var(--grave-t)}.chip.aviso{background:var(--warn-bg);color:var(--warn-t)}
+.trio{display:inline-grid;grid-template-columns:repeat(3,38px);gap:4px}
+.trio span{display:flex;align-items:center;justify-content:flex-end;font-variant-numeric:tabular-nums}
+.trio .zero{color:var(--muted);opacity:.65}.trio .zero .pt{opacity:.35}
+.gasto{display:grid;grid-template-columns:minmax(50px,120px) 58px;gap:10px;align-items:center;justify-content:end}
+.gasto div{height:8px;border-radius:4px;background:var(--accent-soft)}
+.gasto i{display:block;height:100%;border-radius:4px;background:var(--accent)}
+.detalhe td{background:color-mix(in srgb,var(--soft) 45%,transparent);padding:16px 22px 18px 32px}
+.detalhe .dentro{display:grid;grid-template-columns:230px 1fr;gap:32px}
+.detalhe dl{margin:8px 0 0;display:grid;grid-template-columns:1fr auto;gap:5px 14px}
+.detalhe dt{color:var(--ink2)}.detalhe dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.detalhe ul{list-style:none;margin:8px 0 0;padding:0}
+.detalhe li{display:grid;grid-template-columns:74px 1fr;gap:10px;padding:5px 0}
+.detalhe code{font:12px ui-monospace,Consolas,monospace;color:var(--muted);overflow-wrap:anywhere}
+.vazio{text-align:center;color:var(--muted);padding:36px}
+#dica{position:fixed;z-index:9;pointer-events:none;background:var(--tip);color:#fff;padding:9px 12px;border-radius:9px;font-size:13px;max-width:280px;white-space:pre-line;opacity:0}
+.ajuda{border-bottom:1px dotted var(--line2);cursor:help}
+@media(max-width:900px){.topo,.meio{grid-template-columns:minmax(0,1fr)}.some-m{display:none}.detalhe .dentro{grid-template-columns:1fr;gap:18px}}
+@media(max-width:620px){.pagina{padding:16px 12px 40px}.cartao{padding:16px}.some-p{display:none}.semana{margin-left:0;order:3;flex:1 0 100%}.tema{margin-left:auto}.semana span{flex:1;min-width:0}
+ .heroi b{font-size:52px}.partes b{font-size:17px}.filtros{margin-left:0;width:100%}.filtros button{flex:1;padding:8px 4px}
+ td,th{padding-left:4px;padding-right:4px}.gasto{grid-template-columns:52px}.gasto div{display:none}.trio{grid-template-columns:repeat(3,29px);gap:1px}.trio .pt{margin-right:4px;width:8px;height:8px}
+ .detalhe td{padding:14px 10px}.legenda{gap:9px}}
+.vivo{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:13px}
+.vivo i{width:8px;height:8px;border-radius:50%;background:#12a150}
+/* Painel: tudo cabe na tela; só a lista rola, se a semana tiver revisões demais. */
+@media(min-width:1200px) and (min-height:680px){
+ :root{--z:1}
+ body{overflow:hidden}
+ .pagina{max-width:none;zoom:var(--z);height:calc(100vh / var(--z));padding:16px 24px 20px;display:flex;flex-direction:column}
+ header{margin-bottom:14px}
+ main{flex:1;min-height:0;display:grid;gap:14px;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,2.6fr);grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:"c c r" "i i r" "g h r"}
+ .grade{display:contents}
+ .topo>:first-child{grid-area:c}.topo>:last-child{grid-area:i}.meio>:first-child{grid-area:g}.meio>:last-child{grid-area:h}
+ main>.cartao{grid-area:r;display:flex;flex-direction:column;min-height:0}
+ .cartao{padding:16px 18px}
+ .meio .cartao{display:flex;flex-direction:column;min-height:0}
+ .meio .linha{flex-direction:column;gap:6px}
+ .colunas{flex:1;height:auto;min-height:0}
+ .col i{width:22px}.col em{font-size:11px}
+ .rolagem{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin}
+ thead th{position:sticky;top:0;background:var(--card);z-index:1}
+ th:nth-child(5),tr.rev td:nth-child(5){display:none}
+ .gasto{grid-template-columns:70px 58px}
+ tr.rev td{padding-top:8px;padding-bottom:8px}
+ tr.rev td:nth-child(2){white-space:nowrap}
+ th:first-child,tr.rev td:first-child{width:44%;max-width:0}
+ .tarefa{width:100%}.tarefa>span:last-child{min-width:0}
+ .tarefa small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .detalhe .dentro{grid-template-columns:190px 1fr;gap:24px}
+}
+@media(min-width:1200px) and (max-width:1500px) and (min-height:680px){.gasto{grid-template-columns:58px}.gasto div{display:none}}
+@media(min-width:1800px) and (min-height:900px){:root{--z:1.25}}
+@media(min-width:2500px) and (min-height:1300px){:root{--z:1.65}}
+@media(prefers-reduced-motion:reduce){.seta{transition:none}}
+</style>
+</head>
+<body>
+<div class="pagina">
+<header>
+ <h1>Revisor IA</h1><span class="exemplo">Dados de exemplo</span>
+ <span class="vivo"><i></i><span id="hora"></span></span>
+ <div class="semana"><button id="ant" aria-label="Semana anterior">‹</button><span id="rotulo" aria-live="polite"></span><button id="prox" aria-label="Próxima semana">›</button></div>
+ <button class="tema" id="tema">Tema</button><button class="tema" id="cheia">Tela cheia</button>
+</header>
+<main>
+ <div class="grade topo">
+  <section class="cartao" aria-labelledby="t1">
+   <div class="linha"><h2 id="t1">Consumo do limite semanal</h2><span class="fraco" id="zera"></span></div>
+   <div class="heroi"><b id="fatia"></b><span class="ajuda" tabindex="0" data-dica="Consumo do revisor ÷ consumo total da conta na semana.">do que foi gasto veio do revisor</span></div>
+   <div class="barra" id="barra" role="img"></div>
+   <div class="partes" id="partes"></div>
+  </section>
+  <section class="cartao" aria-labelledby="t2">
+   <h2 id="t2">Issues encontradas</h2>
+   <div class="pares">
+    <div><div class="grande" id="total"></div><div class="fraco" id="total-d"></div></div>
+    <div><div class="grande" id="media"></div><div class="fraco"><span class="ajuda" tabindex="0" data-dica="Issues da semana ÷ tarefas distintas com revisão concluída. Tarefa revisada duas vezes conta uma vez.">por tarefa</span> <span id="media-d"></span></div></div>
+   </div>
+   <div id="gravidades"></div>
+  </section>
+ </div>
+ <div class="grade meio">
+  <section class="cartao" aria-labelledby="t3"><div class="linha"><h2 id="t3">Consumo por semana</h2><div class="legenda" id="leg1"></div></div><div class="colunas" id="g1"></div></section>
+  <section class="cartao" aria-labelledby="t4"><div class="linha"><h2 id="t4">Issues por semana</h2><div class="legenda" id="leg2"></div></div><div class="colunas" id="g2"></div></section>
+ </div>
+ <section class="cartao" aria-labelledby="t5">
+  <div class="tab-topo"><h2 id="t5">Revisões</h2><span class="fraco" id="conta"></span><div class="filtros" id="filtros" role="group" aria-label="Filtrar revisões"></div></div>
+  <div class="rolagem"><table><thead><tr id="cab"></tr></thead><tbody id="corpo"></tbody></table></div>
+ </section>
+</main>
+</div>
+<div id="dica" role="tooltip"></div>
+<script>
+const GRAV=[['g','Grave','--grave'],['m','Médio','--medio'],['b','Baixo','--baixo']];
+const DEC={ok:['Aprovada','ok'],dev:['Devolvida','ruim'],sem:['Grave, não devolvida','ruim'],inc:['Incompleta','aviso']};
+// [tarefa, resumo, quando, modo, decisão, % na revisão, % no teste de usuário, minutos, graves, médios, baixos]
+const SEMANAS=[
+{r:'12–19 nov',c:'12 nov',outros:41,v:[['PROJ-141','Filtro por filial no relatório de vendas','18/11 15:10','Completa','ok',.8,1.6,38,0,2,2],['PROJ-139','Baixa parcial de título','17/11 10:22','Completa','dev',1.9,2.8,61,2,4,1],['PROJ-136','Máscara do telefone no cadastro','16/11 09:05','Completa','ok',.4,.9,21,0,0,2],['PROJ-133','Impressão de etiqueta em lote','13/11 14:41','Completa','ok',1.1,2,44,0,3,1]]},
+{r:'19–26 nov',c:'19 nov',outros:46,v:[['PROJ-152','Reajuste de tabela de preço','25/11 16:30','Completa','dev',2.2,3.1,66,3,5,2],['PROJ-150','Observação no pedido de compra','24/11 11:18','Completa','ok',.6,1.2,27,0,1,1],['PROJ-147','Ordenação da lista de clientes','23/11 09:47','Completa','ok',.5,1,24,0,1,2],['PROJ-145','Exportar estoque em CSV','20/11 13:02','Completa','ok',.9,1.7,36,0,2,1],['PROJ-144','Aviso de limite de crédito','19/11 17:20','Completa','ok',1,1.9,41,0,3,0]]},
+{r:'26 nov–3 dez',c:'26 nov',outros:38,v:[['PROJ-166','Conciliação de cartão','02/12 15:44','Completa','dev',2,3,63,2,3,2],['PROJ-163','Anexo na ordem de serviço','01/12 10:09','Completa','ok',.8,1.5,33,0,2,1],['PROJ-160','Bloquear exclusão de produto com saldo','30/11 14:26','Completa','ok',.9,1.8,39,0,1,1],['PROJ-158','Resumo diário por e-mail','27/11 09:31','Completa','ok',.7,1.3,30,0,2,3]]},
+{r:'3–10 dez',c:'3 dez',outros:52,v:[['PROJ-181','Desconto progressivo','09/12 16:12','Completa','dev',2.4,3.3,71,3,6,2],['PROJ-181','Desconto progressivo','10/12 08:40','Incremental','ok',.6,2.1,35,0,1,0],['PROJ-178','Histórico de alteração de preço','08/12 11:55','Completa','ok',1,1.9,42,0,3,2],['PROJ-175','Novo status na separação','07/12 09:26','Completa','sem',1.3,2.2,48,1,2,1],['PROJ-172','Busca por código de barras','04/12 14:03','Completa','ok',.7,1.4,31,0,1,2],['PROJ-170','Rodapé do orçamento','03/12 15:37','Completa','ok',.4,.8,19,0,0,1]]},
+{r:'10–17 dez',c:'10 dez',outros:44,v:[['PROJ-203','Integração com transportadora','16/12 15:21','Completa','dev',2.3,3.2,69,2,5,3],['PROJ-201','Permissão por centro de custo','15/12 10:48','Completa','dev',1.7,2.9,58,2,2,1],['PROJ-196','Duplicar pedido','14/12 13:33','Completa','ok',.7,1.5,32,0,2,2],['PROJ-193','Totalizador na grade de títulos','11/12 09:14','Completa','ok',.6,1.2,26,0,1,1],['PROJ-190','Validação de inscrição estadual','10/12 16:50','Completa','ok',.8,1.6,35,0,2,2]]},
+{r:'17–24 dez',c:'17 dez',atual:1,outros:39.6,v:[
+ ['PROJ-226','Vencimento em dia não útil','22/12 09:12','Completa','ok',.8,1.5,34,0,2,1],
+ ['PROJ-205','Rateio de frete na nota de entrada','21/12 16:40','Completa','sem',1.1,0,14,1,2,0],
+ ['PROJ-223','Importação de catálogo de fornecedor','21/12 14:05','Completa','inc',1.2,0,16,null,null,null],
+ ['PROJ-217','Cor do botão no rodapé','21/12 10:31','Completa','ok',.6,1.1,22,0,0,0],
+ ['PROJ-198','Comissão por faixa de desconto','18/12 15:58','Completa','dev',2.1,3.4,74,1,4,2],
+ ['PROJ-221','Texto de ajuda na tela de caixa','18/12 11:20','Completa','ok',.7,0,9,0,0,1],
+ ['PROJ-214','Transferência entre depósitos','18/12 09:03','Incremental','ok',.5,2.2,36,0,1,0],
+ ['PROJ-209','Agrupar itens iguais no pedido','17/12 16:44','Completa','ok',.9,1.8,40,0,1,2],
+ ['PROJ-214','Transferência entre depósitos','17/12 11:37','Completa','dev',1.6,2.9,63,2,3,1]]}];
+const EX={g:['Saldo gravado antes de validar o depósito de destino','Consulta sem filtro de empresa'],m:['Erro genérico quando o campo vem vazio','Consulta repetida dentro do laço','Total recalculado só ao salvar','Mensagem não diz qual item falhou','Data comparada sem fuso'],b:['Nome da variável não diz a unidade','Texto fora do padrão da tela','Comentário desatualizado']};
+SEMANAS.forEach(s=>s.v=s.v.map(([k,t,q,modo,dec,rev,teste,min,g,m,b])=>({k,t,q,modo,dec,rev,teste,min,g,m,b,gasto:rev+teste,n:g===null?null:g+m+b,ordem:q.slice(3,5)+q.slice(0,2)+q.slice(6)})));
+
+const $=i=>document.getElementById(i), cor=v=>`var(${v})`;
+const nf=(n,c=1)=>n.toLocaleString('pt-BR',{minimumFractionDigits:c,maximumFractionDigits:c});
+const el=(t,p={},...f)=>{const e=document.createElement(t);for(const[k,v]of Object.entries(p))k==='class'?e.className=v:k==='style'?e.style.cssText=v:k.startsWith('on')?e[k]=v:e.setAttribute(k,v);e.append(...f);return e};
+const ponto=v=>el('i',{class:'pt',style:`background:${cor(v)}`,'aria-hidden':'true'});
+const soma=(l,c)=>l.reduce((a,x)=>a+(x[c]||0),0);
+function resumo(s){const r=soma(s.v,'gasto'),t=r+s.outros,n=soma(s.v,'n'),tar=new Set(s.v.filter(x=>x.n!==null).map(x=>x.k)).size;
+ return{r,t,fatia:100*r/t,n,tar,media:n/tar,g:soma(s.v,'g'),m:soma(s.v,'m'),b:soma(s.v,'b')}}
+let atual=5,filtro='todas',ordem=['ordem',-1],aberta=null;
+const delta=(v,a,c)=>{const d=v-a;return(d>0?'+':d<0?'−':'')+nf(Math.abs(d),c)};
+
+function coluna(alvo,max,passo,suf,series,topo,dica){
+ const eixo=el('div',{class:'eixo'}),plot=el('div',{class:'plot'});
+ for(let v=0;v<=max;v+=passo){eixo.append(el('span',{style:`bottom:${100*v/max}%`},v+suf));plot.append(el('hr',{style:`bottom:${100*v/max}%`}))}
+ SEMANAS.forEach((s,i)=>{const d=resumo(s),b=el('button',{class:'col','aria-pressed':i===atual,'aria-label':s.r+': '+dica(d).replace(/\n/g,', '),'data-dica':s.r+'\n'+dica(d),onclick:()=>ir(i)});
+  if(i===atual)b.append(el('span',{class:'topo-v'},topo(d)));
+  series.forEach(([f,c])=>{const v=f(d,s);if(v)b.append(el('i',{style:`height:${100*v/max}%;--c:${cor(c)};background:${cor(c)}`}))});
+  b.append(el('em',{},s.c));plot.append(b)});
+ $(alvo).replaceChildren(eixo,plot)}
+
+const COLS=[['Tarefa',null,''],['Quando','ordem','some-m'],['Decisão','dec','some-p'],['Issues','n','num'],['Duração','min','num some-m'],['Gasto do limite','gasto','num']];
+function tabela(){
+ const s=SEMANAS[atual],max=Math.max(...s.v.map(x=>x.gasto));
+ $('cab').replaceChildren(...COLS.map(([n,c,k])=>{const h=el('th',{class:k,scope:'col'});if(!c){h.append(n);return h}
+  const on=ordem[0]===c;if(on)h.setAttribute('aria-sort',ordem[1]<0?'descending':'ascending');
+  h.append(el('button',{onclick:()=>{ordem=[c,on?-ordem[1]:-1];tabela()}},n+(on?(ordem[1]<0?' ↓':' ↑'):'')));return h}));
+ const passa={todas:()=>1,grave:x=>x.g>0,dev:x=>x.dec==='dev'};
+ $('filtros').replaceChildren(...[['todas','Todas'],['grave','Com grave'],['dev','Devolvidas']].map(([f,n])=>el('button',{'aria-pressed':filtro===f,onclick:()=>{filtro=f;aberta=null;tabela()}},`${n} ${s.v.filter(passa[f]).length}`)));
+ const l=s.v.filter(passa[filtro]).sort((a,b)=>{const x=a[ordem[0]]??-1,y=b[ordem[0]]??-1;return(x>y?1:x<y?-1:0)*ordem[1]});
+ $('conta').textContent=`≈ ${nf(soma(l,'gasto'))}% do limite`;
+ const linhas=[];
+ l.forEach(x=>{const id=x.k+x.q,ab=aberta===id,alterna=()=>{aberta=ab?null:id;tabela()};
+  const bt=el('button',{class:'tarefa','aria-expanded':ab},el('span',{class:'seta','aria-hidden':'true'},'›'),el('span',{},el('b',{},x.k),x.modo==='Incremental'?' · nova rodada':'',el('small',{title:x.t},x.t)));
+  const trio=x.n===null?el('span',{class:'fraco'},'—'):el('span',{class:'trio'},...GRAV.map(([c,n,v])=>el('span',{class:x[c]?'':'zero','data-dica':n,'aria-label':`${n}: ${x[c]}`},ponto(v),String(x[c]))));
+  linhas.push(el('tr',{class:'rev',onclick:alterna},el('td',{},bt),el('td',{class:'some-m fraco'},x.q),el('td',{class:'some-p'},el('span',{class:'chip '+DEC[x.dec][1]},DEC[x.dec][0])),el('td',{class:'num'},trio),el('td',{class:'num some-m'},x.min>=60?`${Math.floor(x.min/60)}h ${x.min%60}min`:x.min+' min'),
+   el('td',{class:'num'},el('div',{class:'gasto','data-dica':`Revisão ≈ ${nf(x.rev)}%\nTeste de usuário ${x.teste?'≈ '+nf(x.teste)+'%':'não rodou'}`},el('div',{},el('i',{style:`width:${100*x.gasto/max}%`})),el('span',{},`≈ ${nf(x.gasto)}%`)))));
+  if(!ab)return;
+  const itens=x.n===null?[el('li',{style:'display:block'},'A revisão parou no teto de passos antes de listar issues.')]:GRAV.flatMap(([c,n,v])=>Array.from({length:x[c]},(_,i)=>el('li',{},el('span',{},ponto(v),n),el('span',{},EX[c][i%EX[c].length],el('br'),el('code',{},`src/exemplo/Arquivo${i+1}.java:${40+i*37}`)))));
+  if(!itens.length)itens.push(el('li',{style:'display:block'},'Nenhuma issue.'));
+  linhas.push(el('tr',{class:'detalhe'},el('td',{colspan:6},el('div',{class:'dentro'},
+   el('div',{},el('h2',{},'Gasto do limite'),el('dl',{},el('dt',{},'Revisão'),el('dd',{},`≈ ${nf(x.rev)}%`),el('dt',{},'Teste de usuário'),el('dd',{},x.teste?`≈ ${nf(x.teste)}%`:'—'),el('dt',{},'Do gasto do revisor'),el('dd',{},`${nf(100*x.gasto/resumo(s).r,0)}%`),el('dt',{},'Decisão'),el('dd',{},DEC[x.dec][0]),el('dt',{},'Tipo'),el('dd',{},x.modo))),
+   el('div',{},el('h2',{},'Issues'),el('ul',{},...itens))))))});
+ $('corpo').replaceChildren(...(linhas.length?linhas:[el('tr',{},el('td',{colspan:6,class:'vazio'},'Nenhuma revisão neste filtro.'))]));
+}
+function tela(){
+ const s=SEMANAS[atual],d=resumo(s),a=atual?resumo(SEMANAS[atual-1]):null;
+ $('rotulo').textContent=s.r+(s.atual?' · atual':'');$('ant').disabled=!atual;$('prox').disabled=atual===SEMANAS.length-1;
+ $('zera').textContent=s.atual?'Zera qui, 24/12 às 09:00':'Semana encerrada';
+ $('fatia').textContent=nf(d.fatia,0)+'%';
+ const p=[['Revisor',d.r,'var(--accent)','≈ '],['Outros usos',s.outros,'var(--outros)','≈ '],['Livre',100-d.t,'var(--soft)','']];
+ $('barra').setAttribute('aria-label',p.map(x=>`${x[0]} ${nf(x[1])}%`).join(', '));
+ $('barra').replaceChildren(...p.map(x=>el('i',{style:`flex:${x[1]} 0 0;background:${x[2]}`,'data-dica':`${x[0]}: ${nf(x[1])}% do limite`})));
+ $('partes').replaceChildren(...p.map(x=>el('div',{},el('span',{class:'fraco'},el('i',{class:'pt',style:`background:${x[2]};${x[0]==='Livre'?'box-shadow:inset 0 0 0 1px var(--line2)':''}`}),x[0]),el('b',{},`${x[3]}${nf(x[1])}%`))));
+ $('total').textContent=d.n;$('total-d').textContent='na semana'+(a?` · ${delta(d.n,a.n,0)} vs. anterior`:'');
+ $('media').textContent=nf(d.media);$('media-d').textContent=`· ${d.tar} tarefas`;
+ const mx=Math.max(d.g,d.m,d.b);
+ $('gravidades').replaceChildren(...GRAV.map(([c,n,v])=>el('div',{class:'grav'},el('span',{class:'nome'},ponto(v),n),el('div',{class:'trilho'},el('i',{style:`width:${100*d[c]/mx}%;background:${cor(v)}`})),el('b',{},String(d[c])))));
+ coluna('g1',100,25,'%',[[(d,s)=>s.outros,'--outros'],[d=>d.r,'--accent']],d=>nf(d.t,0)+'%',d=>`Revisor ≈ ${nf(d.r)}%\nOutros usos ≈ ${nf(d.t-d.r)}%\nTotal ${nf(d.t)}%`);
+ coluna('g2',40,10,'',[[d=>d.b,'--baixo'],[d=>d.m,'--medio'],[d=>d.g,'--grave']],d=>String(d.n),d=>`Grave ${d.g}\nMédio ${d.m}\nBaixo ${d.b}\nPor tarefa ${nf(d.media)}`);
+ tabela()}
+function ir(i){if(i<0||i>=SEMANAS.length)return;atual=i;aberta=null;tela()}
+$('ant').onclick=()=>ir(atual-1);$('prox').onclick=()=>ir(atual+1);
+$('leg1').append(el('span',{},ponto('--accent'),'Revisor'),el('span',{},ponto('--outros'),'Outros usos'));
+$('leg2').append(...GRAV.map(([,n,v])=>el('span',{},ponto(v),n)));
+const raiz=document.documentElement,q=new URLSearchParams(location.search);
+$('tema').onclick=()=>{const e=raiz.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');raiz.dataset.theme=e==='dark'?'light':'dark'};
+if(q.get('tema'))raiz.dataset.theme=q.get('tema');if(q.get('abrir'))aberta=q.get('abrir');
+const dica=$('dica'),mostra=(t,x,y)=>{dica.textContent=t;dica.style.opacity=1;const r=dica.getBoundingClientRect();dica.style.left=Math.max(8,Math.min(x+14,innerWidth-r.width-8))+'px';dica.style.top=(y+18+r.height>innerHeight?y-r.height-12:y+18)+'px'},some=()=>dica.style.opacity=0;
+addEventListener('pointermove',e=>{const a=e.target.closest?.('[data-dica]');a?mostra(a.dataset.dica,e.clientX,e.clientY):some()});
+addEventListener('focusin',e=>{const a=e.target.closest('[data-dica]');if(a&&a.matches(':focus-visible')){const r=a.getBoundingClientRect();mostra(a.dataset.dica,r.left,r.bottom-10)}else some()});
+addEventListener('keydown',e=>e.key==='Escape'&&some());
+$('cheia').onclick=()=>document.fullscreenElement?document.exitFullscreen():raiz.requestFullscreen();
+document.addEventListener('fullscreenchange',()=>$('cheia').hidden=!!document.fullscreenElement);
+const relogio=()=>$('hora').textContent='Atualizado '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+relogio();setInterval(relogio,60000);
+// Sem uso por 2 min, o painel volta sozinho à semana atual, sem filtro e sem linha aberta.
+const OCIOSO=+(q.get('ocioso')||120000);let espera;
+const repouso=()=>{filtro='todas';ordem=['ordem',-1];ir(SEMANAS.length-1);document.querySelector('.rolagem').scrollTop=0};
+const mexeu=()=>{clearTimeout(espera);espera=setTimeout(repouso,OCIOSO)};
+['pointermove','pointerdown','keydown','wheel'].forEach(e=>addEventListener(e,mexeu,{passive:true}));mexeu();
+tela();
+</script>
+</body></html>

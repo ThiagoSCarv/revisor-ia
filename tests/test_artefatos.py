@@ -55,4 +55,5 @@ def test_orquestrador_restringe_o_safe_directory():
     assert "safe.directory '*'" not in texto
     assert "git config --system --add safe.directory /repo" in texto
     assert "git config --system --add safe.directory /trabalho/wt" in texto
+    assert "git config --system --add safe.directory /espelho" in texto
     assert "git config --system safe.bareRepository explicit" in texto

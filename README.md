@@ -60,6 +60,7 @@ Copie `revisor.env.exemplo` para `revisor.env` (fora do git) e preencha:
 | `CLAUDE_CODE_OAUTH_TOKEN` | token do Claude (`claude setup-token`) |
 | `REVISOR_JIRA_URL`, `REVISOR_JIRA_EMAIL`, `REVISOR_JIRA_TOKEN` | acesso ao Jira |
 | `REVISOR_PROJETO` | chave do projeto do Jira a vigiar |
+| `REVISOR_SOFTWARE` | valor do campo **Software** do Jira a vigiar (por exemplo `SafeERP`); chamado com outro valor ou sem o campo não é revisado, e sem a variável o serviço não sobe |
 | `REVISOR_REPO_URL`, `REVISOR_BITBUCKET_TOKEN` | repositório revisado e token de leitura |
 | `REVISOR_ARQUIVOS_SEGREDO` | padrões (glob, separados por vírgula) de arquivos que nunca vão ao agente |
 | `REVISOR_ATIVO` | `true` liga o serviço |

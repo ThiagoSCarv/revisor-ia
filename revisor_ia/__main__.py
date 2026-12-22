@@ -56,8 +56,8 @@ def _nada() -> None:
 
 def _ciclo_travado(config: Configuracao) -> Callable[[], None]:
     ciclo = montar_ciclo(config, adaptadores_de(config, ARQUIVO_BANCO))
-    log.info("revisor ativo; sombra=%s, devolver=%s, só as chaves=%s", config.sombra, config.devolver,
-             ", ".join(config.so_chaves) or "todas")
+    log.info("revisor ativo; sombra=%s, devolver=%s, software=%s, só as chaves=%s", config.sombra, config.devolver,
+             config.software, ", ".join(config.so_chaves) or "todas")
 
     def executar() -> None:
         garantir_clone(DIR_CLONE, config.repo_url, ambiente_git(config.bitbucket_token))

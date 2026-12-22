@@ -7,7 +7,7 @@ CONFIG_PADRAO = Configuracao(
     ativo=True, devolver=True, sombra=False,
     oauth_claude="oauth-segredo-123", jira_url="https://jira.teste", jira_email="servico@teste",
     jira_token="jira-segredo-456", bitbucket_token="bb-segredo-789", repo_url="https://bitbucket.teste/app.git",
-    modelo="claude-opus-5-5", effort="high", max_turns=40, projeto="PROJ",
+    modelo="claude-opus-5-5", effort="high", max_turns=40, projeto="PROJ", software="SafeERP",
 )
 
 

@@ -5,6 +5,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && git config --system --add safe.directory /repo\
  && git config --system --add safe.directory /trabalho/wt \
+ && git config --system --add safe.directory /espelho \
  && git config --system safe.bareRepository explicit
 WORKDIR /app
 COPY requirements.txt .

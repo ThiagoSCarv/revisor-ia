@@ -1,0 +1,13 @@
+{"type": "heading", "attrs": {"level": 3}, "content": [{"type": "text", "text": "Revisão IA · revisão completa"}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "Resultado: 1 achado(s) grave(s)", "marks": [{"type": "strong"}]}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "Branch revisada: feature/PROJ-1"}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "Tokens: 10 de entrada, 20 de saída, 30 lidos do cache · custo equivalente US$ 1.23 · 8 passos"}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "A verificação dos achados não rodou: os graves foram rebaixados para médio e o chamado não foi devolvido."}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "Atende ao chamado:", "marks": [{"type": "strong"}]}, {"type": "text", "text": " não"}]}
+{"type": "heading", "attrs": {"level": 4}, "content": [{"type": "text", "text": "Falta do chamado"}]}
+{"type": "bulletList", "content": [{"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "exportar em Excel"}]}]}]}
+{"type": "heading", "attrs": {"level": 4}, "content": [{"type": "text", "text": "Fora do escopo"}]}
+{"type": "bulletList", "content": [{"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "mudou a ordenação"}]}]}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "Resumo da revisão."}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "Achados técnicos (1 grave(s), 1 médio(s), 1 baixo(s)) no anexo "}, {"type": "text", "text": "revisao-ia-PROJ-1-abcdef1234.md", "marks": [{"type": "strong"}]}, {"type": "text", "text": "."}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "O chamado será devolvido para Em Desenvolvimento.", "marks": [{"type": "strong"}]}]}

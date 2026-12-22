@@ -3,6 +3,8 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from .config import FOLGA_JANELA_MIN, JANELA_INICIAL_MIN, STATUS_TESTE
+from .historico import HistoricoDeCiclos
+from .revisoes import Revisoes
 
 
 @dataclass(frozen=True)
@@ -33,13 +35,15 @@ def ultima_transicao(historico: list[dict], status: str) -> str | None:
     return max(datas, key=_data) if datas else None
 
 
-def pendentes(jira, banco, agora: datetime, projeto: str, so_chaves: tuple[str, ...] = ()) -> list[Pendente]:
-    minutos = minutos_da_janela(banco.inicio_da_janela(), agora)
-    encontrados = []
-    for chamado in jira.buscar(jql(projeto, minutos, so_chaves), ["summary"]):
-        chave = chamado["key"]
-        data = ultima_transicao(jira.changelog(chave), STATUS_TESTE)
-        if data is None or banco.ja_revisado(chave, data):
-            continue
-        encontrados.append(Pendente(chave, data))
-    return encontrados
+def _com_transicao(jira, chave: str) -> Pendente | None:
+    data = ultima_transicao(jira.changelog(chave), STATUS_TESTE)
+    return None if data is None else Pendente(chave, data)
+
+
+def pendentes(jira, historico: HistoricoDeCiclos, revisoes: Revisoes, agora: datetime, projeto: str,
+              so_chaves: tuple[str, ...] = ()) -> list[Pendente]:
+    minutos = minutos_da_janela(historico.inicio_da_janela(), agora)
+    chamados = jira.buscar(jql(projeto, minutos, so_chaves), ["summary"])
+    candidatos = (_com_transicao(jira, chamado["key"]) for chamado in chamados)
+    return [candidato for candidato in candidatos
+            if candidato and not revisoes.ja_feita(candidato.chave, candidato.data_transicao)]

@@ -3,12 +3,13 @@ import json
 
 import pytest
 
-from conftest import FakeJira, achado, config_teste, saida, textos_dos_comentarios
+from conftest import FakeJira, achado, config_teste, montar_comentario, publicar_revisao, saida, \
+    textos_dos_comentarios
+from revisor_ia.adf import adf_para_texto
 from revisor_ia.config import STATUS_DEVOLUCAO
-from revisor_ia.jira import ErroJira, adf_para_texto
+from revisor_ia.contexto import Contexto
+from revisor_ia.erros import ComentarioPublico, ErroJira, FalhaComentario
 from revisor_ia.modelos import Metricas
-from revisor_ia.publicador import (ComentarioPublico, Contexto, FalhaComentario, montar_comentario,
-                                   publicar_revisao)
 
 
 def contexto(**campos):
@@ -338,6 +339,14 @@ def test_aviso_de_credencial_que_falha_ao_comentar_levanta_falha():
     jira.falhas_comentario = {0}
     with pytest.raises(FalhaComentario):
         publicar_revisao(jira, config_teste(), contexto(), saida_com_problema(TOKEN_OAUTH))
+
+
+@pytest.mark.parametrize("sombra, prefixo", [(False, "Revisão IA\n"), (True, "[revisão IA – teste]\n")])
+def test_aviso_de_credencial_diz_qual_token_revogar_e_leva_o_prefixo_do_modo(sombra, prefixo):
+    jira = FakeJira()
+    publicar_revisao(jira, config_teste(), contexto(sombra=sombra), saida(resumo="jira-segredo-456"))
+    [texto] = textos_dos_comentarios(jira)
+    assert texto.startswith(prefixo) and "continha o token do Jira." in texto
 
 
 def test_a_sombra_do_contexto_decide_a_devolucao():

@@ -1,0 +1,9 @@
+{"type": "heading", "attrs": {"level": 3}, "content": [{"type": "text", "text": "[revisão IA – teste] · revisão completa"}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "Resultado: 1 achado(s) grave(s)", "marks": [{"type": "strong"}]}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "Branch revisada: feature/PROJ-1"}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "Tokens: 10 de entrada, 20 de saída, 30 lidos do cache · custo equivalente US$ 1.23 · 8 passos"}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "Nada mudou desde a revisão anterior: o resultado dela se repete."}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "Atende ao chamado:", "marks": [{"type": "strong"}]}, {"type": "text", "text": " sim"}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "Resumo da revisão."}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "Achados técnicos (1 grave(s), 1 médio(s), 0 baixo(s)) no anexo "}, {"type": "text", "text": "revisao-ia-PROJ-1.md", "marks": [{"type": "strong"}]}, {"type": "text", "text": "."}]}
+{"type": "paragraph", "content": [{"type": "text", "text": "Modo sombra: o chamado não foi devolvido.", "marks": [{"type": "strong"}]}]}

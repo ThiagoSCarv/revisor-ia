@@ -1,7 +1,9 @@
 from dataclasses import dataclass, field
 
+from .dominio import SaidaRevisao
 
-@dataclass
+
+@dataclass(frozen=True)
 class Metricas:
     custo_usd: float = 0.0
     tokens_entrada: int = 0
@@ -11,14 +13,19 @@ class Metricas:
     passos: int = 0
     duracao_ms: int = 0
 
-    def somar(self, outra: "Metricas") -> None:
-        self.custo_usd += outra.custo_usd
-        self.tokens_entrada += outra.tokens_entrada
-        self.tokens_saida += outra.tokens_saida
-        self.cache_leitura += outra.cache_leitura
-        self.cache_gravacao += outra.cache_gravacao
-        self.passos += outra.passos
-        self.duracao_ms += outra.duracao_ms
+    def __add__(self, outra: "Metricas") -> "Metricas":
+        return Metricas(
+            custo_usd=self.custo_usd + outra.custo_usd,
+            tokens_entrada=self.tokens_entrada + outra.tokens_entrada,
+            tokens_saida=self.tokens_saida + outra.tokens_saida,
+            cache_leitura=self.cache_leitura + outra.cache_leitura,
+            cache_gravacao=self.cache_gravacao + outra.cache_gravacao,
+            passos=self.passos + outra.passos,
+            duracao_ms=self.duracao_ms + outra.duracao_ms,
+        )
+
+
+SEM_METRICAS = Metricas()
 
 
 @dataclass(frozen=True)
@@ -35,10 +42,10 @@ class RevisaoAnterior:
     branch: str
     commit: str
     merge_base: str
-    saida: dict
+    saida: SaidaRevisao
 
 
-@dataclass
+@dataclass(frozen=True)
 class RegistroRevisao:
     chave: str
     data_transicao: str
@@ -47,5 +54,5 @@ class RegistroRevisao:
     commit: str | None = None
     merge_base: str | None = None
     modo: str | None = None
-    saida: dict | None = None
+    saida: SaidaRevisao | None = None
     metricas: Metricas = field(default_factory=Metricas)

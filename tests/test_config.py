@@ -1,6 +1,6 @@
 import pytest
 
-from revisor_ia.config import ConfiguracaoInvalida, carregar
+from revisor_ia.config import Configuracao, ConfiguracaoInvalida, carregar, exigir_credenciais
 
 
 def test_ausente_vale_o_mais_seguro():
@@ -19,6 +19,13 @@ def test_so_true_liga_e_so_false_desliga_a_sombra():
     assert (config.ativo, config.devolver, config.sombra) == (True, True, False)
 
 
+@pytest.mark.parametrize("variavel, esperado", [
+    ("REVISOR_ATIVO", (True, False, True)), ("REVISOR_DEVOLVER", (False, True, True))])
+def test_ligar_uma_variavel_nao_liga_a_outra(variavel, esperado):
+    config = carregar({variavel: "true"})
+    assert (config.ativo, config.devolver, config.sombra) == esperado
+
+
 def test_chave_da_api_definida_e_recusada():
     with pytest.raises(ConfiguracaoInvalida, match="ANTHROPIC_API_KEY"):
         carregar({"ANTHROPIC_API_KEY": "sk-qualquer"})
@@ -26,7 +33,7 @@ def test_chave_da_api_definida_e_recusada():
 
 def test_exigir_credenciais_lista_o_que_falta():
     with pytest.raises(ConfiguracaoInvalida, match="CLAUDE_CODE_OAUTH_TOKEN"):
-        carregar({"REVISOR_ATIVO": "true"}).exigir_credenciais()
+        exigir_credenciais(carregar({"REVISOR_ATIVO": "true"}))
 
 
 def test_effort_e_max_turns_invalidos_usam_o_padrao():
@@ -36,7 +43,7 @@ def test_effort_e_max_turns_invalidos_usam_o_padrao():
 
 def test_credenciais_tem_os_tres_tokens():
     config = carregar({"CLAUDE_CODE_OAUTH_TOKEN": "a", "REVISOR_JIRA_TOKEN": "b", "REVISOR_BITBUCKET_TOKEN": "c"})
-    assert config.credenciais() == {
+    assert config.para_credenciais() == {
         "token OAuth do Claude": "a",
         "token do Jira": "b",
         "token do Bitbucket": "c",
@@ -72,8 +79,8 @@ def test_exigir_credenciais_pede_o_projeto():
     base = {"CLAUDE_CODE_OAUTH_TOKEN": "a", "REVISOR_JIRA_URL": "u", "REVISOR_JIRA_EMAIL": "e",
             "REVISOR_JIRA_TOKEN": "b", "REVISOR_BITBUCKET_TOKEN": "c", "REVISOR_REPO_URL": "r"}
     with pytest.raises(ConfiguracaoInvalida, match="REVISOR_PROJETO"):
-        carregar({"REVISOR_ATIVO": "true", **base}).exigir_credenciais()
-    carregar({"REVISOR_ATIVO": "true", "REVISOR_PROJETO": "proj", **base}).exigir_credenciais()
+        exigir_credenciais(carregar({"REVISOR_ATIVO": "true", **base}))
+    exigir_credenciais(carregar({"REVISOR_ATIVO": "true", "REVISOR_PROJETO": "proj", **base}))
 
 
 def test_projeto_vira_maiusculo_e_recusa_o_que_nao_e_chave_de_projeto():
@@ -82,7 +89,54 @@ def test_projeto_vira_maiusculo_e_recusa_o_que_nao_e_chave_de_projeto():
         carregar({"REVISOR_PROJETO": "a b"})
 
 
+def test_projeto_recusa_jql_depois_da_chave():
+    with pytest.raises(ConfiguracaoInvalida, match="REVISOR_PROJETO"):
+        carregar({"REVISOR_PROJETO": "PROJ OR project = X"})
+
+
 def test_arquivos_de_segredo_vem_da_lista_separada_por_virgula():
     assert carregar({"REVISOR_ARQUIVOS_SEGREDO": "a.txt, deploy/*/x.yaml ,"}).arquivos_segredo == (
         "a.txt", "deploy/*/x.yaml")
     assert carregar({}).arquivos_segredo == ()
+
+
+def test_ambiente_completo_preenche_cada_campo():
+    assert carregar({
+        "REVISOR_ATIVO": " TRUE ", "REVISOR_DEVOLVER": "true", "REVISOR_SOMBRA": " False ",
+        "CLAUDE_CODE_OAUTH_TOKEN": " oauth ", "REVISOR_JIRA_URL": "https://jira.teste//",
+        "REVISOR_JIRA_EMAIL": "servico@teste", "REVISOR_JIRA_TOKEN": "jira", "REVISOR_BITBUCKET_TOKEN": "bitbucket",
+        "REVISOR_REPO_URL": "https://bitbucket.teste/app.git/", "REVISOR_MODELO": "outro-modelo",
+        "REVISOR_EFFORT": " XHIGH ", "REVISOR_MAX_TURNS": " 12 ", "REVISOR_SO_CHAVES": "PROJ-1",
+        "REVISOR_PROJETO": "PROJ", "REVISOR_ARQUIVOS_SEGREDO": "a.txt",
+    }) == Configuracao(
+        ativo=True, devolver=True, sombra=False, oauth_claude="oauth", jira_url="https://jira.teste",
+        jira_email="servico@teste", jira_token="jira", bitbucket_token="bitbucket",
+        repo_url="https://bitbucket.teste/app.git/", modelo="outro-modelo", effort="xhigh", max_turns=12,
+        so_chaves=("PROJ-1",), projeto="PROJ", arquivos_segredo=("a.txt",))
+
+
+@pytest.mark.parametrize("valor", ["0", "-3", "1.5", ""])
+def test_max_turns_que_nao_e_inteiro_positivo_usa_o_padrao(valor):
+    assert carregar({"REVISOR_MAX_TURNS": valor}).max_turns == 40
+
+
+def test_erros_da_configuracao_saem_em_ordem():
+    invalidas = {"REVISOR_SO_CHAVES": "x, PROJ-1, y", "REVISOR_PROJETO": "a b"}
+    with pytest.raises(ConfiguracaoInvalida, match="ANTHROPIC_API_KEY"):
+        carregar({"ANTHROPIC_API_KEY": "sk-qualquer", **invalidas})
+    with pytest.raises(ConfiguracaoInvalida, match="REVISOR_SO_CHAVES .*: X, Y$"):
+        carregar(invalidas)
+
+
+def test_sem_argumento_le_as_variaveis_do_processo(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("REVISOR_MODELO", "modelo-do-processo")
+    assert carregar().modelo == "modelo-do-processo"
+
+
+def test_exigir_credenciais_lista_todas_na_ordem():
+    with pytest.raises(ConfiguracaoInvalida) as erro:
+        exigir_credenciais(carregar({}))
+    assert str(erro.value) == (
+        "Falta no arquivo de ambiente: CLAUDE_CODE_OAUTH_TOKEN, REVISOR_JIRA_URL, REVISOR_JIRA_EMAIL, "
+        "REVISOR_JIRA_TOKEN, REVISOR_BITBUCKET_TOKEN, REVISOR_REPO_URL, REVISOR_PROJETO")

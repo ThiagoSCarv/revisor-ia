@@ -1,15 +1,16 @@
+import json
 import os
 
 import pytest
 
-from conftest import FakeJira, RepoTeste, RevisarFalso, VerificarFalso, achado, config_teste, \
-    historico, saida, textos_dos_comentarios
-from revisor_ia.banco import Banco
-from revisor_ia.ciclo import Ciclo, trava
-from revisor_ia.jira import ErroJira
+from conftest import Banco, FakeJira, RepoTeste, RevisarFalso, VerificarFalso, achado, ciclo_de_teste, config_teste, \
+    historico, saida, saida_revisao, textos_dos_comentarios
+from revisor_ia.dominio import SaidaRevisao
 from revisor_ia.modelos import Metricas
-from revisor_ia.publicador import ComentarioPublico, FalhaComentario
-from revisor_ia.revisor import LimiteUso, ResultadoRevisao, TetoPassos
+from revisor_ia.erros import (ComentarioPublico, ErroJira, FalhaComentario, FalhaRevisao, LimiteUso, TetoPassos,
+                              erro_do_jira)
+from revisor_ia.revisor import ResultadoRevisao
+from revisor_ia.trava import trava
 from revisor_ia.verificador import ResultadoVerificacao
 
 D1 = "2026-12-14T10:00:00.000-0300"
@@ -32,14 +33,13 @@ def cenario(tmp_path):
 def ciclo(cenario, revisar, verificar=None, agora=None, remover_orfaos=lambda: None, **config):
     repo, jira, banco, caminho = cenario
     extra = {"agora": agora} if agora else {}
-    return Ciclo(config_teste(**config), banco, jira, repo.git, revisar=revisar,
-                 verificar=verificar or VerificarFalso(),
-                 caminho_worktree=caminho, arquivo_bloqueio=caminho + ".bloqueado",
-                 remover_orfaos=remover_orfaos, **extra)
+    return ciclo_de_teste(config_teste(**config), banco, jira, repo.git, revisar, verificar or VerificarFalso(),
+                          caminho_worktree=caminho, arquivo_bloqueio=caminho + ".bloqueado",
+                          remover_orfaos=remover_orfaos, **extra)
 
 
 def resultado_ok(resposta=None):
-    return ResultadoRevisao(resposta or saida([achado("medio", problema="borda")]),
+    return ResultadoRevisao(SaidaRevisao.de_dict(resposta or saida([achado("medio", problema="borda")])),
                             Metricas(custo_usd=0.5, passos=8))
 
 
@@ -180,6 +180,29 @@ def test_comentario_publico_bloqueia_o_servico_ate_apagarem_a_trava(cenario):
     assert banco.ja_revisado("PROJ-1", D1)
 
 
+def test_comentario_publico_para_o_ciclo_antes_do_proximo_chamado(cenario):
+    _, jira, _, _ = cenario
+    jira.busca = ["PROJ-1", "PROJ-2"]
+    jira.historicos["PROJ-2"] = historico(D2)
+    jira.publico = True
+    with pytest.raises(ComentarioPublico):
+        ciclo(cenario, RevisarFalso(resultado_ok())).executar()
+    assert jira.chamadas_comentar == 1
+
+
+def test_aviso_de_erro_repetido_publico_bloqueia_o_servico(cenario):
+    _, jira, _, caminho = cenario
+    jira.falhas_comentario = {0, 1, 2}
+    jira.publico = True
+    executor = ciclo(cenario, RevisarFalso(resultado_ok()))
+    for _ in range(2):
+        with pytest.raises(FalhaComentario):
+            executor.executar()
+    with pytest.raises(ComentarioPublico):
+        executor.executar()
+    assert os.path.exists(caminho + ".bloqueado")
+
+
 def test_saida_com_credencial_nao_e_gravada(cenario):
     _, jira, banco, _ = cenario
     ciclo(cenario, RevisarFalso(resultado_ok(saida(resumo="oauth-segredo-123")))).executar()
@@ -198,9 +221,9 @@ def test_revisao_sem_lista_de_impacto_nem_aviso_no_comentario(cenario):
 def test_verificacao_que_refuta_o_grave_nao_devolve(cenario):
     _, jira, banco, _ = cenario
     com_grave = saida([achado("grave", problema="falso grave")])
-    verificar = VerificarFalso(ResultadoVerificacao(saida(), Metricas(custo_usd=0.25), "ok", descartados=1))
+    verificar = VerificarFalso(ResultadoVerificacao(saida_revisao(), Metricas(custo_usd=0.25), "ok", descartados=1))
     ciclo(cenario, RevisarFalso(resultado_ok(com_grave)), verificar=verificar).executar()
-    assert verificar.saidas_recebidas == [com_grave]
+    assert verificar.saidas_recebidas == [SaidaRevisao.de_dict(com_grave)]
     assert jira.transicionados == []
     texto = textos_dos_comentarios(jira)[0]
     assert "falso grave" not in texto and "1 achado(s) descartado(s)" in texto and "US$ 0.75" in texto
@@ -243,24 +266,25 @@ def test_erro_local_nao_trava_o_chamado_seguinte_mas_falha_o_ciclo(cenario):
 
 
 def test_erro_do_git_num_chamado_nao_trava_o_seguinte(cenario, monkeypatch):
-    from revisor_ia import preparador
+    from revisor_ia.preparador import Preparador
+    from revisor_ia.git import ErroGit
     _, jira, banco, _ = cenario
     dois_chamados(cenario)
-    original = preparador.preparar
+    original = Preparador.preparar
 
-    def preparar(git, chave, anterior, *args, **opcoes):
+    def preparar(preparador, chave, anterior, *args, **opcoes):
         if chave == "PROJ-1":
-            raise preparador.ErroGit("git quebrou")
-        return original(git, chave, anterior, *args, **opcoes)
+            raise ErroGit("git quebrou")
+        return original(preparador, chave, anterior, *args, **opcoes)
 
-    monkeypatch.setattr(preparador, "preparar", preparar)
-    with pytest.raises(preparador.ErroGit):
+    monkeypatch.setattr(Preparador, "preparar", preparar)
+    with pytest.raises(ErroGit):
         ciclo(cenario, RevisarFalso(resultado_ok())).executar()
     assert banco.ja_revisado("PROJ-2", D1) and not banco.ja_revisado("PROJ-1", D1)
 
 
 def test_erro_do_docker_para_o_ciclo_inteiro(cenario):
-    from revisor_ia.revisor import ErroDocker
+    from revisor_ia.erros import ErroDocker
     _, jira, banco, _ = cenario
     dois_chamados(cenario)
     revisar = RevisarFalso(ErroDocker("daemon parado"))
@@ -273,7 +297,7 @@ def test_erro_do_docker_para_o_ciclo_inteiro(cenario):
 def test_erro_5xx_do_jira_para_o_ciclo_inteiro(cenario):
     _, jira, banco, _ = cenario
     dois_chamados(cenario)
-    jira.chamado = lambda chave: (_ for _ in ()).throw(ErroJira(503, "fora"))
+    jira.chamado = lambda chave: (_ for _ in ()).throw(erro_do_jira(503, "fora"))
     with pytest.raises(ErroJira):
         ciclo(cenario, RevisarFalso(resultado_ok())).executar()
     assert banco.tentativas("PROJ-1", D1) == 0 and not banco.ja_revisado("PROJ-2", D1)
@@ -405,10 +429,9 @@ def test_janela_usa_o_horario_depois_do_fetch(cenario):
         def __getattr__(self, nome):
             return getattr(repo.git, nome)
 
-    executor = Ciclo(config_teste(), banco, jira, GitLento(), revisar=RevisarFalso(resultado_ok()),
-                     verificar=VerificarFalso(), caminho_worktree=cenario[3],
-                     arquivo_bloqueio=cenario[3] + ".bloqueado", remover_orfaos=lambda: None,
-                     agora=lambda: relogio[0])
+    executor = ciclo_de_teste(config_teste(), banco, jira, GitLento(), RevisarFalso(resultado_ok()), VerificarFalso(),
+                              caminho_worktree=cenario[3], arquivo_bloqueio=cenario[3] + ".bloqueado",
+                              remover_orfaos=lambda: None, agora=lambda: relogio[0])
     executor.executar()
     assert '"-30m"' in jira.ultima_jql
 
@@ -417,3 +440,202 @@ def test_ciclo_busca_so_as_chaves_do_filtro(cenario):
     _, jira, _, _ = cenario
     ciclo(cenario, RevisarFalso(resultado_ok()), so_chaves=("PROJ-1",)).executar()
     assert "AND key in (PROJ-1) ORDER BY" in jira.ultima_jql
+
+
+def linha_gravada(banco):
+    [linha] = banco.con.execute("SELECT * FROM revisoes").fetchall()
+    return {nome: linha[nome] for nome in ("chave", "data_transicao", "resultado", "branch", "commit_revisado",
+                                           "merge_base", "modo", "saida_json", "custo_usd", "passos")}
+
+
+def linha_esperada(repo, resultado, branch=None, **campos):
+    preparada = {"branch": branch, "commit_revisado": repo.head(branch) if branch else None,
+                 "merge_base": repo.head("master") if branch else None, "modo": "completa" if branch else None}
+    return {"chave": "PROJ-1", "data_transicao": D1, "resultado": resultado, "saida_json": None, "custo_usd": 0.0,
+            "passos": 0, **preparada, **campos}
+
+
+def test_sem_branch_grava_a_linha_sem_preparo_e_comenta_o_texto_inteiro(cenario):
+    repo, jira, banco, _ = cenario
+    jira.busca = ["PROJ-2"]
+    jira.historicos["PROJ-2"] = historico(D1)
+    ciclo(cenario, RevisarFalso(resultado_ok())).executar()
+    assert textos_dos_comentarios(jira) == [
+        "Revisão IA\nRevisão não rodou: branch não encontrada (feature/, bugfix/ ou hotfix/PROJ-2)."]
+    assert linha_gravada(banco) == linha_esperada(repo, "sem_branch", chave="PROJ-2")
+
+
+def test_branch_ambigua_grava_a_linha_sem_preparo_e_comenta_o_texto_inteiro(cenario):
+    repo, jira, banco, _ = cenario
+    repo.branch("hotfix/PROJ-1")
+    repo.escrever("src/C.java", "class C {}\n")
+    repo.commit("outra", data="2020-01-01T00:00:00")
+    repo.master()
+    ciclo(cenario, RevisarFalso(resultado_ok()), sombra=True).executar()
+    assert textos_dos_comentarios(jira) == [
+        "[revisão IA – teste]\nRevisão não rodou: mais de uma branch aberta com a chave do chamado (feature/PROJ-1, "
+        "hotfix/PROJ-1). Deixe só uma (apague ou mescle as outras) e mova o chamado de novo para teste."]
+    assert linha_gravada(banco) == linha_esperada(repo, "branch_ambigua")
+
+
+def so_com_lock(repo):
+    repo.ir("feature/PROJ-1")
+    (repo.origem / "src/B.java").unlink()
+    repo.escrever("package-lock.json", "{}\n")
+    repo.corrigir_ultimo_commit()
+    repo.master()
+
+
+def test_diff_vazio_grava_a_linha_com_o_preparo_e_comenta_o_texto_inteiro(cenario):
+    repo, jira, banco, _ = cenario
+    so_com_lock(repo)
+    ciclo(cenario, RevisarFalso(resultado_ok())).executar()
+    assert textos_dos_comentarios(jira) == [
+        "Revisão IA\nRevisão não rodou: diff vazio. O diff só tinha arquivos que não entram na revisão: "
+        "package-lock.json."]
+    assert linha_gravada(banco) == linha_esperada(repo, "diff_vazio", "feature/PROJ-1")
+
+
+def test_teto_de_passos_grava_as_metricas_e_comenta_o_texto_inteiro(cenario):
+    repo, jira, banco, _ = cenario
+    ciclo(cenario, RevisarFalso(TetoPassos(Metricas(passos=40, custo_usd=2.0)))).executar()
+    assert textos_dos_comentarios(jira) == [
+        "Revisão IA\nRevisão não concluiu: teto de passos atingido (40 passos, custo equivalente US$ 2.00)."]
+    assert linha_gravada(banco) == linha_esperada(repo, "teto_passos", "feature/PROJ-1", custo_usd=2.0, passos=40)
+
+
+def test_falha_do_agente_grava_as_metricas_comenta_e_registra_o_motivo_no_log(cenario, caplog):
+    repo, jira, banco, _ = cenario
+    ciclo(cenario, RevisarFalso(FalhaRevisao("código 1: quebrou", Metricas(passos=3, custo_usd=0.5)))).executar()
+    assert textos_dos_comentarios(jira) == [
+        "Revisão IA\nRevisão falhou: o agente não devolveu um resultado válido em 3 tentativas. O chamado segue sem "
+        "revisão."]
+    assert linha_gravada(banco) == linha_esperada(repo, "falha", "feature/PROJ-1", custo_usd=0.5, passos=3)
+    assert "revisão de PROJ-1 falhou: código 1: quebrou" in caplog.messages
+
+
+def test_erro_repetido_grava_a_linha_sem_preparo(cenario):
+    repo, _, banco, _ = cenario
+    executor = ciclo(cenario, RevisarFalso(RuntimeError("quebrou")))
+    for _ in range(3):
+        with pytest.raises(RuntimeError):
+            executor.executar()
+    assert linha_gravada(banco) == linha_esperada(repo, "erro_repetido")
+
+
+def test_revisao_grava_a_soma_das_metricas_e_a_saida_da_verificacao(cenario):
+    repo, _, banco, _ = cenario
+    verificada = saida_revisao(resumo="verificada")
+    verificar = VerificarFalso(ResultadoVerificacao(verificada, Metricas(custo_usd=0.25, passos=2), "ok"))
+    ciclo(cenario, RevisarFalso(resultado_ok()), verificar=verificar).executar()
+    linha = linha_gravada(banco)
+    assert json.loads(linha.pop("saida_json")) == verificada.para_dict()
+    esperada = linha_esperada(repo, "ok", "feature/PROJ-1", custo_usd=0.75, passos=10)
+    esperada.pop("saida_json")
+    assert linha == esperada
+
+
+def test_comentario_leva_as_branches_ignoradas_e_os_arquivos_fora_do_corte(cenario):
+    repo, jira, _, _ = cenario
+    repo.branch("bugfix/PROJ-1")
+    repo.escrever("src/V.java", "class V {}\n")
+    repo.commit("velha")
+    repo.master()
+    repo.mesclar("bugfix/PROJ-1")
+    repo.ir("feature/PROJ-1")
+    repo.escrever("src/Z.java", "x" * 300_001)
+    repo.commit("grande")
+    repo.master()
+    ciclo(cenario, RevisarFalso(resultado_ok())).executar()
+    texto = textos_dos_comentarios(jira)[0]
+    assert "bugfix/PROJ-1" in texto and "1 arquivo(s)" in texto
+
+
+def test_duas_falhas_locais_no_ciclo_relancam_a_primeira(cenario):
+    _, jira, banco, _ = cenario
+    dois_chamados(cenario)
+
+    def chamado(chave):
+        raise RuntimeError(f"quebrou {chave}")
+
+    jira.chamado = chamado
+    with pytest.raises(RuntimeError, match="^quebrou PROJ-1$"):
+        ciclo(cenario, RevisarFalso(resultado_ok())).executar()
+    assert (banco.tentativas("PROJ-1", D1), banco.tentativas("PROJ-2", D1)) == (1, 1)
+
+
+def test_orfaos_saem_antes_do_horario_de_inicio(cenario):
+    from datetime import datetime, timezone
+    eventos = []
+
+    def agora():
+        eventos.append("agora")
+        return datetime(2026, 12, 14, 13, 0, tzinfo=timezone.utc)
+
+    ciclo(cenario, RevisarFalso(resultado_ok()), agora=agora,
+          remover_orfaos=lambda: eventos.append("orfaos")).executar()
+    assert eventos == ["orfaos", "agora", "agora", "agora"]
+
+
+def test_bloqueio_que_nao_grava_vira_falha_local_e_segue_a_fila(cenario):
+    _, jira, banco, caminho = cenario
+    dois_chamados(cenario)
+    jira.publico = True
+    executor = ciclo_de_teste(config_teste(), banco, jira, cenario[0].git, RevisarFalso(resultado_ok()),
+                              VerificarFalso(), caminho_worktree=caminho, remover_orfaos=lambda: None,
+                              arquivo_bloqueio=caminho + ".nao-existe/BLOQUEADO")
+    with pytest.raises(FileNotFoundError):
+        executor.executar()
+    assert (banco.tentativas("PROJ-1", D1), banco.tentativas("PROJ-2", D1)) == (1, 1)
+
+
+@pytest.mark.parametrize("sombra, devolver, transicoes", [
+    (True, True, []), (False, False, []), (False, True, [("PROJ-1", "31")])])
+def test_grave_so_devolve_fora_da_sombra_e_com_a_devolucao_ligada(cenario, sombra, devolver, transicoes):
+    _, jira, _, _ = cenario
+    ciclo(cenario, RevisarFalso(resultado_ok(saida([achado("grave")]))), sombra=sombra, devolver=devolver).executar()
+    assert jira.transicionados == transicoes
+    assert textos_dos_comentarios(jira)[0].startswith("[revisão IA – teste]") is sombra
+
+
+def test_arquivo_de_segredo_nao_chega_ao_agente(cenario):
+    repo, _, _, caminho = cenario
+    repo.ir("feature/PROJ-1")
+    repo.escrever("config/app.properties", "senha=abc\n")
+    repo.commit("segredo")
+    repo.master()
+    presentes = []
+
+    class RevisarQueOlha(RevisarFalso):
+        def __call__(self, config, prompt, nome):
+            presentes.append(os.path.exists(os.path.join(caminho, "config/app.properties")))
+            return super().__call__(config, prompt, nome)
+
+    revisar = RevisarQueOlha(resultado_ok())
+    ciclo(cenario, revisar, arquivos_segredo=("config/*.properties",)).executar()
+    assert presentes == [False] and "senha=abc" not in revisar.prompts[0]
+
+
+def test_aviso_recusado_deixa_o_chamado_na_fila(cenario):
+    _, jira, banco, _ = cenario
+    jira.falhas_comentario = {0}
+    with pytest.raises(FalhaComentario):
+        ciclo(cenario, RevisarFalso(TetoPassos(Metricas()))).executar()
+    assert not banco.ja_revisado("PROJ-1", D1)
+
+
+def test_nomes_dos_containers_levam_a_chave_e_o_da_verificacao_deriva_do_da_revisao(cenario):
+    nomes = []
+
+    class RevisarQueAnota(RevisarFalso):
+        def __call__(self, config, prompt, nome):
+            nomes.append(nome)
+            return super().__call__(config, prompt, nome)
+
+    class VerificarQueAnota(VerificarFalso):
+        def __call__(self, config, chamado, preparo, saida, nome):
+            nomes.append(nome)
+            return super().__call__(config, chamado, preparo, saida, nome)
+
+    ciclo(cenario, RevisarQueAnota(resultado_ok()), verificar=VerificarQueAnota()).executar()
+    assert nomes[0].startswith("revisor-agente-proj-1-") and nomes[1] == f"{nomes[0]}-verificacao"

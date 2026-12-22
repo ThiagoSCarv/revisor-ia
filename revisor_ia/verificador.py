@@ -1,71 +1,53 @@
-import copy
+"""A verificação: outro agente tenta refutar os achados graves e médios da revisão."""
 from dataclasses import dataclass
 
+from .agente import AgenteDocker
+from .constantes import SituacaoVerificacao
+from .dominio import Achados, SaidaRevisao, Vereditos
+from .erros import FalhaRevisao, TetoPassos
 from .modelos import Chamado, Metricas
 from .preparador import Preparo
 from .prompt import montar_prompt_verificacao
-from .revisor import FalhaRevisao, TetoPassos, carregar_schema, executar_agente, executar_docker
-from .constantes import GRAVIDADES_VERIFICADAS, Gravidade, SituacaoVerificacao
-from .util import achados_de, rebaixado
+from .resposta import SchemaDaResposta
 
-SCHEMA_VERIFICACAO_COMPACTO, VALIDADOR_VERIFICACAO = carregar_schema("schema_verificacao.json")
+SCHEMA_VERIFICACAO = SchemaDaResposta("schema_verificacao.json")
 
 
-@dataclass
+@dataclass(frozen=True)
 class ResultadoVerificacao:
-    saida: dict
+    saida: SaidaRevisao
     metricas: Metricas
     situacao: str
     descartados: int = 0
     rebaixados: int = 0
 
 
-def _rebaixar_graves(saida: dict) -> dict:
-    achados = [rebaixado(a) if a["gravidade"] == Gravidade.GRAVE else a for a in saida["achados"]]
-    return {**saida, "achados": achados}
+class Verificador:
+    def __init__(self, agente: AgenteDocker):
+        self._agente = agente
+
+    def verificar(self, chamado: Chamado, preparo: Preparo, saida: SaidaRevisao, nome: str) -> ResultadoVerificacao:
+        achados = saida.achados
+        quantidade = len(achados.verificaveis())
+        if not quantidade:
+            return ResultadoVerificacao(saida, Metricas(), SituacaoVerificacao.NAO_RODOU)
+        prompt = montar_prompt_verificacao(chamado, preparo, achados.para_verificacao())
+        try:
+            estruturada, metricas = self._agente.rodar(prompt, nome, SCHEMA_VERIFICACAO)
+        except (FalhaRevisao, TetoPassos) as erro:
+            return _falhou(saida, erro.metricas)
+        return _julgada(saida, achados, Vereditos.de_verificacoes(estruturada["verificacoes"]), metricas, quantidade)
 
 
-def _falhou(saida: dict, metricas: Metricas) -> ResultadoVerificacao:
-    graves = len(achados_de(saida, Gravidade.GRAVE))
-    return ResultadoVerificacao(_rebaixar_graves(saida), metricas, SituacaoVerificacao.FALHOU, rebaixados=graves)
-
-
-def aplicar_vereditos(saida: dict, alvos: list[int], verificacoes: list[dict]) -> tuple[dict, int, int]:
-    vereditos = {}
-    for verificacao in verificacoes:
-        indice, veredito = verificacao["indice"], verificacao["veredito"]
-        vereditos[indice] = veredito if vereditos.get(indice, veredito) == veredito else "plausivel"
-    numero_de = {posicao: numero for numero, posicao in enumerate(alvos)}
-    achados, descartados, rebaixados = [], 0, 0
-    for posicao, achado in enumerate(saida["achados"]):
-        if posicao not in numero_de:
-            achados.append(achado)
-            continue
-        veredito = vereditos.get(numero_de[posicao], "plausivel")
-        if veredito == "refutado":
-            descartados += 1
-            continue
-        if veredito == "plausivel" and achado["gravidade"] == Gravidade.GRAVE:
-            achado = rebaixado(achado)
-            rebaixados += 1
-        achados.append(achado)
-    return {**saida, "achados": achados}, descartados, rebaixados
-
-
-def verificar(config, chamado: Chamado, preparo: Preparo, saida: dict, nome: str,
-              executar=executar_docker) -> ResultadoVerificacao:
-    saida = copy.deepcopy(saida)
-    alvos = [posicao for posicao, a in enumerate(saida["achados"]) if a["gravidade"] in GRAVIDADES_VERIFICADAS]
-    if not alvos:
-        return ResultadoVerificacao(saida, Metricas(), SituacaoVerificacao.NAO_RODOU)
-    prompt = montar_prompt_verificacao(chamado, preparo,
-                                       [(numero, saida["achados"][posicao]) for numero, posicao in enumerate(alvos)])
-    try:
-        estruturada, metricas = executar_agente(config, prompt, nome, SCHEMA_VERIFICACAO_COMPACTO,
-                                                VALIDADOR_VERIFICACAO, executar)
-    except (FalhaRevisao, TetoPassos) as erro:
-        return _falhou(saida, erro.metricas)
-    if any(v["indice"] not in range(len(alvos)) for v in estruturada["verificacoes"]):
+def _julgada(saida: SaidaRevisao, achados: Achados, vereditos: Vereditos, metricas: Metricas,
+             quantidade: int) -> ResultadoVerificacao:
+    if not vereditos.todos_no_intervalo(quantidade):
         return _falhou(saida, metricas)
-    nova, descartados, rebaixados = aplicar_vereditos(saida, alvos, estruturada["verificacoes"])
-    return ResultadoVerificacao(nova, metricas, SituacaoVerificacao.OK, descartados, rebaixados)
+    desfecho = achados.aplicar(vereditos)
+    return ResultadoVerificacao(saida.com_achados(desfecho.achados), metricas, SituacaoVerificacao.OK,
+                                desfecho.descartados, desfecho.rebaixados)
+
+
+def _falhou(saida: SaidaRevisao, metricas: Metricas) -> ResultadoVerificacao:
+    return ResultadoVerificacao(saida.com_graves_rebaixados(), metricas, SituacaoVerificacao.FALHOU,
+                                rebaixados=saida.quantidade_de_graves())

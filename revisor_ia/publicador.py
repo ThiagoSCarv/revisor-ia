@@ -1,352 +1,58 @@
-import base64
-import json
-import math
-import re
-import urllib.parse
-from contextlib import contextmanager
-from dataclasses import dataclass, field
+"""Publicação da revisão no chamado: confere as credenciais, anexa, comenta e devolve."""
+from dataclasses import replace
 
-from .config import LIMITE_COMENTARIO_JSON, STATUS_DEVOLUCAO, Configuracao
-from .jira import ErroJira
-from .modelos import Metricas
-from .util import achados_de, commit_curto
-from .constantes import Gravidade, Modo, Resultado, SituacaoVerificacao
+from .anexo import AnexoMarkdown
+from .canal import CanalJira
+from .comentario import ComentarioAdf, comentario_aviso
+from .config import STATUS_DEVOLUCAO, Configuracao
+from .constantes import Resultado
+from .contexto import Contexto
+from .credenciais import ConferenciaDeCredenciais
+from .dominio import ChaveChamado, SaidaRevisao
+from .erros import ComentarioPublico, ErroJira, FalhaComentario, TransicaoInexistente
 
-PREFIXO = "Revisão IA"
-PREFIXO_SOMBRA = "[revisão IA – teste]"
 MSG_CREDENCIAL = ("Revisão descartada: a saída do agente continha o {nome}. Responsável pelo revisor: revogue esse "
                   "token e gere outro.")
 MSG_DEVOLUCAO_FALHOU = f"Não consegui devolver o chamado para {STATUS_DEVOLUCAO}: devolva à mão."
-MSG_VERIFICACAO_FALHOU = ("A verificação dos achados não rodou: os graves foram rebaixados para médio e o chamado não "
-                          "foi devolvido.")
-TAMANHO_MINIMO_CREDENCIAL = 8
-TAMANHO_MINIMO_MIOLO = 8
-AVISO_CORTE = "Atenção: comentário cortado pelo limite do Jira: "
-AVISO_CORTE_LISTAS = AVISO_CORTE + "itens de regressão, falta do chamado e fora do escopo foram omitidos."
-AVISO_CORTE_MINIMO = AVISO_CORTE + "só o resultado foi mantido."
-GRAVIDADES_DO_ANEXO = ((Gravidade.GRAVE, "Achados graves"), (Gravidade.MEDIO, "Achados médios"),
-                       (Gravidade.BAIXO, "Achados baixos"))
 
 
-class FalhaComentario(Exception):
-    pass
+class PublicacaoRevisao:
+    def __init__(self, jira, config: Configuracao):
+        self._jira = jira
+        self._config = config
+
+    def publicar(self, contexto: Contexto, saida: SaidaRevisao) -> Resultado:
+        canal = CanalJira(self._jira, ChaveChamado(contexto.chave))
+        conferencia = ConferenciaDeCredenciais(self._config.para_credenciais())
+        vazada = conferencia.vazada_em(saida.para_dict())
+        if vazada:
+            canal.comentar(comentario_aviso(contexto.sombra, MSG_CREDENCIAL.format(nome=vazada)))
+            return Resultado.CREDENCIAL
+        devolve = saida.tem_grave() and self._config.devolver and not contexto.sombra
+        return _publicada(canal, replace(contexto, devolve=devolve), saida)
 
 
-class ComentarioPublico(Exception):
-    def __init__(self, mensagem: str, resultado: str | None = None):
-        super().__init__(mensagem)
-        self.resultado = resultado
+def _publicada(canal: CanalJira, contexto: Contexto, saida: SaidaRevisao) -> Resultado:
+    AnexoMarkdown(contexto, saida.achados).anexar_em(canal)
+    canal.comentar(ComentarioAdf(contexto, saida).documento())
+    if contexto.devolve:
+        return _devolvida(canal, contexto.sombra)
+    return Resultado.GRAVE_SEM_DEVOLUCAO if saida.tem_grave() else Resultado.OK
 
 
-class TransicaoInexistente(Exception):
-    pass
-
-
-@dataclass
-class Contexto:
-    chave: str
-    sombra: bool
-    modo: str = Modo.COMPLETA
-    base_incremento: str | None = None
-    commit: str = ""
-    branch: str = ""
-    ignoradas: list[str] = field(default_factory=list)
-    metricas: Metricas = field(default_factory=Metricas)
-    arquivos_fora: int = 0
-    sem_mudanca: bool = False
-    verificacao: str = SituacaoVerificacao.NAO_RODOU
-    descartados: int = 0
-    rebaixados: int = 0
-
-
-def _texto(conteudo: str, negrito: bool = False) -> dict:
-    no = {"type": "text", "text": conteudo}
-    if negrito:
-        no["marks"] = [{"type": "strong"}]
-    return no
-
-
-def _paragrafo(*nos: dict) -> dict:
-    return {"type": "paragraph", "content": [no for no in nos if no.get("text")]}
-
-
-def _titulo(conteudo: str, nivel: int = 3) -> dict:
-    return {"type": "heading", "attrs": {"level": nivel}, "content": [_texto(conteudo)]}
-
-
-def _lista(itens: list[dict], ordenada: bool = False) -> dict:
-    return {"type": "orderedList" if ordenada else "bulletList",
-            "content": [{"type": "listItem", "content": [item]} for item in itens]}
-
-
-def _documento(blocos: list[dict]) -> dict:
-    return {"type": "doc", "version": 1, "content": blocos}
-
-
-def _prefixo(sombra: bool) -> str:
-    return PREFIXO_SOMBRA if sombra else PREFIXO
-
-
-def _cabecalho(ctx: Contexto) -> str:
-    if ctx.modo == Modo.INCREMENTAL:
-        return f"{_prefixo(ctx.sombra)} · revisão incremental desde {commit_curto(ctx.base_incremento)}"
-    return f"{_prefixo(ctx.sombra)} · revisão completa"
-
-
-def nome_do_anexo(ctx: Contexto) -> str:
-    if ctx.commit:
-        return f"revisao-ia-{ctx.chave}-{commit_curto(ctx.commit)}.md"
-    return f"revisao-ia-{ctx.chave}.md"
-
-
-def _achado_md(achado: dict) -> str:
-    local = f"{achado['arquivo']}:{achado['linha']}" if achado["arquivo"] else "sem arquivo"
-    linhas = [f"- **{local}** — {achado['problema']}"]
-    if achado["cenario"].strip():
-        linhas.append(f"  - Cenário: {achado['cenario']}")
-    if achado["sugestao"].strip():
-        linhas.append(f"  - Sugestão: {achado['sugestao']}")
-    return "\n".join(linhas)
-
-
-def montar_anexo(ctx: Contexto, saida: dict) -> str | None:
-    if not saida["achados"]:
-        return None
-    partes = [f"# {_cabecalho(ctx)} — {ctx.chave}", f"Branch revisada: {ctx.branch}"]
-    if ctx.commit:
-        partes[-1] += f" · commit {commit_curto(ctx.commit)}"
-    for gravidade, titulo in GRAVIDADES_DO_ANEXO:
-        achados = achados_de(saida, gravidade)
-        if achados:
-            partes += [f"## {titulo}", "\n".join(_achado_md(a) for a in achados)]
-    return "\n\n".join(partes) + "\n"
-
-
-def _passo_qa(item: dict) -> dict:
-    return _paragrafo(_texto(item["tela"], negrito=True),
-                      _texto(f" — {'; '.join(item['passos'])}. Esperado: {item['esperado']}"))
-
-
-def _situacao_devolucao(ctx: Contexto, devolve: bool) -> str:
-    if devolve:
-        return f"O chamado será devolvido para {STATUS_DEVOLUCAO}."
-    if ctx.sombra:
-        return "Modo sombra: o chamado não foi devolvido."
-    return "Devolução automática desligada: o chamado não foi devolvido."
-
-
-def _blocos_do_anexo(ctx, saida, graves, devolve) -> list[dict]:
-    blocos = []
-    if saida["achados"]:
-        contagem = {gravidade: len(achados_de(saida, gravidade)) for gravidade, _ in GRAVIDADES_DO_ANEXO}
-        blocos.append(_paragrafo(_texto(f"Achados técnicos ({contagem[Gravidade.GRAVE]} grave(s), "
-                                        f"{contagem[Gravidade.MEDIO]} médio(s), {contagem[Gravidade.BAIXO]} baixo(s)) "
-                                        "no anexo "),
-                                 _texto(nome_do_anexo(ctx), negrito=True), _texto(".")))
-    if graves:
-        blocos.append(_paragrafo(_texto(_situacao_devolucao(ctx, devolve), negrito=True)))
-    return blocos
-
-
-def _blocos_do_cabecalho(ctx, saida, graves, avisos) -> list[dict]:
-    m = ctx.metricas
-    resultado = f"Resultado: {len(graves)} achado(s) grave(s)" if graves else "Resultado: sem achado grave"
-    branch = f"Branch revisada: {ctx.branch}"
-    if ctx.ignoradas:
-        branch += f" (ignoradas: {', '.join(ctx.ignoradas)})"
-    blocos = [
-        _titulo(_cabecalho(ctx)),
-        _paragrafo(_texto(resultado, negrito=True)),
-        _paragrafo(_texto(branch)),
-        _paragrafo(_texto(f"Tokens: {m.tokens_entrada} de entrada, {m.tokens_saida} de saída, {m.cache_leitura} "
-                          f"lidos do cache · custo equivalente US$ {m.custo_usd:.2f} · {m.passos} passos")),
-    ]
-    if ctx.sem_mudanca:
-        blocos.append(_paragrafo(_texto("Nada mudou desde a revisão anterior: o resultado dela se repete.")))
-    if ctx.arquivos_fora:
-        blocos.append(_paragrafo(_texto(f"O diff passou do limite e foi cortado: {ctx.arquivos_fora} arquivo(s) "
-                                        "ficaram fora do diff enviado e foram lidos sob demanda.")))
-    if ctx.verificacao == SituacaoVerificacao.FALHOU:
-        blocos.append(_paragrafo(_texto(MSG_VERIFICACAO_FALHOU)))
-    elif ctx.verificacao == SituacaoVerificacao.OK and (ctx.descartados or ctx.rebaixados):
-        blocos.append(_paragrafo(_texto(f"Verificação: {ctx.descartados} achado(s) descartado(s) e {ctx.rebaixados} "
-                                        "grave(s) rebaixado(s) para médio.")))
-    blocos += [_paragrafo(_texto(aviso)) for aviso in avisos]
-    blocos.append(_paragrafo(_texto("Atende ao chamado:", negrito=True),
-                             _texto(" sim" if saida["atende_chamado"] else " não")))
-    return blocos
-
-
-def _lista_com_titulo(titulo: str, itens: list[str]) -> list[dict]:
-    if not itens:
-        return []
-    return [_titulo(titulo, 4), _lista([_paragrafo(_texto(item)) for item in itens])]
-
-
-def _blocos_do_chamado(saida) -> list[dict]:
-    return (_lista_com_titulo("Falta do chamado", saida["faltando"])
-            + _lista_com_titulo("Fora do escopo", saida["fora_do_escopo"])
-            + [_paragrafo(_texto(saida["resumo"]))])
-
-
-def _blocos_de_qa(roteiro, roteiro_omitido, regressao) -> list[dict]:
-    blocos = []
-    if roteiro:
-        blocos += [_titulo("Roteiro de QA", 4), _lista([_passo_qa(item) for item in roteiro], ordenada=True)]
-    if roteiro_omitido:
-        blocos.append(_paragrafo(_texto(f"{roteiro_omitido} passo(s) do roteiro omitido(s) pelo limite do "
-                                        "comentário.")))
-    return blocos + _lista_com_titulo("Regressão", regressao)
-
-
-def _blocos(ctx, saida, graves, roteiro, roteiro_omitido, devolve, avisos=(), minimo=False) -> list[dict]:
-    blocos = _blocos_do_cabecalho(ctx, saida, graves, avisos)
-    if not minimo:
-        blocos += _blocos_do_chamado(saida)
-    blocos += _blocos_do_anexo(ctx, saida, graves, devolve)
-    if not graves and not minimo:
-        blocos += _blocos_de_qa(roteiro, roteiro_omitido, saida["regressao"])
-    return blocos
-
-
-def _tamanho_json(documento: dict) -> int:
-    return len(json.dumps(documento, ensure_ascii=False))
-
-
-def _maior_que_cabe(maximo: int, cabe) -> int:
-    menor, maior = 0, maximo
-    while menor < maior:
-        meio = (menor + maior + 1) // 2
-        if cabe(meio):
-            menor = meio
-        else:
-            maior = meio - 1
-    return menor
-
-
-def montar_comentario(ctx: Contexto, saida: dict, devolve: bool, limite: int = LIMITE_COMENTARIO_JSON) -> dict:
-    graves = achados_de(saida, Gravidade.GRAVE)
-    roteiro = [] if graves else saida["roteiro_qa"]
-
-    def documento(corrente, n_roteiro, avisos=(), minimo=False):
-        return _documento(_blocos(ctx, corrente, graves, roteiro[:n_roteiro], len(roteiro) - n_roteiro, devolve,
-                                  avisos, minimo))
-
-    def cabe(candidato):
-        return _tamanho_json(candidato) <= limite
-
-    n_roteiro = _maior_que_cabe(len(roteiro), lambda k: cabe(documento(saida, k)))
-    if cabe(documento(saida, n_roteiro)):
-        return documento(saida, n_roteiro)
-    corrente = saida
-    for campo in ("regressao", "faltando", "fora_do_escopo"):
-        itens = corrente[campo]
-        manter = _maior_que_cabe(len(itens), lambda k: cabe(documento({**corrente, campo: itens[:k]}, 0,
-                                                                      (AVISO_CORTE_LISTAS,))))
-        corrente = {**corrente, campo: itens[:manter]}
-        if cabe(documento(corrente, 0, (AVISO_CORTE_LISTAS,))):
-            return documento(corrente, 0, (AVISO_CORTE_LISTAS,))
-    return documento(corrente, 0, (AVISO_CORTE_MINIMO,), minimo=True)
-
-
-def comentario_aviso(sombra: bool, mensagem: str) -> dict:
-    return _documento([_titulo(_prefixo(sombra)), _paragrafo(_texto(mensagem))])
-
-
-def _textos(valor):
-    if isinstance(valor, str):
-        yield valor
-    elif isinstance(valor, dict):
-        for item in valor.values():
-            yield from _textos(item)
-    elif isinstance(valor, list):
-        for item in valor:
-            yield from _textos(item)
-
-
-def _variantes_da_credencial(valor: str) -> set[str]:
-    bruto = valor.encode("utf-8")
-    variantes = {valor, urllib.parse.quote(valor, safe=""), bruto.hex(), bruto.hex().upper()}
-    for codificar in (base64.b64encode, base64.urlsafe_b64encode):
-        variantes.add(codificar(bruto).decode("ascii").rstrip("="))
-        for deslocamento in (0, 1, 2):
-            codificado = codificar(b"\0" * deslocamento + bruto).decode("ascii").rstrip("=")
-            miolo = codificado[math.ceil(4 * deslocamento / 3):-3]
-            if len(miolo) >= TAMANHO_MINIMO_MIOLO:
-                variantes.add(miolo)
-    return variantes
-
-
-def credencial_vazada(saida: dict, credenciais: dict[str, str]) -> str | None:
-    texto = "\n".join(_textos(saida))
-    compacto = re.sub(r"\s", "", texto)
-    for nome, valor in credenciais.items():
-        if len(valor) < TAMANHO_MINIMO_CREDENCIAL:
-            continue
-        if any(variante in texto or variante in compacto for variante in _variantes_da_credencial(valor)):
-            return nome
-    return None
-
-
-@contextmanager
-def _recusa_vira_falha_comentario():
+def _devolvida(canal: CanalJira, sombra: bool) -> Resultado:
     try:
-        yield
-    except ErroJira as erro:
-        if erro.indisponivel:
-            raise
-        raise FalhaComentario(str(erro)) from erro
-
-
-def comentar(jira, chave: str, adf: dict) -> None:
-    with _recusa_vira_falha_comentario():
-        interno = jira.service_desk(chave.split("-")[0])
-        resposta = jira.comentar(chave, adf, interno) or {}
-    if interno and resposta.get("jsdPublic") is True:
-        try:
-            jira.excluir_comentario(chave, resposta["id"])
-        except ErroJira as erro:
-            raise ComentarioPublico(f"o Jira gravou o comentário {resposta['id']} como público e a exclusão falhou "
-                                    f"({erro.status}): exclua à mão") from None
-        raise ComentarioPublico("o Jira gravou o comentário como público; ele foi excluído")
-
-
-def anexar(jira, chave: str, nome: str, conteudo: str) -> None:
-    with _recusa_vira_falha_comentario():
-        jira.anexar(chave, nome, conteudo)
-
-
-def devolver(jira, chave: str) -> None:
-    for transicao in jira.transicoes(chave):
-        if ((transicao.get("to") or {}).get("name") or "").casefold() == STATUS_DEVOLUCAO.casefold():
-            jira.transicionar(chave, transicao["id"])
-            return
-    raise TransicaoInexistente(f"{chave} não tem transição para {STATUS_DEVOLUCAO}")
-
-
-def publicar_revisao(jira, config: Configuracao, ctx: Contexto, saida: dict) -> str:
-    vazada = credencial_vazada(saida, config.credenciais())
-    if vazada:
-        comentar(jira, ctx.chave, comentario_aviso(ctx.sombra, MSG_CREDENCIAL.format(nome=vazada)))
-        return Resultado.CREDENCIAL
-    tem_grave = bool(achados_de(saida, Gravidade.GRAVE))
-    devolve = tem_grave and config.devolver and not ctx.sombra
-    conteudo = montar_anexo(ctx, saida)
-    if conteudo:
-        anexar(jira, ctx.chave, nome_do_anexo(ctx), conteudo)
-    comentar(jira, ctx.chave, montar_comentario(ctx, saida, devolve))
-    if not tem_grave:
-        return Resultado.OK
-    if not devolve:
-        return Resultado.GRAVE_SEM_DEVOLUCAO
-    try:
-        devolver(jira, ctx.chave)
-        return Resultado.DEVOLVIDO
+        canal.devolver()
     except (ErroJira, TransicaoInexistente):
-        try:
-            comentar(jira, ctx.chave, comentario_aviso(ctx.sombra, MSG_DEVOLUCAO_FALHOU))
-        except (FalhaComentario, ErroJira):
-            pass
-        except ComentarioPublico as erro:
-            raise ComentarioPublico(str(erro), Resultado.DEVOLUCAO_FALHOU) from None
+        _pedir_devolucao_a_mao(canal, sombra)
         return Resultado.DEVOLUCAO_FALHOU
+    return Resultado.DEVOLVIDO
+
+
+def _pedir_devolucao_a_mao(canal: CanalJira, sombra: bool) -> None:
+    try:
+        canal.comentar(comentario_aviso(sombra, MSG_DEVOLUCAO_FALHOU))
+    except ComentarioPublico as erro:
+        raise ComentarioPublico(str(erro), Resultado.DEVOLUCAO_FALHOU) from None
+    except (FalhaComentario, ErroJira):
+        return

@@ -1,6 +1,7 @@
 from dataclasses import replace
 
 from revisor_ia.config import Configuracao
+from revisor_ia.dominio import SaidaRevisao
 
 CONFIG_PADRAO = Configuracao(
     ativo=True, devolver=True, sombra=False,
@@ -34,8 +35,24 @@ def saida(achados=(), roteiro=None, regressao=None, atende=True, resumo="Resumo 
     }
 
 
-from revisor_ia.jira import ErroJira, adf_para_texto
+def saida_revisao(*args, **campos):
+    return SaidaRevisao.de_dict(saida(*args, **campos))
+
+
+from revisor_ia.adf import adf_para_texto
+from revisor_ia.comentario import ComentarioAdf
+from revisor_ia.config import LIMITE_COMENTARIO_JSON
+from revisor_ia.erros import erro_do_jira
 from revisor_ia.modelos import Chamado
+from revisor_ia.publicador import PublicacaoRevisao
+
+
+def publicar_revisao(jira, config, contexto, resposta):
+    return PublicacaoRevisao(jira, config).publicar(contexto, SaidaRevisao.de_dict(resposta))
+
+
+def montar_comentario(contexto, resposta, devolve, limite=LIMITE_COMENTARIO_JSON):
+    return ComentarioAdf(replace(contexto, devolve=devolve), SaidaRevisao.de_dict(resposta)).documento(limite)
 
 
 def historico(*datas, status="Para lançar em teste"):
@@ -69,7 +86,7 @@ class FakeJira:
 
     def buscar(self, jql, campos):
         if self.erro_busca:
-            raise ErroJira(503, "Jira fora do ar")
+            raise erro_do_jira(503, "Jira fora do ar")
         self.ultima_jql = jql
         return [{"key": chave} for chave in self.busca]
 
@@ -87,7 +104,7 @@ class FakeJira:
         self.chamadas_comentar += 1
         self.internos.append(interno)
         if indice in self.falhas_comentario:
-            raise ErroJira(self.status_falha_comentario, "comentário interno recusado")
+            raise erro_do_jira(self.status_falha_comentario, "comentário interno recusado")
         self.comentarios.append((chave, adf))
         self.eventos.append("comentario")
         return {"id": str(indice), "jsdPublic": self.publico}
@@ -97,7 +114,7 @@ class FakeJira:
 
     def anexar(self, chave, nome, conteudo):
         if self.falha_anexo is not None:
-            raise ErroJira(self.falha_anexo, "anexo recusado")
+            raise erro_do_jira(self.falha_anexo, "anexo recusado")
         self.anexos.append((chave, nome, conteudo))
         self.eventos.append("anexo")
         return [{"id": "900", "filename": nome}]
@@ -107,7 +124,7 @@ class FakeJira:
 
     def transicionar(self, chave, id_transicao):
         if self.erro_transicao:
-            raise ErroJira(400, "transição recusada")
+            raise erro_do_jira(400, "transição recusada")
         self.transicionados.append((chave, id_transicao))
 
 
@@ -117,7 +134,8 @@ from pathlib import Path
 
 import pytest
 
-from revisor_ia.preparador import Git
+from revisor_ia.git import Git
+from revisor_ia.preparador import Preparador
 
 
 @pytest.fixture(autouse=True)
@@ -187,6 +205,26 @@ class RepoTeste:
         return self.git("rev-parse", f"origin/{nome}").strip()
 
 
+def com_branch(tmp_path, nome, arquivos, data=None):
+    repo = RepoTeste(tmp_path)
+    repo.branch(nome)
+    for caminho, texto in arquivos.items():
+        repo.escrever(caminho, texto)
+    repo.commit(nome, data=data)
+    repo.master()
+    repo.buscar()
+    return repo
+
+
+def branch_revisada(tmp_path, chave="PROJ-20"):
+    repo = RepoTeste(tmp_path)
+    repo.branch(f"feature/{chave}")
+    repo.escrever("src/B.java", "class B {}\n")
+    repo.commit("b")
+    repo.buscar()
+    return repo, Preparador(repo.git).preparar(chave, None)
+
+
 import json
 
 
@@ -240,3 +278,59 @@ class VerificarFalso:
         if isinstance(self.resultado, Exception):
             raise self.resultado
         return self.resultado or ResultadoVerificacao(saida, Metricas(custo_usd=0.25), "ok")
+
+
+from revisor_ia.avaliacoes import Avaliacoes
+from revisor_ia.composicao import Adaptadores, montar_ciclo
+from revisor_ia.esquema import abrir
+from revisor_ia.historico import HistoricoDeCiclos
+from revisor_ia.limites import LimitesDeUso
+from revisor_ia.resumo import ResumoDoMes
+from revisor_ia.revisoes import Revisoes
+from revisor_ia.tentativas import TentativasDoChamado
+
+
+class Banco:
+    """Os donos das tabelas num objeto só, para o teste preparar e conferir o banco."""
+
+    def __init__(self, caminho):
+        self.con = abrir(caminho)
+        self.historico = HistoricoDeCiclos(self.con)
+        self.revisoes = Revisoes(self.con)
+        self.avaliacoes = Avaliacoes(self.con)
+        self.ultimo_ciclo_ok = self.historico.ultimo_ok
+        self.inicio_da_janela = self.historico.inicio_da_janela
+        self.registrar_ciclo = self.historico.registrar
+        self.ja_revisado = self.revisoes.ja_feita
+        self.ultima_revisao_base = self.revisoes.ultima_base
+        self.registrar_revisao = self.revisoes.registrar
+        self.registrar_limite = LimitesDeUso(self.con).registrar
+        self.contar_tentativa = TentativasDoChamado(self.con).contar
+        self.tentativas = TentativasDoChamado(self.con).quantidade
+        self.registrar_avaliacao = self.avaliacoes.registrar
+        self.graves = self.avaliacoes.graves
+
+    def resumo_mes(self, ano_mes):
+        return ResumoDoMes(self.con, ano_mes).para_dict()
+
+
+class AgentePorFuncao:
+    """Põe os dublês, que são funções com a configuração na frente, no lugar do revisor e do verificador."""
+
+    def __init__(self, config, funcao):
+        self.config = config
+        self.funcao = funcao
+
+    def revisar(self, *argumentos):
+        return self.funcao(self.config, *argumentos)
+
+    verificar = revisar
+
+
+def adaptadores_de_teste(config, banco, jira, git, revisar, verificar, **trocas):
+    return Adaptadores(conexao=banco.con, jira=jira, git=git, revisor=AgentePorFuncao(config, revisar),
+                       verificador=AgentePorFuncao(config, verificar), **trocas)
+
+
+def ciclo_de_teste(config, *dubles, **trocas):
+    return montar_ciclo(config, adaptadores_de_teste(config, *dubles, **trocas))

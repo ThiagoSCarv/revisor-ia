@@ -27,6 +27,8 @@ MODULOS_MIGRADOS = (
     "revisor_ia/conexao.py",
     "revisor_ia/jira.py",
     "revisor_ia/credenciais.py",
+    "revisor_ia/contexto.py",
+    "revisor_ia/anexo.py",
 )
 
 

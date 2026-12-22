@@ -1,6 +1,6 @@
 import pytest
 
-from revisor_ia.config import Configuracao, ConfiguracaoInvalida, carregar
+from revisor_ia.config import Configuracao, ConfiguracaoInvalida, carregar, exigir_credenciais
 
 
 def test_ausente_vale_o_mais_seguro():
@@ -26,7 +26,7 @@ def test_chave_da_api_definida_e_recusada():
 
 def test_exigir_credenciais_lista_o_que_falta():
     with pytest.raises(ConfiguracaoInvalida, match="CLAUDE_CODE_OAUTH_TOKEN"):
-        carregar({"REVISOR_ATIVO": "true"}).exigir_credenciais()
+        exigir_credenciais(carregar({"REVISOR_ATIVO": "true"}))
 
 
 def test_effort_e_max_turns_invalidos_usam_o_padrao():
@@ -36,7 +36,7 @@ def test_effort_e_max_turns_invalidos_usam_o_padrao():
 
 def test_credenciais_tem_os_tres_tokens():
     config = carregar({"CLAUDE_CODE_OAUTH_TOKEN": "a", "REVISOR_JIRA_TOKEN": "b", "REVISOR_BITBUCKET_TOKEN": "c"})
-    assert config.credenciais() == {
+    assert config.para_credenciais() == {
         "token OAuth do Claude": "a",
         "token do Jira": "b",
         "token do Bitbucket": "c",
@@ -72,8 +72,8 @@ def test_exigir_credenciais_pede_o_projeto():
     base = {"CLAUDE_CODE_OAUTH_TOKEN": "a", "REVISOR_JIRA_URL": "u", "REVISOR_JIRA_EMAIL": "e",
             "REVISOR_JIRA_TOKEN": "b", "REVISOR_BITBUCKET_TOKEN": "c", "REVISOR_REPO_URL": "r"}
     with pytest.raises(ConfiguracaoInvalida, match="REVISOR_PROJETO"):
-        carregar({"REVISOR_ATIVO": "true", **base}).exigir_credenciais()
-    carregar({"REVISOR_ATIVO": "true", "REVISOR_PROJETO": "proj", **base}).exigir_credenciais()
+        exigir_credenciais(carregar({"REVISOR_ATIVO": "true", **base}))
+    exigir_credenciais(carregar({"REVISOR_ATIVO": "true", "REVISOR_PROJETO": "proj", **base}))
 
 
 def test_projeto_vira_maiusculo_e_recusa_o_que_nao_e_chave_de_projeto():
@@ -124,7 +124,7 @@ def test_sem_argumento_le_as_variaveis_do_processo(monkeypatch):
 
 def test_exigir_credenciais_lista_todas_na_ordem():
     with pytest.raises(ConfiguracaoInvalida) as erro:
-        carregar({}).exigir_credenciais()
+        exigir_credenciais(carregar({}))
     assert str(erro.value) == (
         "Falta no arquivo de ambiente: CLAUDE_CODE_OAUTH_TOKEN, REVISOR_JIRA_URL, REVISOR_JIRA_EMAIL, "
         "REVISOR_JIRA_TOKEN, REVISOR_BITBUCKET_TOKEN, REVISOR_REPO_URL, REVISOR_PROJETO")

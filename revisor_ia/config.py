@@ -1,6 +1,8 @@
 import os
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import Any
 
 PADRAO_CHAVE = re.compile(r"[A-Z][A-Z0-9]+-\d+")
 PADRAO_PROJETO = re.compile(r"[A-Z][A-Z0-9]+")
@@ -57,86 +59,110 @@ class Configuracao:
     projeto: str = ""
     arquivos_segredo: tuple[str, ...] = ()
 
-    def credenciais(self) -> dict[str, str]:
+    def para_credenciais(self) -> dict[str, str]:
         return {
             "token OAuth do Claude": self.oauth_claude,
             "token do Jira": self.jira_token,
             "token do Bitbucket": self.bitbucket_token,
         }
 
-    def exigir_credenciais(self) -> None:
-        obrigatorias = (
-            ("CLAUDE_CODE_OAUTH_TOKEN", self.oauth_claude),
-            ("REVISOR_JIRA_URL", self.jira_url),
-            ("REVISOR_JIRA_EMAIL", self.jira_email),
-            ("REVISOR_JIRA_TOKEN", self.jira_token),
-            ("REVISOR_BITBUCKET_TOKEN", self.bitbucket_token),
-            ("REVISOR_REPO_URL", self.repo_url),
-            ("REVISOR_PROJETO", self.projeto),
-        )
-        faltando = [nome for nome, valor in obrigatorias if not valor]
-        if faltando:
-            raise ConfiguracaoInvalida("Falta no arquivo de ambiente: " + ", ".join(faltando))
+
+class Ambiente:
+    """Lê as variáveis de ambiente; valor ausente ou inválido cai no mais seguro."""
+
+    def __init__(self, variaveis: Mapping[str, str]):
+        self._variaveis = variaveis
+
+    def texto(self, nome: str) -> str:
+        return (self._variaveis.get(nome) or "").strip()
+
+    def so_true_liga(self, nome: str) -> bool:
+        return self.texto(nome).lower() == "true"
+
+    def so_false_desliga(self, nome: str) -> bool:
+        return self.texto(nome).lower() != "false"
+
+    def inteiro_positivo(self, nome: str, padrao: int) -> int:
+        try:
+            valor = int(self.texto(nome))
+        except ValueError:
+            return padrao
+        return valor if valor > 0 else padrao
+
+    def lista(self, nome: str) -> tuple[str, ...]:
+        partes = (parte.strip() for parte in self.texto(nome).split(","))
+        return tuple(parte for parte in partes if parte)
 
 
-def _valor(ambiente, nome: str) -> str:
-    return (ambiente.get(nome) or "").strip()
+def _recusar_chave_da_api(ambiente: Ambiente) -> None:
+    if ambiente.texto("ANTHROPIC_API_KEY"):
+        raise ConfiguracaoInvalida("ANTHROPIC_API_KEY não pode estar definida: o revisor usa só a assinatura")
 
 
-def _so_true_liga(ambiente, nome: str) -> bool:
-    return _valor(ambiente, nome).lower() == "true"
-
-
-def _so_false_desliga(ambiente, nome: str) -> bool:
-    return _valor(ambiente, nome).lower() != "false"
-
-
-def _inteiro_positivo(ambiente, nome: str, padrao: int) -> int:
-    try:
-        valor = int(_valor(ambiente, nome))
-    except ValueError:
-        return padrao
-    return valor if valor > 0 else padrao
-
-
-def _chaves(ambiente, nome: str) -> tuple[str, ...]:
-    chaves = tuple(parte.strip().upper() for parte in _valor(ambiente, nome).split(",") if parte.strip())
+def _chaves(ambiente: Ambiente) -> tuple[str, ...]:
+    chaves = tuple(parte.upper() for parte in ambiente.lista("REVISOR_SO_CHAVES"))
     invalidas = [chave for chave in chaves if not PADRAO_CHAVE.fullmatch(chave)]
     if invalidas:
-        raise ConfiguracaoInvalida(f"{nome} só aceita chaves de chamado separadas por vírgula: " + ", ".join(invalidas))
+        raise ConfiguracaoInvalida("REVISOR_SO_CHAVES só aceita chaves de chamado separadas por vírgula: "
+                                   + ", ".join(invalidas))
     return chaves
 
 
-def _projeto(ambiente) -> str:
-    projeto = _valor(ambiente, "REVISOR_PROJETO").upper()
+def _projeto(ambiente: Ambiente) -> str:
+    projeto = ambiente.texto("REVISOR_PROJETO").upper()
     if projeto and not PADRAO_PROJETO.fullmatch(projeto):
         raise ConfiguracaoInvalida("REVISOR_PROJETO só aceita a chave de um projeto do Jira")
     return projeto
 
 
-def _arquivos_segredo(ambiente) -> tuple[str, ...]:
-    return tuple(p.strip() for p in _valor(ambiente, "REVISOR_ARQUIVOS_SEGREDO").split(",") if p.strip())
+def _effort(ambiente: Ambiente) -> str:
+    effort = ambiente.texto("REVISOR_EFFORT").lower()
+    return effort if effort in EFFORTS_VALIDOS else EFFORT_PADRAO
 
 
-def carregar(ambiente=None) -> Configuracao:
-    amb = os.environ if ambiente is None else ambiente
-    if _valor(amb, "ANTHROPIC_API_KEY"):
-        raise ConfiguracaoInvalida("ANTHROPIC_API_KEY não pode estar definida: o revisor usa só a assinatura")
-    effort = _valor(amb, "REVISOR_EFFORT").lower()
-    return Configuracao(
-        ativo=_so_true_liga(amb, "REVISOR_ATIVO"),
-        devolver=_so_true_liga(amb, "REVISOR_DEVOLVER"),
-        sombra=_so_false_desliga(amb, "REVISOR_SOMBRA"),
-        oauth_claude=_valor(amb, "CLAUDE_CODE_OAUTH_TOKEN"),
-        jira_url=_valor(amb, "REVISOR_JIRA_URL").rstrip("/"),
-        jira_email=_valor(amb, "REVISOR_JIRA_EMAIL"),
-        jira_token=_valor(amb, "REVISOR_JIRA_TOKEN"),
-        bitbucket_token=_valor(amb, "REVISOR_BITBUCKET_TOKEN"),
-        repo_url=_valor(amb, "REVISOR_REPO_URL"),
-        modelo=_valor(amb, "REVISOR_MODELO") or MODELO_PADRAO,
-        effort=effort if effort in EFFORTS_VALIDOS else EFFORT_PADRAO,
-        max_turns=_inteiro_positivo(amb, "REVISOR_MAX_TURNS", MAX_TURNS_PADRAO),
-        so_chaves=_chaves(amb, "REVISOR_SO_CHAVES"),
-        projeto=_projeto(amb),
-        arquivos_segredo=_arquivos_segredo(amb),
+def _interruptores(ambiente: Ambiente) -> dict[str, Any]:
+    return {"ativo": ambiente.so_true_liga("REVISOR_ATIVO"),
+            "devolver": ambiente.so_true_liga("REVISOR_DEVOLVER"),
+            "sombra": ambiente.so_false_desliga("REVISOR_SOMBRA")}
+
+
+def _acessos(ambiente: Ambiente) -> dict[str, Any]:
+    return {"oauth_claude": ambiente.texto("CLAUDE_CODE_OAUTH_TOKEN"),
+            "jira_url": ambiente.texto("REVISOR_JIRA_URL").rstrip("/"),
+            "jira_email": ambiente.texto("REVISOR_JIRA_EMAIL"),
+            "jira_token": ambiente.texto("REVISOR_JIRA_TOKEN"),
+            "bitbucket_token": ambiente.texto("REVISOR_BITBUCKET_TOKEN"),
+            "repo_url": ambiente.texto("REVISOR_REPO_URL")}
+
+
+def _agente(ambiente: Ambiente) -> dict[str, Any]:
+    return {"modelo": ambiente.texto("REVISOR_MODELO") or MODELO_PADRAO,
+            "effort": _effort(ambiente),
+            "max_turns": ambiente.inteiro_positivo("REVISOR_MAX_TURNS", MAX_TURNS_PADRAO)}
+
+
+def _escopo(ambiente: Ambiente) -> dict[str, Any]:
+    return {"so_chaves": _chaves(ambiente),
+            "projeto": _projeto(ambiente),
+            "arquivos_segredo": ambiente.lista("REVISOR_ARQUIVOS_SEGREDO")}
+
+
+def carregar(variaveis: Mapping[str, str] | None = None) -> Configuracao:
+    ambiente = Ambiente(os.environ if variaveis is None else variaveis)
+    _recusar_chave_da_api(ambiente)
+    return Configuracao(**_interruptores(ambiente), **_acessos(ambiente), **_agente(ambiente), **_escopo(ambiente))
+
+
+def exigir_credenciais(config: Configuracao) -> None:
+    obrigatorias = (
+        ("CLAUDE_CODE_OAUTH_TOKEN", config.oauth_claude),
+        ("REVISOR_JIRA_URL", config.jira_url),
+        ("REVISOR_JIRA_EMAIL", config.jira_email),
+        ("REVISOR_JIRA_TOKEN", config.jira_token),
+        ("REVISOR_BITBUCKET_TOKEN", config.bitbucket_token),
+        ("REVISOR_REPO_URL", config.repo_url),
+        ("REVISOR_PROJETO", config.projeto),
     )
+    faltando = [nome for nome, valor in obrigatorias if not valor]
+    if faltando:
+        raise ConfiguracaoInvalida("Falta no arquivo de ambiente: " + ", ".join(faltando))

@@ -9,7 +9,7 @@ from .branch import EscolhaDeBranch
 from .ciclo import trava
 from .config import (ARQUIVO_BANCO, ARQUIVO_TRAVA, CODIGO_CONFIGURACAO_INVALIDA, CODIGO_LOTE_COM_FALHA,
                      DIR_CALIBRAGEM, DIR_CLONE, DIR_WORKTREE, FORMATO_CARIMBO, LIMITE_DIFF_CARACTERES,
-                     ConfiguracaoInvalida, carregar)
+                     ConfiguracaoInvalida, carregar, exigir_credenciais)
 from .credenciais import ConferenciaDeCredenciais
 from .dominio import ChaveChamado
 from .jira import ClienteJira
@@ -44,7 +44,7 @@ def _gravar(dir_saida: str, arquivo: str, dados: dict) -> None:
 
 
 def _vazou(config, *valores) -> bool:
-    conferencia = ConferenciaDeCredenciais(config.credenciais())
+    conferencia = ConferenciaDeCredenciais(config.para_credenciais())
     return any(conferencia.vazada_em(valor) for valor in valores if valor)
 
 
@@ -135,7 +135,7 @@ def main(chaves=None) -> int:
         return 2
     try:
         config = carregar()
-        config.exigir_credenciais()
+        exigir_credenciais(config)
     except ConfiguracaoInvalida as erro:
         print(f"configuração inválida: {erro}", file=sys.stderr)
         return CODIGO_CONFIGURACAO_INVALIDA

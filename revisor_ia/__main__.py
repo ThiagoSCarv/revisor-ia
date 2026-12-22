@@ -6,7 +6,7 @@ import threading
 from .banco import Banco
 from .ciclo import Ciclo, trava
 from .config import (ARQUIVO_BANCO, ARQUIVO_TRAVA, CODIGO_CONFIGURACAO_INVALIDA, DIR_CLONE, INTERVALO_CICLO_S,
-                     INTERVALO_INATIVO_S, ConfiguracaoInvalida, carregar)
+                     INTERVALO_INATIVO_S, ConfiguracaoInvalida, carregar, exigir_credenciais)
 from .git import Git, ambiente_git, garantir_clone
 from .jira import ClienteJira
 
@@ -32,7 +32,7 @@ def main() -> int:
     try:
         config = carregar()
         if config.ativo:
-            config.exigir_credenciais()
+            exigir_credenciais(config)
     except ConfiguracaoInvalida as erro:
         log.error("configuração inválida: %s", erro)
         return CODIGO_CONFIGURACAO_INVALIDA

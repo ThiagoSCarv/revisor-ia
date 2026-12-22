@@ -23,7 +23,7 @@ class PublicacaoRevisao:
 
     def publicar(self, contexto: Contexto, saida: SaidaRevisao) -> Resultado:
         canal = CanalJira(self._jira, ChaveChamado(contexto.chave))
-        conferencia = ConferenciaDeCredenciais(self._config.credenciais())
+        conferencia = ConferenciaDeCredenciais(self._config.para_credenciais())
         vazada = conferencia.vazada_em(saida.para_dict())
         if vazada:
             canal.comentar(comentario_aviso(contexto.sombra, MSG_CREDENCIAL.format(nome=vazada)))

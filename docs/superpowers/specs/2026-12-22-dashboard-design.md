@@ -23,7 +23,7 @@ tabela ao terminar.
 |---|---|---|
 | 0 | Protótipo, teste da leitura do limite e esta spec | feita |
 | 1 | Gravar a leitura do limite semanal e o resumo do chamado | a fazer |
-| 2 | Calibração dos dólares por ponto e consultas da semana | a fazer |
+| 2 | Conversão de dólar para % e consultas da semana | a fazer |
 | 3 | Servidor HTTP e tela | a fazer |
 | 4 | Serviço no `docker compose` e README | a fazer |
 
@@ -82,23 +82,32 @@ soma a revisão e a verificação.
 | `/usage` do Claude Code, por máquina | não | dá fatias do histórico local, não pontos do limite; o container apaga o dele |
 | Conta do Claude só do revisor | sim | o total vira exato; a parte de cada tarefa continua vindo do custo |
 
-A Anthropic não publica quantos dólares valem 1 ponto. É preciso medir (**calibrar**): com a conta sem outro uso, rodar
-revisões até o limite subir 5 pontos e dividir o custo delas pelos pontos. Exemplo: US$ 40 em 5 pontos dá US$ 8 por
-ponto, e uma revisão de US$ 4 vale 0,5%.
+A Anthropic não publica quantos dólares valem 1 ponto. O valor vem de medições públicas, sem gastar o limite da conta
+(consulta em 22/12/2026, plano Ultra, antigo Max 20x):
 
-- Numa simulação, com custos supostos, a calibração de 5 pontos errou de -16% a +9%. Com outros usos ao mesmo tempo, o
-  antes e depois somado chegou a dobrar o gasto do revisor. Por isso o fator vem da calibração, e não da semana comum.
-- Calibrar de novo ao mudar de plano ou de modelo.
-- Hipótese não confirmada: o limite pesa os tokens na mesma proporção do preço de tabela. Com um modelo só no revisor, o
-  efeito fica dentro do fator.
+| Fonte | Medição | Dólares por ponto |
+|---|---|---|
+| [Wokey](https://wokey.ai/claude-max-limits) | 13 contas, 14 a 21/12/2026, vários modelos (72% Opus 5.5) | 20,45 |
+| [RemakeBench](https://remakebench.com/capacity/plans/claude-max-20x) | 1 conta, setembro de 2026, 96% Opus 5.5 | 21,55 |
+| [Atlas ADE, no Tech Bytes](https://techbytes.app/posts/what-a-week-of-claude-code-holds-the-usage-meter/) | 1 conta, outubro de 2026, Opus | 12 a 37, conforme o tipo de token |
+
+**Valor adotado: US$ 20 por ponto.** Uma revisão de US$ 4 vale 0,2%. A tela mostra duas casas e o sinal "≈".
+
+- **Promoção de fim de ano:** de 21/12/2026 19:00 UTC a 04/01/2027 00:00 UTC o uso conta pela metade, segundo sites de
+  terceiros. Revisões nesse período usam US$ 40 por ponto.
+- O valor fica na configuração, com data de início e fim, para mudar sem alterar código. Outro plano pede outro valor: o
+  Max 5x mediu US$ 7,85 e o Pro, US$ 2,13 (Wokey).
+- **Precisão:** é estimativa. O limite não pesa os tokens igual ao preço de tabela, então a mistura de tokens do revisor
+  pode afastar o valor real. A comparação entre tarefas é mais confiável que o % absoluto.
+- As fontes são de terceiros, e a Wokey vende acesso à API. Rever o valor ao mudar de plano, de modelo ou de limite.
 
 ## Contas (fatia 2)
 
 - **Semana:** os 7 dias que terminam no `resetsAt`. Sem nenhuma leitura, não há semana para mostrar.
 - **Total gasto:** a última leitura da semana.
-- **Gasto de cada revisão:** `custo_usd` dividido pelos dólares por ponto. **Gasto do revisor:** a soma delas, até o total.
+- **Gasto de cada revisão:** `custo_usd` dividido pelos dólares por ponto vigentes na data dela. **Gasto do revisor:** a soma delas, até o total.
 - **Outros usos:** total menos revisor. **Fatia do revisor:** revisor dividido pelo total.
-- **Sem calibração:** a tela mostra "—" no % e, no lugar dele, a parte de cada revisão no custo do revisor.
+- **Sem valor configurado:** a tela mostra "—" no % e, no lugar dele, a parte de cada revisão no custo do revisor.
 - **Issues:** achados distintos na semana. A identidade é chave, arquivo e problema, a mesma de `Avaliacoes`: uma revisão
   sem mudança grava de novo a saída anterior e não pode contar em dobro.
 - **Média por tarefa:** issues da semana divididas pelas tarefas distintas com revisão concluída.

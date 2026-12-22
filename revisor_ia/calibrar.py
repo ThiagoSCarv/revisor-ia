@@ -4,7 +4,7 @@ import sys
 import time
 from datetime import datetime, timezone
 
-from .banco import Banco, agora_iso
+from .banco import Banco
 from .branch import EscolhaDeBranch
 from .ciclo import trava
 from .config import (ARQUIVO_BANCO, ARQUIVO_TRAVA, CODIGO_CONFIGURACAO_INVALIDA, CODIGO_LOTE_COM_FALHA,
@@ -21,6 +21,7 @@ from .git import ErroGit, Git, ambiente_git, buscar, garantir_clone
 from .preparador import Preparador
 from .revisor import revisar
 from .segredos import Segredos
+from .util import agora_iso
 from .verificador import verificar
 from .worktree import Worktree
 from .constantes import Modo, Resultado

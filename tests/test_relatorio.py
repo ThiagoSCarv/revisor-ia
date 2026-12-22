@@ -1,9 +1,10 @@
 import io
 
 from conftest import achado, saida_revisao
-from revisor_ia.banco import Banco, agora_iso
+from revisor_ia.banco import Banco
 from revisor_ia.modelos import Metricas, RegistroRevisao
 from revisor_ia.relatorio import main
+from revisor_ia.util import agora_iso
 
 
 def rodar(banco, *argumentos):

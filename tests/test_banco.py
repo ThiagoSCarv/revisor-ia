@@ -76,7 +76,8 @@ def test_devolucao_falhou_serve_de_base():
 
 
 def test_registra_metricas_e_limites(monkeypatch):
-    monkeypatch.setattr("revisor_ia.banco.agora_iso", lambda: "2026-12-14T13:00:00+00:00")
+    for modulo in ("revisoes", "limites"):
+        monkeypatch.setattr(f"revisor_ia.{modulo}.agora_iso", lambda: "2026-12-14T13:00:00+00:00")
     banco = Banco(":memory:")
     banco.registrar_revisao(RegistroRevisao("PROJ-1", "d1", "ok", saida=saida_revisao(),
                                             metricas=Metricas(custo_usd=0.5, tokens_entrada=10, passos=8)))

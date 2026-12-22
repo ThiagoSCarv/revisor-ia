@@ -10,11 +10,11 @@ from .ciclo import trava
 from .config import (ARQUIVO_BANCO, ARQUIVO_TRAVA, CODIGO_CONFIGURACAO_INVALIDA, CODIGO_LOTE_COM_FALHA,
                      DIR_CALIBRAGEM, DIR_CLONE, DIR_WORKTREE, FORMATO_CARIMBO, LIMITE_DIFF_CARACTERES,
                      ConfiguracaoInvalida, carregar)
+from .credenciais import ConferenciaDeCredenciais
 from .dominio import ChaveChamado
 from .jira import ClienteJira
 from .modelos import Metricas, RegistroRevisao
 from .prompt import montar_prompt
-from .publicador import credencial_vazada
 from .agente import remover_orfaos
 from .erros import BranchAmbigua, BranchNaoEncontrada, ErroDocker, ErroJira, FalhaRevisao, LimiteUso, TetoPassos
 from .git import ErroGit, Git, ambiente_git, buscar, garantir_clone
@@ -43,7 +43,8 @@ def _gravar(dir_saida: str, arquivo: str, dados: dict) -> None:
 
 
 def _vazou(config, *valores) -> bool:
-    return any(credencial_vazada(valor, config.credenciais()) for valor in valores if valor)
+    conferencia = ConferenciaDeCredenciais(config.credenciais())
+    return any(conferencia.vazada_em(valor) for valor in valores if valor)
 
 
 def _registrar(banco, chave, preparo, resultado, saida, metricas) -> None:

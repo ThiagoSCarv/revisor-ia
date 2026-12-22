@@ -3,12 +3,13 @@ import json
 
 import pytest
 
-from conftest import FakeJira, achado, config_teste, saida, textos_dos_comentarios
+from conftest import FakeJira, achado, config_teste, montar_comentario, publicar_revisao, saida, \
+    textos_dos_comentarios
 from revisor_ia.adf import adf_para_texto
 from revisor_ia.config import STATUS_DEVOLUCAO
+from revisor_ia.contexto import Contexto
 from revisor_ia.erros import ComentarioPublico, ErroJira, FalhaComentario
 from revisor_ia.modelos import Metricas
-from revisor_ia.publicador import Contexto, montar_comentario, publicar_revisao
 
 
 def contexto(**campos):

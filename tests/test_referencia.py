@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from conftest import FakeJira, achado, config_teste, saida
+from conftest import FakeJira, achado, config_teste, montar_comentario, publicar_revisao, saida
+from revisor_ia.contexto import Contexto
 from revisor_ia.modelos import Metricas
-from revisor_ia.publicador import Contexto, montar_comentario, publicar_revisao
 
 REFERENCIAS = Path(__file__).resolve().parent / "referencias"
 METRICAS = Metricas(custo_usd=1.234, tokens_entrada=10, tokens_saida=20, cache_leitura=30, passos=8)

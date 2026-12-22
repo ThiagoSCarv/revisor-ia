@@ -3,14 +3,19 @@ import logging
 import os
 import time
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import datetime, timezone
 
-from . import preparador, publicador, vigia
+from . import preparador, vigia
+from .canal import CanalJira
+from .comentario import comentario_aviso
 from .config import (ARQUIVO_BLOQUEIO, DIR_WORKTREE, LIMITE_DIFF_CARACTERES, TENTATIVAS_AGENTE,
                      TENTATIVAS_POR_CHAMADO)
+from .contexto import Contexto
 from .dominio import ChaveChamado
 from .modelos import Metricas, RegistroRevisao
 from .prompt import montar_prompt
+from .publicador import PublicacaoRevisao
 from .agente import remover_orfaos
 from .erros import (BranchAmbigua, BranchNaoEncontrada, ComentarioPublico, ErroDocker, ErroJira, FalhaComentario,
                     FalhaRevisao, LimiteUso, TetoPassos)
@@ -119,8 +124,8 @@ class Ciclo:
             return
         self._registrar(pendente, Resultado.ERRO_REPETIDO, None, None, Metricas())
         try:
-            publicador.comentar(self.jira, pendente.chave,
-                                publicador.comentario_aviso(self.config.sombra, MSG_ERRO_REPETIDO))
+            canal = CanalJira(self.jira, ChaveChamado(pendente.chave))
+            canal.comentar(comentario_aviso(self.config.sombra, MSG_ERRO_REPETIDO))
         except FalhaComentario:
             log.warning("aviso de erro repetido de %s não saiu", pendente.chave)
         except ComentarioPublico as publico:
@@ -148,8 +153,7 @@ class Ciclo:
             return
         contexto = self._contexto(pendente, preparo)
         if preparo.vazio:
-            contexto.sem_mudanca = True
-            self._publicar(pendente, preparo, contexto, anterior.saida)
+            self._publicar(pendente, preparo, replace(contexto, sem_mudanca=True), anterior.saida)
             return
         nome = ChaveChamado(pendente.chave).nome_do_agente(int(time.time()))
         try:
@@ -170,21 +174,19 @@ class Ciclo:
             self._avisar(pendente, Resultado.FALHA, MSG_FALHA.format(tentativas=TENTATIVAS_AGENTE), preparo,
                          erro.metricas)
             return
-        contexto.metricas = contexto.metricas + resultado.metricas + verificacao.metricas
-        contexto.verificacao = verificacao.situacao
-        contexto.descartados = verificacao.descartados
-        contexto.rebaixados = verificacao.rebaixados
-        self._publicar(pendente, preparo, contexto, verificacao.saida)
+        verificado = replace(contexto, metricas=contexto.metricas + resultado.metricas + verificacao.metricas,
+                             verificacao=verificacao.situacao, descartados=verificacao.descartados,
+                             rebaixados=verificacao.rebaixados)
+        self._publicar(pendente, preparo, verificado, verificacao.saida)
 
-    def _contexto(self, pendente, preparo) -> publicador.Contexto:
-        return publicador.Contexto(chave=pendente.chave, sombra=self.config.sombra, modo=preparo.modo,
-                                   base_incremento=preparo.base_incremento, commit=preparo.head,
-                                   branch=preparo.branch,
-                                   ignoradas=preparo.ignoradas, arquivos_fora=len(preparo.fora))
+    def _contexto(self, pendente, preparo) -> Contexto:
+        return Contexto(chave=pendente.chave, sombra=self.config.sombra, modo=preparo.modo,
+                        base_incremento=preparo.base_incremento, commit=preparo.head, branch=preparo.branch,
+                        ignoradas=preparo.ignoradas, arquivos_fora=len(preparo.fora))
 
     def _publicar(self, pendente, preparo, contexto, saida) -> None:
         try:
-            resultado = publicador.publicar_revisao(self.jira, self.config, contexto, saida.para_dict())
+            resultado = PublicacaoRevisao(self.jira, self.config).publicar(contexto, saida)
         except ComentarioPublico as erro:
             if erro.resultado:
                 self._registrar(pendente, erro.resultado, preparo, saida, contexto.metricas)
@@ -193,7 +195,8 @@ class Ciclo:
         self._registrar(pendente, resultado, preparo, guardada, contexto.metricas)
 
     def _avisar(self, pendente, resultado, mensagem, preparo=None, metricas=None) -> None:
-        publicador.comentar(self.jira, pendente.chave, publicador.comentario_aviso(self.config.sombra, mensagem))
+        canal = CanalJira(self.jira, ChaveChamado(pendente.chave))
+        canal.comentar(comentario_aviso(self.config.sombra, mensagem))
         self._registrar(pendente, resultado, preparo, None, metricas or Metricas())
 
     def _registrar(self, pendente, resultado, preparo, saida, metricas) -> None:

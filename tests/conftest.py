@@ -40,8 +40,19 @@ def saida_revisao(*args, **campos):
 
 
 from revisor_ia.adf import adf_para_texto
+from revisor_ia.comentario import ComentarioAdf
+from revisor_ia.config import LIMITE_COMENTARIO_JSON
 from revisor_ia.erros import erro_do_jira
 from revisor_ia.modelos import Chamado
+from revisor_ia.publicador import PublicacaoRevisao
+
+
+def publicar_revisao(jira, config, contexto, resposta):
+    return PublicacaoRevisao(jira, config).publicar(contexto, SaidaRevisao.de_dict(resposta))
+
+
+def montar_comentario(contexto, resposta, devolve, limite=LIMITE_COMENTARIO_JSON):
+    return ComentarioAdf(replace(contexto, devolve=devolve), SaidaRevisao.de_dict(resposta)).documento(limite)
 
 
 def historico(*datas, status="Para lançar em teste"):

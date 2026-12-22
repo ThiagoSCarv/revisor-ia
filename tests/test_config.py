@@ -19,6 +19,13 @@ def test_so_true_liga_e_so_false_desliga_a_sombra():
     assert (config.ativo, config.devolver, config.sombra) == (True, True, False)
 
 
+@pytest.mark.parametrize("variavel, esperado", [
+    ("REVISOR_ATIVO", (True, False, True)), ("REVISOR_DEVOLVER", (False, True, True))])
+def test_ligar_uma_variavel_nao_liga_a_outra(variavel, esperado):
+    config = carregar({variavel: "true"})
+    assert (config.ativo, config.devolver, config.sombra) == esperado
+
+
 def test_chave_da_api_definida_e_recusada():
     with pytest.raises(ConfiguracaoInvalida, match="ANTHROPIC_API_KEY"):
         carregar({"ANTHROPIC_API_KEY": "sk-qualquer"})
@@ -80,6 +87,11 @@ def test_projeto_vira_maiusculo_e_recusa_o_que_nao_e_chave_de_projeto():
     assert carregar({"REVISOR_PROJETO": " proj "}).projeto == "PROJ"
     with pytest.raises(ConfiguracaoInvalida, match="REVISOR_PROJETO"):
         carregar({"REVISOR_PROJETO": "a b"})
+
+
+def test_projeto_recusa_jql_depois_da_chave():
+    with pytest.raises(ConfiguracaoInvalida, match="REVISOR_PROJETO"):
+        carregar({"REVISOR_PROJETO": "PROJ OR project = X"})
 
 
 def test_arquivos_de_segredo_vem_da_lista_separada_por_virgula():

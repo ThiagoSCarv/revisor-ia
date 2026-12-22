@@ -19,3 +19,10 @@ def test_janela_parte_do_primeiro_ciclo_ate_haver_um_ok():
     assert historico.ultimo_ok() is None and historico.inicio_da_janela() == AGORA
     historico.registrar(DEPOIS, DEPOIS, True)
     assert historico.ultimo_ok() == DEPOIS and historico.inicio_da_janela() == DEPOIS
+
+
+def test_janela_avanca_a_cada_ciclo_ok():
+    historico = HistoricoDeCiclos(abrir(":memory:"))
+    historico.registrar(AGORA, AGORA, True)
+    historico.registrar(DEPOIS, DEPOIS, True)
+    assert historico.ultimo_ok() == DEPOIS and historico.inicio_da_janela() == DEPOIS

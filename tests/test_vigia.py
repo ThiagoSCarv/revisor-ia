@@ -54,6 +54,13 @@ def test_pendentes_pula_transicao_ja_revisada():
     assert '"-15m"' in jira.ultima_jql
 
 
+def test_pendentes_pula_chamado_sem_a_transicao_no_historico():
+    jira = FakeJira()
+    jira.busca = ["PROJ-1", "PROJ-2"]
+    jira.historicos = {"PROJ-1": historico(D1, status="Em teste"), "PROJ-2": historico(D2)}
+    assert pendentes(jira, Banco(":memory:"), AGORA, "PROJ") == [Pendente("PROJ-2", D2)]
+
+
 def test_nova_passagem_pela_transicao_revisa_de_novo():
     jira, banco = FakeJira(), Banco(":memory:")
     jira.busca = ["PROJ-1"]

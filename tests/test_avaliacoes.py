@@ -25,3 +25,10 @@ def test_grave_repetido_usa_a_avaliacao_da_revisao_mais_antiga():
                          for data in ("d1", "d2"))
     avaliacoes.registrar(segunda, 0, True)
     assert [(grave["revisao_id"], grave["certo"]) for grave in avaliacoes.graves()] == [(primeira, None)]
+
+
+def test_mesmo_problema_em_dois_arquivos_sao_dois_graves():
+    conexao = abrir(":memory:")
+    graves = [achado("grave", arquivo=arquivo) for arquivo in ("src/A.java", "src/B.java")]
+    Revisoes(conexao).registrar(RegistroRevisao("PROJ-1", "d1", "devolvido", saida=saida_revisao(graves)))
+    assert [grave["achado"] for grave in Avaliacoes(conexao).graves()] == graves

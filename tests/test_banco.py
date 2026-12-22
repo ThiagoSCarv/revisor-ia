@@ -228,3 +228,16 @@ def test_dados_continuam_ao_reabrir_o_arquivo(tmp_path):
     reaberto = Banco(caminho)
     assert reaberto.ultimo_ciclo_ok() == AGORA and reaberto.ja_revisado("PROJ-1", "d1")
     assert reaberto.tentativas("PROJ-1", "d2") == 1
+
+
+@pytest.mark.parametrize("gravar", [
+    lambda banco: banco.registrar_ciclo(AGORA, AGORA, True),
+    lambda banco: banco.registrar_revisao(RegistroRevisao("PROJ-1", "d1", "sem_branch")),
+    lambda banco: banco.registrar_limite("PROJ-1", "usage limit"),
+    lambda banco: banco.contar_tentativa("PROJ-1", "d1", "ErroGit"),
+    lambda banco: banco.registrar_avaliacao(1, 0, True),
+], ids=["ciclo", "revisao", "limite", "tentativa", "avaliacao"])
+def test_cada_gravacao_fecha_a_propria_transacao(gravar):
+    banco = Banco(":memory:")
+    gravar(banco)
+    assert banco.con.total_changes == 1 and not banco.con.in_transaction

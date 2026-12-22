@@ -25,8 +25,8 @@ def test_sem_grave_comenta_roteiro_e_regressao_e_anexa_os_achados():
     assert publicar_revisao(jira, config_teste(), contexto(commit="abcdef1234567890"), resposta) == "ok"
     texto = textos_dos_comentarios(jira)[0]
     for trecho in ("Revisão IA · revisão completa", "sem achado grave", "Roteiro de QA", "Estoque > Produto",
-                   "Regressão", "Listagem de produtos", "US$ 1.23", "Branch revisada: feature/PROJ-1",
-                   "revisao-ia-PROJ-1-abcdef1234.md"):
+                   "Testar também (risco de regressão)", "Listagem de produtos", "US$ 1.23",
+                   "Branch revisada: feature/PROJ-1", "revisao-ia-PROJ-1-abcdef1234.md"):
         assert trecho in texto, trecho
     assert "borda X" not in texto and "nome ruim" not in texto
     [(chave, nome, conteudo)] = jira.anexos
@@ -129,7 +129,7 @@ def test_corte_omite_o_roteiro_primeiro_e_avisa():
     texto = adf_para_texto(adf)
     assert tamanho_json(adf) <= 10_000
     assert "passo(s) do roteiro omitido(s) pelo limite do comentário" in texto
-    assert "Regressão" in texto
+    assert "Testar também (risco de regressão)" in texto
 
 
 @pytest.mark.parametrize("vazamento", ["oauth-segredo-123", base64.b64encode(b"jira-segredo-456").decode()])

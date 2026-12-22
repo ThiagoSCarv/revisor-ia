@@ -41,6 +41,7 @@ MODULOS_MIGRADOS = (
     "revisor_ia/avaliacoes.py",
     "revisor_ia/resumo.py",
     "revisor_ia/banco.py",
+    "revisor_ia/vigia.py",
 )
 
 

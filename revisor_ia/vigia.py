@@ -33,13 +33,14 @@ def ultima_transicao(historico: list[dict], status: str) -> str | None:
     return max(datas, key=_data) if datas else None
 
 
+def _com_transicao(jira, chave: str) -> Pendente | None:
+    data = ultima_transicao(jira.changelog(chave), STATUS_TESTE)
+    return None if data is None else Pendente(chave, data)
+
+
 def pendentes(jira, banco, agora: datetime, projeto: str, so_chaves: tuple[str, ...] = ()) -> list[Pendente]:
     minutos = minutos_da_janela(banco.inicio_da_janela(), agora)
-    encontrados = []
-    for chamado in jira.buscar(jql(projeto, minutos, so_chaves), ["summary"]):
-        chave = chamado["key"]
-        data = ultima_transicao(jira.changelog(chave), STATUS_TESTE)
-        if data is None or banco.ja_revisado(chave, data):
-            continue
-        encontrados.append(Pendente(chave, data))
-    return encontrados
+    chamados = jira.buscar(jql(projeto, minutos, so_chaves), ["summary"])
+    candidatos = (_com_transicao(jira, chamado["key"]) for chamado in chamados)
+    return [candidato for candidato in candidatos
+            if candidato and not banco.ja_revisado(candidato.chave, candidato.data_transicao)]

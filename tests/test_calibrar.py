@@ -79,7 +79,7 @@ def ler_gravado(tmp_path):
 def ambiente_valido(monkeypatch, tmp_path):
     ambiente = {"CLAUDE_CODE_OAUTH_TOKEN": "a", "REVISOR_JIRA_URL": "https://j", "REVISOR_JIRA_EMAIL": "e",
                 "REVISOR_JIRA_TOKEN": "t", "REVISOR_BITBUCKET_TOKEN": "b", "REVISOR_REPO_URL": "https://r",
-                "REVISOR_PROJETO": "PROJ"}
+                "REVISOR_PROJETO": "PROJ", "REVISOR_SOFTWARE": "SafeERP"}
     for nome, valor in ambiente.items():
         monkeypatch.setenv(nome, valor)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)

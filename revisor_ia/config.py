@@ -6,6 +6,7 @@ from typing import Any
 
 PADRAO_CHAVE = re.compile(r"[A-Z][A-Z0-9]+-\d+")
 PADRAO_PROJETO = re.compile(r"[A-Z][A-Z0-9]+")
+PADRAO_SOFTWARE = re.compile(r"[\w .-]+")
 STATUS_TESTE = "Para Lançar em Teste"
 STATUS_DEVOLUCAO = "Em Desenvolvimento"
 TIPO_SERVICE_DESK = "service_desk"
@@ -57,6 +58,7 @@ class Configuracao:
     max_turns: int
     so_chaves: tuple[str, ...] = ()
     projeto: str = ""
+    software: str = ""
     arquivos_segredo: tuple[str, ...] = ()
 
     def para_credenciais(self) -> dict[str, str]:
@@ -115,6 +117,13 @@ def _projeto(ambiente: Ambiente) -> str:
     return projeto
 
 
+def _software(ambiente: Ambiente) -> str:
+    software = ambiente.texto("REVISOR_SOFTWARE")
+    if software and not PADRAO_SOFTWARE.fullmatch(software):
+        raise ConfiguracaoInvalida("REVISOR_SOFTWARE só aceita um valor do campo Software do Jira")
+    return software
+
+
 def _effort(ambiente: Ambiente) -> str:
     effort = ambiente.texto("REVISOR_EFFORT").lower()
     return effort if effort in EFFORTS_VALIDOS else EFFORT_PADRAO
@@ -144,6 +153,7 @@ def _agente(ambiente: Ambiente) -> dict[str, Any]:
 def _escopo(ambiente: Ambiente) -> dict[str, Any]:
     return {"so_chaves": _chaves(ambiente),
             "projeto": _projeto(ambiente),
+            "software": _software(ambiente),
             "arquivos_segredo": ambiente.lista("REVISOR_ARQUIVOS_SEGREDO")}
 
 
@@ -162,6 +172,7 @@ def exigir_credenciais(config: Configuracao) -> None:
         ("REVISOR_BITBUCKET_TOKEN", config.bitbucket_token),
         ("REVISOR_REPO_URL", config.repo_url),
         ("REVISOR_PROJETO", config.projeto),
+        ("REVISOR_SOFTWARE", config.software),
     )
     faltando = [nome for nome, valor in obrigatorias if not valor]
     if faltando:

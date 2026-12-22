@@ -33,6 +33,13 @@ MODULOS_MIGRADOS = (
     "revisor_ia/comentario.py",
     "revisor_ia/canal.py",
     "revisor_ia/publicador.py",
+    "revisor_ia/esquema.py",
+    "revisor_ia/historico.py",
+    "revisor_ia/revisoes.py",
+    "revisor_ia/tentativas.py",
+    "revisor_ia/limites.py",
+    "revisor_ia/avaliacoes.py",
+    "revisor_ia/resumo.py",
 )
 
 

@@ -42,7 +42,7 @@ commit.
 
 ## Estado
 
-Atualizado em 2026-12-21.
+Atualizado em 2026-12-22.
 
 | # | Fatia | Situação | Último commit | Testes |
 |---|---|---|---|---|
@@ -50,22 +50,23 @@ Atualizado em 2026-12-21.
 | 1 | Domínio | feita e enviada ao GitHub | `ad7bf9a` | 385 |
 | 2 | Agente | feita e enviada ao GitHub | `f017952` | 420 |
 | 3 | Preparo | feita e enviada ao GitHub | `0ea3ce2` | 463 |
-| 4 | Publicação | próxima | — | — |
-| 5 e 6 | Banco, Ciclo | pendentes | — | — |
+| 4 | Publicação | feita e enviada ao GitHub | `bf6cd97` | 582 |
+| 5 | Banco | próxima | — | — |
+| 6 | Ciclo | pendente | — | — |
 
-Ponto de partida das fatias 4 a 6, medido no fim da fatia 3:
+Ponto de partida das fatias 5 e 6, medido no fim da fatia 4:
 
 | Módulo | Violações do verificador | Erros do `mypy` |
 |---|---|---|
-| `publicador.py` | 17 | — |
-| `jira.py` | 10 | 6 |
 | `ciclo.py` | 8 | — |
 | `calibrar.py` | 6 | — |
 | `__main__.py` | 4 | — |
 | `banco.py` | 3 | — |
 | `config.py` | 2 | — |
 | `vigia.py` | 1 | — |
-| **Total** | **51** | **6** |
+| **Total** | **24** | **0** |
+
+`config.py` e `vigia.py` não estão em nenhuma fatia da tabela abaixo e precisam entrar em uma delas.
 
 Na fatia 1, os 8 erros antigos do `mypy` em `banco.py`, `ciclo.py`, `prompt.py` e `publicador.py` foram corrigidos porque
 esses arquivos foram tocados. `verificador.py` caiu de 4 para 2 violações ao perder `aplicar_vereditos`. Na fatia 2,
@@ -236,7 +237,47 @@ Pontos da revisão deixados para as próximas fatias:
 - Os casos de escolha de branch são testados através do `Preparador`. Podem ir para `tests/test_branch.py`, e
   `tests/test_worktree.py` pode tirar o `head` de `RepoTeste` em vez do `Preparador`.
 
-### Fatias 4 a 6
+### Fatia 4: publicação (feita)
+
+Plano: `docs/superpowers/plans/2026-12-22-refatoracao-poo-fatia-4-publicacao.md`. Módulos novos `adf.py`, `conexao.py`,
+`credenciais.py`, `contexto.py`, `anexo.py`, `corpo.py`, `comentario.py` e `canal.py`. `publicador.py` fica com a
+`PublicacaoRevisao`. Em relação à tabela acima, a fatia entregou com estas trocas:
+
+- `erro_do_jira(status, corpo)` escolhe entre `ErroJira` e `JiraIndisponivel`. `ErroJira.indisponivel` fica até a fatia
+  6, porque o `Ciclo` ainda o usa.
+- A calibragem continua imprimindo `falhou (ErroJira)`, também para a subclasse nova.
+- `FalhaComentario` e `TransicaoInexistente` também foram para `erros.py`, fora das duas famílias: são falha local.
+- `jira.py` entrou na fatia, porque nenhuma outra cuidava dele. O HTTP saiu para `ConexaoJira`.
+- `ComentarioAdf` corta até caber e `CorpoDoComentario` monta as seções a partir de um `Recorte`.
+- `Contexto` ficou `frozen` e ganhou o campo `devolve`. O `Ciclo` usa `replace`.
+- `CanalJira` recebe `ChaveChamado`, que ganhou `projeto()`. Chave fora do padrão passaria a levantar `ChaveInvalida`,
+  mas não chega ali: o projeto é validado na configuração.
+- `comentario_aviso` continua função até a fatia 6.
+- Os casos de `tests/test_publicador.py` não mudaram: `publicar_revisao` e `montar_comentario` viraram ajudantes do
+  `conftest.py`.
+- A revisão final não achou diferença de comportamento que a produção alcance. Entraram 16 testes para lacunas que ela
+  apontou: comentário público com mais de um chamado no ciclo, aviso de erro repetido que sai público, nome do token e
+  prefixo de sombra no aviso de credencial, e base64 com texto depois do token.
+- Testes movidos de `tests/test_jira.py` para `tests/test_adf.py`, com o mesmo nome: `test_adf_para_texto_vazio`,
+  `test_adf_para_texto_trata_mencao_e_cartao` e
+  `test_adf_para_texto_quebra_linha_em_bloco_e_ignora_no_desconhecido`. Nenhum foi renomeado.
+
+Pontos deixados para as próximas fatias:
+
+- **Fatia 6:** remover `ErroJira.indisponivel` quando o `Ciclo` usar `InterrompeCiclo`; pôr o objeto `Avisos` no lugar de
+  `comentario_aviso`; montar a `PublicacaoRevisao` uma vez só, na raiz de composição.
+- **Regra 3:** `Contexto.chave` continua `str`, e a `ChaveChamado` é recriada no publicador e no `Ciclo`. `Recorte.campos`
+  é um `dict` cru.
+- **Testes que faltam:** a segunda página da busca repetir `jql` e `fields`; o `startAt` do changelog depois de uma página
+  incompleta; `ignoradas` e `arquivos_fora` chegando ao `Contexto` pelo `Ciclo`; o texto de `ErroJira` nas falhas de rede.
+
+Defeitos antigos achados na revisão, iguais antes e depois da fatia, para um PR à parte:
+
+- Se o Jira gravar o comentário como público e responder sem `id`, ou com `id` numérico, sai `KeyError` ou `TypeError` em
+  vez de `ComentarioPublico`: o comentário fica público e o serviço não bloqueia.
+- Um caractere substituto isolado (`\ud800`) na saída do agente levanta `UnicodeEncodeError` no envio e vira falha local.
+
+### Fatias 5 e 6
 
 Os objetos e as responsabilidades estão na tabela acima. Os detalhes ficam no plano de cada fatia, mas sempre dentro das
 regras desta spec e da política de erros abaixo.

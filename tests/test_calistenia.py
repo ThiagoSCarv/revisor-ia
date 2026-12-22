@@ -40,7 +40,6 @@ MODULOS_MIGRADOS = (
     "revisor_ia/limites.py",
     "revisor_ia/avaliacoes.py",
     "revisor_ia/resumo.py",
-    "revisor_ia/banco.py",
     "revisor_ia/vigia.py",
     "revisor_ia/config.py",
     "revisor_ia/trava.py",
@@ -57,6 +56,9 @@ MODULOS_MIGRADOS = (
     "revisor_ia/laudo.py",
     "revisor_ia/calibragem.py",
     "revisor_ia/calibrar.py",
+    "revisor_ia/relatorio.py",
+    "revisor_ia/prompt.py",
+    "revisor_ia/__init__.py",
 )
 
 
@@ -406,6 +408,11 @@ def test_funcao_assincrona_de_16_linhas_acusa_o_tamanho():
 def test_decorador_nao_conta_no_tamanho():
     codigo = "@um\n@outro\n" + _funcao_de(15)
     assert violacoes(codigo) == []
+
+
+def test_todo_modulo_do_pacote_segue_a_regua():
+    do_pacote = {f"revisor_ia/{arquivo.name}" for arquivo in (RAIZ / "revisor_ia").glob("*.py")}
+    assert do_pacote == set(MODULOS_MIGRADOS) - {"tests/calistenia.py"}
 
 
 @pytest.mark.parametrize("modulo", MODULOS_MIGRADOS)

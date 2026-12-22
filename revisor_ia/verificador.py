@@ -1,8 +1,7 @@
 """A verificação: outro agente tenta refutar os achados graves e médios da revisão."""
 from dataclasses import dataclass
 
-from .agente import AgenteDocker, Executar
-from .config import Configuracao
+from .agente import AgenteDocker
 from .constantes import SituacaoVerificacao
 from .dominio import Achados, SaidaRevisao, Vereditos
 from .erros import FalhaRevisao, TetoPassos
@@ -52,10 +51,3 @@ def _julgada(saida: SaidaRevisao, achados: Achados, vereditos: Vereditos, metric
 def _falhou(saida: SaidaRevisao, metricas: Metricas) -> ResultadoVerificacao:
     return ResultadoVerificacao(saida.com_graves_rebaixados(), metricas, SituacaoVerificacao.FALHOU,
                                 rebaixados=saida.quantidade_de_graves())
-
-
-def verificar(config: Configuracao, chamado: Chamado, preparo: Preparo, saida: SaidaRevisao, nome: str,
-              executar: Executar | None = None) -> ResultadoVerificacao:
-    """Ponte para o `Ciclo` e a calibragem, que recebem uma função até a fatia 6."""
-    verificador = Verificador(AgenteDocker(config, executar))
-    return verificador.verificar(chamado, preparo, saida, nome)

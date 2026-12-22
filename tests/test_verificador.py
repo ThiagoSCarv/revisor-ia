@@ -10,7 +10,7 @@ from revisor_ia.modelos import Chamado
 from revisor_ia.preparador import Preparo
 from revisor_ia.erros import ErroDocker, LimiteUso
 from revisor_ia.agente import AgenteDocker
-from revisor_ia.verificador import Verificador, verificar
+from revisor_ia.verificador import Verificador
 
 CHAMADO = Chamado("PROJ-1", "Corrigir salvar", "Ao salvar, some o campo")
 PREPARO = Preparo("feature/PROJ-1", [], "h" * 40, "m" * 40, "completa", None,
@@ -24,7 +24,8 @@ def vereditos(*itens):
 
 def rodar(resposta, *respostas):
     executar = ExecutarFalso(*respostas)
-    return verificar(config_teste(), CHAMADO, PREPARO, SaidaRevisao.de_dict(resposta), "n", executar), executar
+    verificador = Verificador(AgenteDocker(config_teste(), executar))
+    return verificador.verificar(CHAMADO, PREPARO, SaidaRevisao.de_dict(resposta), "n"), executar
 
 
 def achados_do(resultado):

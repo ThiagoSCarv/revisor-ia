@@ -65,8 +65,3 @@ class Preparador:
 
     def _fora_do_pai(self, head: str, merge: str) -> bool:
         return not self._git.eh_ancestral(head, f"{merge}^1")
-
-
-def preparar(git: Git, chave: str, anterior: RevisaoAnterior | None, segredos: tuple[str, ...] = ()) -> Preparo:
-    """Ponte para o `Ciclo` até a fatia 6: o `test_ciclo.py` troca esta função para simular um erro do git."""
-    return Preparador(git, Segredos(segredos)).preparar(chave, anterior)

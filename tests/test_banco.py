@@ -4,8 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from conftest import achado, saida, saida_revisao
-from revisor_ia.banco import Banco
+from conftest import Banco, achado, saida, saida_revisao
 from revisor_ia.constantes import Modo, Resultado
 from revisor_ia.dominio import SaidaRevisao
 from revisor_ia.modelos import Metricas, RegistroRevisao, RevisaoAnterior

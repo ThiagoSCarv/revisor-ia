@@ -6,7 +6,7 @@ from conftest import RepoTeste, _git, branch_revisada, com_branch, saida_revisao
 from revisor_ia.diff import MARCA_FORA_DA_REVISAO
 from revisor_ia.erros import BranchAmbigua, BranchNaoEncontrada
 from revisor_ia.modelos import RevisaoAnterior
-from revisor_ia.preparador import Preparador, Preparo, preparar
+from revisor_ia.preparador import Preparador, Preparo
 from revisor_ia.segredos import Segredos
 
 SEGREDOS = Segredos(("config/app.properties", "deploy/*/secret.yaml", "docs/senhas.txt"))
@@ -31,9 +31,9 @@ def test_registro_leva_branch_commit_merge_base_e_modo():
                                                "merge_base": "m" * 40, "modo": "completa"}
 
 
-def test_ponte_preparar_usa_os_segredos(tmp_path):
+def test_preparador_tira_os_segredos_do_diff(tmp_path):
     repo = com_branch(tmp_path, "feature/PROJ-65", {"config/app.properties": "x=1\n", "src/B.java": "class B {}\n"})
-    preparo = preparar(repo.git, "PROJ-65", None, segredos=SEGREDOS.padroes)
+    preparo = Preparador(repo.git, SEGREDOS).preparar("PROJ-65", None)
     assert (preparo.enviados, preparo.removidos) == (["src/B.java"], ["config/app.properties"])
 
 

@@ -1,7 +1,7 @@
 import pytest
 
-from revisor_ia.erros import (BranchAmbigua, BranchNaoEncontrada, ComentarioPublico, DesfechoSemRevisao, ErroDocker,
-                              ErroJira, FalhaRevisao, InterrompeCiclo, JiraIndisponivel, LimiteUso, TetoPassos,
+from revisor_ia.erros import (BranchAmbigua, BranchNaoEncontrada, ComentarioPublico, DesfechoSemRevisao, DiffVazio,
+                              ErroDocker, ErroJira,FalhaRevisao, InterrompeCiclo, JiraIndisponivel, LimiteUso, TetoPassos,
                               erro_do_jira)
 from revisor_ia.modelos import Metricas
 
@@ -53,3 +53,22 @@ def test_branch_ambigua_leva_as_branches_e_as_junta_na_mensagem():
     assert isinstance(erro, DesfechoSemRevisao) and not isinstance(erro, InterrompeCiclo)
     assert erro.branches == ["feature/PROJ-1", "bugfix/PROJ-1-x"]
     assert (str(erro), erro.metricas) == ("feature/PROJ-1, bugfix/PROJ-1-x", Metricas())
+
+
+@pytest.mark.parametrize("erro, resultado, mensagem", [
+    (BranchNaoEncontrada("PROJ-1"), "sem_branch",
+     "Revisão não rodou: branch não encontrada (feature/, bugfix/ ou hotfix/PROJ-1)."),
+    (BranchAmbigua(["feature/PROJ-1", "bugfix/PROJ-1-x"]), "branch_ambigua",
+     "Revisão não rodou: mais de uma branch aberta com a chave do chamado (feature/PROJ-1, bugfix/PROJ-1-x). Deixe só "
+     "uma (apague ou mescle as outras) e mova o chamado de novo para teste."),
+    (DiffVazio([]), "diff_vazio", "Revisão não rodou: diff vazio."),
+    (DiffVazio(["package-lock.json", "a.jasper"]), "diff_vazio",
+     "Revisão não rodou: diff vazio. O diff só tinha arquivos que não entram na revisão: package-lock.json, a.jasper."),
+    (TetoPassos(Metricas(passos=40, custo_usd=2.0)), "teto_passos",
+     "Revisão não concluiu: teto de passos atingido (40 passos, custo equivalente US$ 2.00)."),
+    (FalhaRevisao("código 3: quebrou", Metricas()), "falha",
+     "Revisão falhou: o agente não devolveu um resultado válido em 3 tentativas. O chamado segue sem revisão."),
+])
+def test_desfecho_sem_revisao_sabe_o_resultado_e_a_mensagem_do_aviso(erro, resultado, mensagem):
+    assert isinstance(erro, DesfechoSemRevisao)
+    assert (erro.resultado, erro.mensagem()) == (resultado, mensagem)

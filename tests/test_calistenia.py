@@ -24,6 +24,8 @@ MODULOS_MIGRADOS = (
     "revisor_ia/worktree.py",
     "revisor_ia/preparador.py",
     "revisor_ia/adf.py",
+    "revisor_ia/conexao.py",
+    "revisor_ia/jira.py",
 )
 
 

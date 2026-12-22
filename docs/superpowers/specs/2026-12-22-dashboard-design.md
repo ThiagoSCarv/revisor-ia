@@ -23,7 +23,7 @@ tabela ao terminar.
 |---|---|---|
 | 0 | Protótipo, teste da leitura do limite e esta spec | feita |
 | 1 | Gravar a leitura do limite semanal e o resumo do chamado | a fazer |
-| 2 | Consultas da semana e estimativa do gasto | a fazer |
+| 2 | Calibração dos dólares por ponto e consultas da semana | a fazer |
 | 3 | Servidor HTTP e tela | a fazer |
 | 4 | Serviço no `docker compose` e README | a fazer |
 
@@ -65,32 +65,45 @@ O formato do evento não foi conferido na documentação oficial. A leitura é t
 ## Coleta (fatia 1)
 
 - O comando do agente ganha `--verbose`.
-- Cada execução guarda a primeira e a última leitura do limite. Elas vão para uma tabela nova, com o horário, a
-  utilização e o `resetsAt`.
+- Cada execução guarda a última leitura do limite numa tabela nova, com o horário, a utilização e o `resetsAt`.
 - O resumo do chamado, que a tela mostra e o banco não guarda, vai para outra tabela nova.
 - São tabelas novas, sem mudar as existentes: `ESQUEMA` só usa `CREATE TABLE IF NOT EXISTS` e não migra coluna.
+
+## De dólar para % do limite
+
+O que o banco já guarda, por revisão (tabela `revisoes`): tokens de entrada, saída, leitura e gravação de cache, e
+`custo_usd`. O valor é em dólar equivalente: o Claude Code calcula com o preço de tabela da API, e não é cobrança. A linha
+soma a revisão e a verificação.
+
+| Caminho | Dá o gasto por tarefa? | Avaliação |
+|---|---|---|
+| Ler o limite antes e depois de cada revisão | mal | a leitura anda de 1 em 1 ponto e inclui os outros usos |
+| **Custo da revisão ÷ dólares por ponto** | **sim, estimado** | **escolhido:** o custo é medido por sessão, só do revisor |
+| `/usage` do Claude Code, por máquina | não | dá fatias do histórico local, não pontos do limite; o container apaga o dele |
+| Conta do Claude só do revisor | sim | o total vira exato; a parte de cada tarefa continua vindo do custo |
+
+A Anthropic não publica quantos dólares valem 1 ponto. É preciso medir (**calibrar**): com a conta sem outro uso, rodar
+revisões até o limite subir 5 pontos e dividir o custo delas pelos pontos. Exemplo: US$ 40 em 5 pontos dá US$ 8 por
+ponto, e uma revisão de US$ 4 vale 0,5%.
+
+- Numa simulação, com custos supostos, a calibração de 5 pontos errou de -16% a +9%. Com outros usos ao mesmo tempo, o
+  antes e depois somado chegou a dobrar o gasto do revisor. Por isso o fator vem da calibração, e não da semana comum.
+- Calibrar de novo ao mudar de plano ou de modelo.
+- Hipótese não confirmada: o limite pesa os tokens na mesma proporção do preço de tabela. Com um modelo só no revisor, o
+  efeito fica dentro do fator.
 
 ## Contas (fatia 2)
 
 - **Semana:** os 7 dias que terminam no `resetsAt`. Sem nenhuma leitura, não há semana para mostrar.
 - **Total gasto:** a última leitura da semana.
-- **Gasto do revisor (estimado):** o Claude informa só o total da conta. O fator `% por dólar` é a soma do que o limite
-  subiu durante as revisões, dividida pela soma do custo delas. O gasto de cada revisão é o custo dela vezes o fator. A
-  soma do revisor nunca passa do total.
+- **Gasto de cada revisão:** `custo_usd` dividido pelos dólares por ponto. **Gasto do revisor:** a soma delas, até o total.
 - **Outros usos:** total menos revisor. **Fatia do revisor:** revisor dividido pelo total.
+- **Sem calibração:** a tela mostra "—" no % e, no lugar dele, a parte de cada revisão no custo do revisor.
 - **Issues:** achados distintos na semana. A identidade é chave, arquivo e problema, a mesma de `Avaliacoes`: uma revisão
   sem mudança grava de novo a saída anterior e não pode contar em dobro.
 - **Média por tarefa:** issues da semana divididas pelas tarefas distintas com revisão concluída.
-- **Calibragem:** entra no gasto do revisor e fica fora das issues e da lista.
-
-Limites da estimativa:
-
-- Se outra pessoa usa a conta durante uma revisão, o uso dela entra no fator, que fica alto demais.
-- No teste, a utilização veio com duas casas (passos de 1%). Uma revisão sozinha pode não mover o número, por isso o
-  fator soma várias.
-- Enquanto a soma das subidas for menor que 5 pontos, a tela mostra "—" no gasto do revisor, e não um número fraco. O 5 é
-  um palpite, a rever com dados reais.
-- O custo de execução interrompida pelo limite de uso não é gravado hoje. Esse gasto aparece em "Outros usos".
+- **Calibragem dos prompts (`calibrar`):** entra no gasto do revisor e fica fora das issues e da lista.
+- **Lacuna:** o custo de execução interrompida pelo limite de uso não é gravado hoje. Ele aparece em "Outros usos".
 
 ## Servidor e tela (fatias 3 e 4)
 

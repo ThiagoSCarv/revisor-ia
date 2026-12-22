@@ -1,14 +1,18 @@
 from datetime import datetime, timedelta, timezone
 
-from conftest import FakeJira, historico, saida_revisao
-from revisor_ia.banco import Banco
+from conftest import Banco, FakeJira, historico, saida_revisao
+from revisor_ia import vigia
 from revisor_ia.config import STATUS_TESTE
 from revisor_ia.modelos import RegistroRevisao
-from revisor_ia.vigia import Pendente, _data, jql, minutos_da_janela, pendentes, ultima_transicao
+from revisor_ia.vigia import Pendente, _data, jql, minutos_da_janela, ultima_transicao
 
 AGORA = datetime(2026, 12, 14, 13, 0, tzinfo=timezone.utc)
 D1 = "2026-12-14T09:50:00.000-0300"
 D2 = "2026-12-14T09:58:00.000-0300"
+
+
+def pendentes(jira, banco, *argumentos):
+    return vigia.pendentes(jira, banco.historico, banco.revisoes, *argumentos)
 
 
 def test_primeira_execucao_usa_15_minutos():

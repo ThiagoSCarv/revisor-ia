@@ -6,7 +6,7 @@ import urllib.error
 
 import pytest
 
-from revisor_ia.erros import ErroJira
+from revisor_ia.erros import ErroJira, JiraIndisponivel, erro_do_jira
 from revisor_ia.jira import ClienteJira
 
 
@@ -155,13 +155,13 @@ def test_anexo_vai_em_multipart_com_o_campo_file_e_sem_checagem_de_xsrf():
 
 
 def test_erro_jira_indisponivel_so_sem_resposta_ou_5xx():
-    assert ErroJira(0, "").indisponivel
-    assert ErroJira(503, "").indisponivel
-    assert not ErroJira(404, "").indisponivel
+    assert isinstance(erro_do_jira(0, ""), JiraIndisponivel)
+    assert isinstance(erro_do_jira(503, ""), JiraIndisponivel)
+    assert not isinstance(erro_do_jira(404, ""), JiraIndisponivel)
 
 
 def test_erro_jira_429_conta_como_indisponivel():
-    assert ErroJira(429, "").indisponivel
+    assert isinstance(erro_do_jira(429, ""), JiraIndisponivel)
 
 
 def test_leitura_cortada_vira_erro_jira_indisponivel():
@@ -177,7 +177,7 @@ def test_leitura_cortada_vira_erro_jira_indisponivel():
 
     with pytest.raises(ErroJira) as erro:
         ClienteJira("https://x", "a@b", "tok", lambda pedido, timeout: RespostaCortada()).transicoes("PROJ-1")
-    assert erro.value.indisponivel
+    assert isinstance(erro.value, JiraIndisponivel)
 
 
 def test_pedido_leva_metodo_prazo_cabecalhos_e_corpo_em_utf8():
@@ -216,7 +216,7 @@ def test_changelog_para_na_pagina_vazia_e_busca_pede_os_campos():
 def test_resposta_que_nao_e_json_leva_o_status_e_nao_conta_como_indisponivel():
     with pytest.raises(ErroJira, match="^Jira respondeu 200: resposta não é JSON$") as erro:
         ClienteJira("https://x", "a@b", "tok", lambda pedido, timeout: RespostaBruta("<html>")).transicoes("PROJ-1")
-    assert not erro.value.indisponivel
+    assert not isinstance(erro.value, JiraIndisponivel)
 
 
 @pytest.mark.parametrize("status, indisponivel", [(400, False), (403, False), (429, True), (500, True), (503, True)])
@@ -226,4 +226,4 @@ def test_status_do_jira_diz_se_ele_esta_indisponivel(status, indisponivel):
 
     with pytest.raises(ErroJira, match=f"^Jira respondeu {status}: motivo$") as erro:
         ClienteJira("https://x", "a@b", "tok", abrir).transicoes("PROJ-1")
-    assert erro.value.indisponivel is indisponivel
+    assert isinstance(erro.value, JiraIndisponivel) is indisponivel

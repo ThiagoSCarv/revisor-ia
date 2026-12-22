@@ -278,3 +278,59 @@ class VerificarFalso:
         if isinstance(self.resultado, Exception):
             raise self.resultado
         return self.resultado or ResultadoVerificacao(saida, Metricas(custo_usd=0.25), "ok")
+
+
+from revisor_ia.avaliacoes import Avaliacoes
+from revisor_ia.composicao import Adaptadores, montar_ciclo
+from revisor_ia.esquema import abrir
+from revisor_ia.historico import HistoricoDeCiclos
+from revisor_ia.limites import LimitesDeUso
+from revisor_ia.resumo import ResumoDoMes
+from revisor_ia.revisoes import Revisoes
+from revisor_ia.tentativas import TentativasDoChamado
+
+
+class Banco:
+    """Os donos das tabelas num objeto só, para o teste preparar e conferir o banco."""
+
+    def __init__(self, caminho):
+        self.con = abrir(caminho)
+        self.historico = HistoricoDeCiclos(self.con)
+        self.revisoes = Revisoes(self.con)
+        self.avaliacoes = Avaliacoes(self.con)
+        self.ultimo_ciclo_ok = self.historico.ultimo_ok
+        self.inicio_da_janela = self.historico.inicio_da_janela
+        self.registrar_ciclo = self.historico.registrar
+        self.ja_revisado = self.revisoes.ja_feita
+        self.ultima_revisao_base = self.revisoes.ultima_base
+        self.registrar_revisao = self.revisoes.registrar
+        self.registrar_limite = LimitesDeUso(self.con).registrar
+        self.contar_tentativa = TentativasDoChamado(self.con).contar
+        self.tentativas = TentativasDoChamado(self.con).quantidade
+        self.registrar_avaliacao = self.avaliacoes.registrar
+        self.graves = self.avaliacoes.graves
+
+    def resumo_mes(self, ano_mes):
+        return ResumoDoMes(self.con, ano_mes).para_dict()
+
+
+class AgentePorFuncao:
+    """Põe os dublês, que são funções com a configuração na frente, no lugar do revisor e do verificador."""
+
+    def __init__(self, config, funcao):
+        self.config = config
+        self.funcao = funcao
+
+    def revisar(self, *argumentos):
+        return self.funcao(self.config, *argumentos)
+
+    verificar = revisar
+
+
+def adaptadores_de_teste(config, banco, jira, git, revisar, verificar, **trocas):
+    return Adaptadores(conexao=banco.con, jira=jira, git=git, revisor=AgentePorFuncao(config, revisar),
+                       verificador=AgentePorFuncao(config, verificar), **trocas)
+
+
+def ciclo_de_teste(config, *dubles, **trocas):
+    return montar_ciclo(config, adaptadores_de_teste(config, *dubles, **trocas))

@@ -7,10 +7,10 @@ from conftest import FakeJira, RepoTeste, RevisarFalso, VerificarFalso, achado, 
 from revisor_ia import calibrar
 from revisor_ia.banco import Banco
 from revisor_ia.calibrar import calibrar_chamado, calibrar_lote
-from revisor_ia.ciclo import trava
 from revisor_ia.config import PREFIXO_AGENTE
 from revisor_ia.dominio import SaidaRevisao
 from revisor_ia.modelos import Metricas
+from revisor_ia.trava import trava
 from revisor_ia.erros import (BranchAmbigua, BranchNaoEncontrada, ErroDocker, FalhaRevisao, LimiteUso, TetoPassos,
                               erro_do_jira)
 from revisor_ia.git import ErroGit

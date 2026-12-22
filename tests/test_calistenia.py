@@ -51,6 +51,9 @@ MODULOS_MIGRADOS = (
     "revisor_ia/parecer.py",
     "revisor_ia/revisao_do_chamado.py",
     "revisor_ia/atendimento.py",
+    "revisor_ia/ciclo.py",
+    "revisor_ia/composicao.py",
+    "revisor_ia/__main__.py",
 )
 
 

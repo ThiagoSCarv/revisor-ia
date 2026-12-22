@@ -3,14 +3,14 @@ import os
 
 import pytest
 
-from conftest import FakeJira, RepoTeste, RevisarFalso, VerificarFalso, achado, config_teste, \
+from conftest import Banco, FakeJira, RepoTeste, RevisarFalso, VerificarFalso, achado, ciclo_de_teste, config_teste, \
     historico, saida, saida_revisao, textos_dos_comentarios
-from revisor_ia.banco import Banco
-from revisor_ia.ciclo import Ciclo, trava
 from revisor_ia.dominio import SaidaRevisao
 from revisor_ia.modelos import Metricas
-from revisor_ia.erros import ComentarioPublico, ErroJira, FalhaComentario, FalhaRevisao, LimiteUso, TetoPassos
+from revisor_ia.erros import (ComentarioPublico, ErroJira, FalhaComentario, FalhaRevisao, LimiteUso, TetoPassos,
+                              erro_do_jira)
 from revisor_ia.revisor import ResultadoRevisao
+from revisor_ia.trava import trava
 from revisor_ia.verificador import ResultadoVerificacao
 
 D1 = "2026-12-14T10:00:00.000-0300"
@@ -33,10 +33,9 @@ def cenario(tmp_path):
 def ciclo(cenario, revisar, verificar=None, agora=None, remover_orfaos=lambda: None, **config):
     repo, jira, banco, caminho = cenario
     extra = {"agora": agora} if agora else {}
-    return Ciclo(config_teste(**config), banco, jira, repo.git, revisar=revisar,
-                 verificar=verificar or VerificarFalso(),
-                 caminho_worktree=caminho, arquivo_bloqueio=caminho + ".bloqueado",
-                 remover_orfaos=remover_orfaos, **extra)
+    return ciclo_de_teste(config_teste(**config), banco, jira, repo.git, revisar, verificar or VerificarFalso(),
+                          caminho_worktree=caminho, arquivo_bloqueio=caminho + ".bloqueado",
+                          remover_orfaos=remover_orfaos, **extra)
 
 
 def resultado_ok(resposta=None):
@@ -267,18 +266,18 @@ def test_erro_local_nao_trava_o_chamado_seguinte_mas_falha_o_ciclo(cenario):
 
 
 def test_erro_do_git_num_chamado_nao_trava_o_seguinte(cenario, monkeypatch):
-    from revisor_ia import preparador
+    from revisor_ia.preparador import Preparador
     from revisor_ia.git import ErroGit
     _, jira, banco, _ = cenario
     dois_chamados(cenario)
-    original = preparador.preparar
+    original = Preparador.preparar
 
-    def preparar(git, chave, anterior, *args, **opcoes):
+    def preparar(preparador, chave, anterior, *args, **opcoes):
         if chave == "PROJ-1":
             raise ErroGit("git quebrou")
-        return original(git, chave, anterior, *args, **opcoes)
+        return original(preparador, chave, anterior, *args, **opcoes)
 
-    monkeypatch.setattr(preparador, "preparar", preparar)
+    monkeypatch.setattr(Preparador, "preparar", preparar)
     with pytest.raises(ErroGit):
         ciclo(cenario, RevisarFalso(resultado_ok())).executar()
     assert banco.ja_revisado("PROJ-2", D1) and not banco.ja_revisado("PROJ-1", D1)
@@ -298,7 +297,7 @@ def test_erro_do_docker_para_o_ciclo_inteiro(cenario):
 def test_erro_5xx_do_jira_para_o_ciclo_inteiro(cenario):
     _, jira, banco, _ = cenario
     dois_chamados(cenario)
-    jira.chamado = lambda chave: (_ for _ in ()).throw(ErroJira(503, "fora"))
+    jira.chamado = lambda chave: (_ for _ in ()).throw(erro_do_jira(503, "fora"))
     with pytest.raises(ErroJira):
         ciclo(cenario, RevisarFalso(resultado_ok())).executar()
     assert banco.tentativas("PROJ-1", D1) == 0 and not banco.ja_revisado("PROJ-2", D1)
@@ -430,10 +429,9 @@ def test_janela_usa_o_horario_depois_do_fetch(cenario):
         def __getattr__(self, nome):
             return getattr(repo.git, nome)
 
-    executor = Ciclo(config_teste(), banco, jira, GitLento(), revisar=RevisarFalso(resultado_ok()),
-                     verificar=VerificarFalso(), caminho_worktree=cenario[3],
-                     arquivo_bloqueio=cenario[3] + ".bloqueado", remover_orfaos=lambda: None,
-                     agora=lambda: relogio[0])
+    executor = ciclo_de_teste(config_teste(), banco, jira, GitLento(), RevisarFalso(resultado_ok()), VerificarFalso(),
+                              caminho_worktree=cenario[3], arquivo_bloqueio=cenario[3] + ".bloqueado",
+                              remover_orfaos=lambda: None, agora=lambda: relogio[0])
     executor.executar()
     assert '"-30m"' in jira.ultima_jql
 

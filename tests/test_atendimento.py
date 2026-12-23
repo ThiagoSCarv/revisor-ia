@@ -1,7 +1,7 @@
 import pytest
 
 from conftest import FakeJira, textos_dos_comentarios
-from revisor_ia.atendimento import Atendimento, AvisosVigiados, FalhasLocais, Fila, RevisaoVigiada
+from revisor_ia.atendimento import Atendimento, AvisosVigiados, FalhasLocais, Fila, TrabalhoVigiado
 from revisor_ia.avisos import Avisos
 from revisor_ia.bloqueio import Bloqueio
 from revisor_ia.erros import ComentarioPublico, ErroJira, FalhaComentario, JiraIndisponivel, LimiteUso, erro_do_jira
@@ -29,7 +29,7 @@ class Cenario:
         self.bloqueio = Bloqueio(str(tmp_path / "BLOQUEADO"))
         avisos = AvisosVigiados(Avisos(self.jira, sombra=False), self.bloqueio)
         falhas = FalhasLocais(TentativasDoChamado(self.conexao), avisos)
-        self.fila = Fila(Atendimento(RevisaoVigiada(self.revisao, self.bloqueio), falhas))
+        self.fila = Fila(Atendimento(TrabalhoVigiado(self.revisao, self.bloqueio), falhas))
 
     def atender(self, *chaves):
         self.fila.atender([Passagem(Revisoes(self.conexao), Pendente(chave, "d1")) for chave in chaves])

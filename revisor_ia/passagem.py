@@ -17,6 +17,8 @@ SEM_RESULTADO = ""
 class Passagem:
     """Guarda o rascunho do registro, que ganha os dados da branch assim que ela é preparada."""
 
+    trabalho_perdido = "Revisão não rodou"
+
     def __init__(self, revisoes: Revisoes, pendente: Pendente):
         self._revisoes = revisoes
         self._rascunho = RegistroRevisao(pendente.chave, pendente.data_transicao, SEM_RESULTADO)

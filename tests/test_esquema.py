@@ -33,7 +33,8 @@ def test_abrir_cria_o_banco_novo_na_versao_atual():
 
 def test_abrir_adota_o_banco_anterior_as_migracoes_sem_perder_dados(tmp_path):
     caminho = str(tmp_path / "revisor.sqlite")
-    antigo = esquema.abrir(caminho)
+    antigo = sqlite3.connect(caminho)
+    esquema.migrar(antigo, (esquema.ESQUEMA_INICIAL,))
     with antigo:
         antigo.execute("INSERT INTO limites (chave, quando) VALUES ('PROJ-1', '2026-12-14')")
         antigo.execute("PRAGMA user_version = 0")

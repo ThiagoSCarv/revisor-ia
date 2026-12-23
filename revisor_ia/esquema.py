@@ -60,7 +60,20 @@ CREATE TABLE IF NOT EXISTS avaliacoes (
     PRIMARY KEY (revisao_id, indice)
 )""",
 )
-MIGRACOES: tuple[tuple[str, ...], ...] = (ESQUEMA_INICIAL,)
+TABELA_PDFS = (
+    """
+CREATE TABLE pdfs (
+    chave TEXT NOT NULL,
+    data_transicao TEXT NOT NULL,
+    commit_descrito TEXT,
+    resultado TEXT NOT NULL,
+    texto_json TEXT,
+    custo_usd REAL,
+    criado_em TEXT NOT NULL,
+    PRIMARY KEY (chave, data_transicao)
+)""",
+)
+MIGRACOES: tuple[tuple[str, ...], ...] = (ESQUEMA_INICIAL, TABELA_PDFS)
 
 
 def abrir(caminho: str) -> sqlite3.Connection:

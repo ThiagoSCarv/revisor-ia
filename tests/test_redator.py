@@ -1,11 +1,13 @@
 import io
+from datetime import date
 
 import pytest
 from pypdf import PdfReader
 
 from conftest import ExecutarFalso, config_teste, resultado_cli
 from revisor_ia.agente import AgenteDocker
-from revisor_ia.anexo_pdf import AnexoPdf, Capa
+from revisor_ia.anexo_pdf import AnexoPdf
+from revisor_ia.capa import Capa
 from revisor_ia.constantes import Modo
 from revisor_ia.erros import FalhaRevisao
 from revisor_ia.modelos import Chamado, Metricas
@@ -16,7 +18,6 @@ from revisor_ia.texto_do_cliente import TextoDoCliente
 
 TEXTO = {"titulo": "Desconto na nota", "mudancas": ["O desconto aparece na nota."], "onde_fica": "Vendas › Notas",
          "uso": ["Informe o desconto antes de emitir."]}
-FRASE = "Palavras comuns de um texto "
 
 
 def redator(*respostas):
@@ -31,8 +32,8 @@ def preparo(**campos):
     return Preparo(**{**padrao, **campos})
 
 
-def _no_limite(tamanho):
-    return (FRASE * tamanho)[:tamanho - 1] + "."
+def _no_limite(tamanho, frase):
+    return (frase * tamanho)[:tamanho - 1] + "."
 
 
 def test_redator_devolve_o_texto_e_o_que_ele_custou():
@@ -57,11 +58,12 @@ def test_texto_fora_do_schema_e_recusado(troca):
         escritor.redigir("p", "n")
 
 
-def test_maior_texto_que_o_schema_aceita_cabe_em_uma_pagina():
-    maior = {"titulo": _no_limite(90), "mudancas": [_no_limite(240)] * 4, "onde_fica": _no_limite(240),
-             "uso": [_no_limite(240)] * 4}
+@pytest.mark.parametrize("frase", ["Palavras comuns de um texto ", "Movimentação automaticamente recalculada "])
+def test_maior_texto_que_o_schema_aceita_cabe_em_uma_pagina(frase):
+    item = _no_limite(240, frase)
+    maior = {"titulo": _no_limite(90, frase), "mudancas": [item] * 4, "onde_fica": item, "uso": [item] * 4}
     escritor, _ = redator(resultado_cli(structured_output=maior))
-    conteudo = AnexoPdf(Capa("PROJ-1", True), escritor.redigir("p", "n").texto).conteudo()
+    conteudo = AnexoPdf(Capa("PROJ-1", True, date(2026, 12, 23)),escritor.redigir("p", "n").texto).conteudo()
     assert len(PdfReader(io.BytesIO(conteudo)).pages) == 1
 
 

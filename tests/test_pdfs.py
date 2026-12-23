@@ -1,8 +1,10 @@
 import json
 import sqlite3
+from datetime import date
 
 import pytest
 
+from revisor_ia.capa import Capa
 from revisor_ia.constantes import Modo, Resultado
 from revisor_ia.esquema import abrir
 from revisor_ia.modelos import Metricas
@@ -64,6 +66,11 @@ def test_passagem_concluida_leva_o_commit_o_texto_e_o_custo(conexao, caplog):
     [(chave, data, commit, resultado, _, custo)] = gravados(conexao)
     assert (chave, data, commit, resultado, custo) == ("PROJ-1", "d1", "h" * 40, "ok", 0.4)
     assert caplog.messages == ["PDF de PROJ-1: ok"]
+
+
+def test_capa_leva_o_dia_da_transicao_no_fuso_do_jira(conexao):
+    passagem = PassagemDoPdf(Pdfs(conexao), Pendente("PROJ-1", "2026-12-14T23:30:00.000-0300"))
+    assert passagem.capa(sombra=True) == Capa("PROJ-1", True, date(2026, 12, 14))
 
 
 def test_desistencia_grava_so_o_erro_repetido(conexao):

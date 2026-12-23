@@ -33,6 +33,9 @@ Com `REVISOR_PDF=true`, o chamado que sai de "Em Teste" ou "VALIDAÇÃO" para "P
 diferente. O texto vem de uma chamada própria ao Claude, com o mesmo isolamento da revisão, e é gerado depois das
 revisões do ciclo.
 
+A página traz o logo da Safeware (`revisor_ia/marca/logo-safeware.png`), a chave do chamado e a data da ida para
+produção. O logo tem letras brancas, por isso fica sobre a faixa escura: um logo novo precisa funcionar nesse fundo.
+
 - O serviço só anexa: **leia o PDF antes de enviar ao cliente**.
 - Texto com credencial, nome de arquivo ou trecho de código não é anexado: sai um aviso no chamado.
 - Branch já mesclada por fast-forward não tem diff a descrever: sai um aviso e não há PDF.

@@ -2,7 +2,7 @@
 import logging
 
 from .analise import AbrirWorktree, Mudanca, nome_do_agente
-from .anexo_pdf import AnexoPdf, Capa
+from .anexo_pdf import AnexoPdf
 from .avisos import Avisos
 from .calibragem import SelecaoDaBranch
 from .canal import CanalJira
@@ -96,9 +96,9 @@ class EntregaDoPdf:
         self._jira = jira
         self._sombra = sombra
 
-    def entregar(self, chave: str, texto: TextoDoCliente) -> None:
-        canal = CanalJira(self._jira, ChaveChamado(chave))
-        AnexoPdf(Capa(chave, self._sombra), texto).anexar_em(canal)
+    def entregar(self, passagem: PassagemDoPdf, texto: TextoDoCliente) -> None:
+        canal = CanalJira(self._jira, ChaveChamado(passagem.chave))
+        AnexoPdf(passagem.capa(self._sombra), texto).anexar_em(canal)
 
 
 class ProducaoDoTexto:
@@ -117,7 +117,7 @@ class EtapasDoPdf:
 
     def executar(self, passagem: PassagemDoPdf) -> None:
         redacao = self._producao.produzir(passagem)
-        self._entrega.entregar(passagem.chave, redacao.texto)
+        self._entrega.entregar(passagem, redacao.texto)
         passagem.concluir(Resultado.OK, redacao.texto, redacao.metricas)
 
 

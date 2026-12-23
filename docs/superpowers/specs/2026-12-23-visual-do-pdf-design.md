@@ -1,10 +1,10 @@
 # Visual do PDF do cliente
 
-Data: 2026-12-23. Status: design aprovado, a implementar. Complementa a F1 de `2026-12-22-melhorias-futuras.md`.
+Data: 2026-12-23. Status: implementado. Complementa a F1 de `2026-12-22-melhorias-futuras.md`.
 
 ## Objetivo
 
-O PDF que o cliente recebe sai hoje todo em preto, sem logo, data nem rodapé. Ele passa a ter a marca da Safeware. O
+Antes desta mudança, o PDF do cliente saía todo em preto, sem logo, data nem rodapé. Ele passa a ter a marca da Safeware. O
 texto, a conferência e o gatilho não mudam.
 
 ## Página

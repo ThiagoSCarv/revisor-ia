@@ -72,7 +72,8 @@ def test_ida_para_producao_anexa_o_pdf_uma_vez_so_e_sem_comentar(cenario):
     executor.executar()
     [(chave, nome, conteudo)] = cenario.jira.anexos
     assert (chave, nome) == ("PROJ-1", "alteracoes-PROJ-1.pdf")
-    assert "O desconto aparece na nota." in PdfReader(io.BytesIO(conteudo)).pages[0].extract_text()
+    pagina = PdfReader(io.BytesIO(conteudo)).pages[0].extract_text()
+    assert "O desconto aparece na nota." in pagina and "14/12/2026" in pagina
     assert cenario.gravados() == [("PROJ-1", "ok", 0.4)] and cenario.jira.comentarios == []
     assert cenario.jira.transicionados == [] and cenario.revisar.prompts == []
 

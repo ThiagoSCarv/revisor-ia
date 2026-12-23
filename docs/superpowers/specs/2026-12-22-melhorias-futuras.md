@@ -73,6 +73,7 @@ O detalhe técnico continua no anexo `.md` da revisão.
 - O arquivo se chama `alteracoes-<CHAVE>.pdf`, sem o commit, porque o cliente pode recebê-lo. Em modo sombra, o nome
   começa com `teste-` e o texto leva a marca de teste.
 - O PDF não força uma página: texto longo continua na seguinte. O limite de tamanho fica no schema do passo 3.
+- O visual ganhou depois a marca da Safeware: `2026-12-23-visual-do-pdf-design.md`.
 
 **Como ficaram os passos 3 a 7:**
 

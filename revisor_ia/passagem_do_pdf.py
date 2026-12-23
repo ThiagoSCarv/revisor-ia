@@ -1,7 +1,9 @@
 """Ida de um chamado para produção: o que se sabe do PDF dela e como termina."""
 import logging
 from dataclasses import replace
+from datetime import datetime
 
+from .capa import Capa
 from .constantes import Resultado
 from .modelos import SEM_METRICAS, Metricas
 from .pdfs import Pdfs, RegistroPdf
@@ -26,6 +28,10 @@ class PassagemDoPdf:
     @property
     def chave(self) -> str:
         return self._rascunho.chave
+
+    def capa(self, sombra: bool) -> Capa:
+        transicao = datetime.fromisoformat(self._rascunho.data_transicao)
+        return Capa(self.chave, sombra, transicao.date())
 
     def preparada(self, preparo: Preparo) -> None:
         self._rascunho = replace(self._rascunho, commit=preparo.head)

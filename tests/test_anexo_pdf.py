@@ -1,16 +1,19 @@
 import io
 from dataclasses import replace
+from datetime import date
 
 import pytest
 from pypdf import PdfReader
 
-from revisor_ia.anexo_pdf import AnexoPdf, Capa
+from revisor_ia.anexo_pdf import AnexoPdf
+from revisor_ia.capa import Capa
 from revisor_ia.texto_do_cliente import TextoDoCliente
 
 TEXTO = TextoDoCliente(titulo="Emissão de nota com desconto",
                        mudancas=("O desconto aparece na nota — já calculado.", "O total é conferido ao salvar."),
                        onde_fica="Vendas › Notas › Emitir",
                        uso=("Informe o “desconto” antes de emitir.",))
+LONGO = replace(TEXTO, mudancas=tuple(f"Mudança número {numero}." for numero in range(200)))
 
 
 class CanalFalso:
@@ -21,8 +24,12 @@ class CanalFalso:
         self.anexos.append((nome, conteudo))
 
 
+def capa(sombra=False):
+    return Capa("PROJ-1", sombra, date(2026, 12, 23))
+
+
 def leitor(texto=TEXTO, sombra=False):
-    return PdfReader(io.BytesIO(AnexoPdf(Capa("PROJ-1", sombra), texto).conteudo()))
+    return PdfReader(io.BytesIO(AnexoPdf(capa(sombra), texto).conteudo()))
 
 
 def lido(texto=TEXTO, sombra=False):
@@ -47,8 +54,27 @@ def test_texto_curto_cabe_em_uma_pagina():
 
 
 def test_texto_longo_continua_na_pagina_seguinte_sem_perder_o_fim():
-    longo = replace(TEXTO, mudancas=tuple(f"Mudança número {numero}." for numero in range(200)))
-    assert len(leitor(longo).pages) > 1 and "Mudança número 199." in lido(longo)
+    assert len(leitor(LONGO).pages) > 1 and "Mudança número 199." in lido(LONGO)
+
+
+def test_toda_pagina_traz_o_logo_a_chave_a_data_e_o_proprio_numero():
+    for numero, pagina in enumerate(leitor(LONGO).pages, start=1):
+        conteudo = pagina.extract_text()
+        assert len(pagina.images) == 1
+        assert all(trecho in conteudo for trecho in ("PROJ-1", "23/12/2026", f"Página {numero}"))
+
+
+def test_linhas_do_topico_se_alinham_entre_si_e_a_direita_do_marcador():
+    posicoes = []
+
+    def anotar(texto, _matriz, matriz_do_texto, _fonte, _tamanho):
+        posicoes.append((texto, round(matriz_do_texto[4])))
+
+    comprido = replace(TEXTO, mudancas=("palavra " * 30,), uso=())
+    leitor(comprido).pages[0].extract_text(visitor_text=anotar)
+    marcador, = [posicao for texto, posicao in posicoes if "•" in texto]
+    linhas = [posicao for texto, posicao in posicoes if "palavra" in texto]
+    assert len(linhas) > 1 and len(set(linhas)) == 1 and marcador < linhas[0]
 
 
 def test_marcacao_e_endereco_saem_como_texto_puro_e_sem_link():
@@ -67,14 +93,14 @@ def test_sem_mudanca_no_uso_a_secao_nao_aparece():
 
 def test_sombra_marca_o_nome_do_arquivo_e_o_conteudo():
     canal = CanalFalso()
-    AnexoPdf(Capa("PROJ-1", True), TEXTO).anexar_em(canal)
+    AnexoPdf(capa(sombra=True), TEXTO).anexar_em(canal)
     assert [nome for nome, _ in canal.anexos] == ["teste-alteracoes-PROJ-1.pdf"]
     assert "[revisão IA – teste]" in lido(sombra=True)
 
 
 def test_fora_da_sombra_anexa_o_pdf_sem_marca_da_ferramenta():
     canal = CanalFalso()
-    AnexoPdf(Capa("PROJ-1", False), TEXTO).anexar_em(canal)
+    AnexoPdf(capa(), TEXTO).anexar_em(canal)
     (nome, conteudo), = canal.anexos
     assert nome == "alteracoes-PROJ-1.pdf" and conteudo.startswith(b"%PDF-")
     assert "revisão IA" not in lido()

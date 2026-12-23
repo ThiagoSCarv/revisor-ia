@@ -32,7 +32,7 @@ from .revisor import Revisor
 from .segredos import Segredos
 from .tentativas import TentativasDoChamado
 from .verificador import Verificador
-from .vigia import pendentes
+from .vigia import Recorte, pendentes
 from .worktree import Worktree
 
 
@@ -75,7 +75,7 @@ def montar_ciclo(config: Configuracao, adaptadores: Adaptadores) -> Ciclo:
 def _passagens(config: Configuracao, adaptadores: Adaptadores) -> list[Passagem]:
     revisoes = Revisoes(adaptadores.conexao)
     encontrados = pendentes(adaptadores.jira, HistoricoDeCiclos(adaptadores.conexao), revisoes, adaptadores.agora(),
-                            config.projeto, config.so_chaves)
+                            Recorte(config.projeto, config.software, config.so_chaves))
     return [Passagem(revisoes, pendente) for pendente in encontrados]
 
 

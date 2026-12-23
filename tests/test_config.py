@@ -77,10 +77,22 @@ def test_filtro_de_chaves_recusa_o_que_nao_e_chave():
 
 def test_exigir_credenciais_pede_o_projeto():
     base = {"CLAUDE_CODE_OAUTH_TOKEN": "a", "REVISOR_JIRA_URL": "u", "REVISOR_JIRA_EMAIL": "e",
-            "REVISOR_JIRA_TOKEN": "b", "REVISOR_BITBUCKET_TOKEN": "c", "REVISOR_REPO_URL": "r"}
+            "REVISOR_JIRA_TOKEN": "b", "REVISOR_BITBUCKET_TOKEN": "c", "REVISOR_REPO_URL": "r",
+            "REVISOR_SOFTWARE": "SafeERP"}
     with pytest.raises(ConfiguracaoInvalida, match="REVISOR_PROJETO"):
         exigir_credenciais(carregar({"REVISOR_ATIVO": "true", **base}))
     exigir_credenciais(carregar({"REVISOR_ATIVO": "true", "REVISOR_PROJETO": "proj", **base}))
+
+
+def test_software_aceita_nome_com_espaco_e_acento():
+    assert carregar({"REVISOR_SOFTWARE": " SafePDV Desktop "}).software == "SafePDV Desktop"
+    assert carregar({"REVISOR_SOFTWARE": "QueCardápio"}).software == "QueCardápio"
+
+
+@pytest.mark.parametrize("valor", ['SafeERP" OR project = "X', "SafeERP\\", "SafeERP, SafePDV Desktop"])
+def test_software_recusa_o_que_mudaria_a_jql(valor):
+    with pytest.raises(ConfiguracaoInvalida, match="REVISOR_SOFTWARE"):
+        carregar({"REVISOR_SOFTWARE": valor})
 
 
 def test_projeto_vira_maiusculo_e_recusa_o_que_nao_e_chave_de_projeto():
@@ -107,12 +119,12 @@ def test_ambiente_completo_preenche_cada_campo():
         "REVISOR_JIRA_EMAIL": "servico@teste", "REVISOR_JIRA_TOKEN": "jira", "REVISOR_BITBUCKET_TOKEN": "bitbucket",
         "REVISOR_REPO_URL": "https://bitbucket.teste/app.git/", "REVISOR_MODELO": "outro-modelo",
         "REVISOR_EFFORT": " XHIGH ", "REVISOR_MAX_TURNS": " 12 ", "REVISOR_SO_CHAVES": "PROJ-1",
-        "REVISOR_PROJETO": "PROJ", "REVISOR_ARQUIVOS_SEGREDO": "a.txt",
+        "REVISOR_PROJETO": "PROJ", "REVISOR_SOFTWARE": "SafeERP", "REVISOR_ARQUIVOS_SEGREDO": "a.txt",
     }) == Configuracao(
         ativo=True, devolver=True, sombra=False, oauth_claude="oauth", jira_url="https://jira.teste",
         jira_email="servico@teste", jira_token="jira", bitbucket_token="bitbucket",
         repo_url="https://bitbucket.teste/app.git/", modelo="outro-modelo", effort="xhigh", max_turns=12,
-        so_chaves=("PROJ-1",), projeto="PROJ", arquivos_segredo=("a.txt",))
+        so_chaves=("PROJ-1",), projeto="PROJ", software="SafeERP", arquivos_segredo=("a.txt",))
 
 
 @pytest.mark.parametrize("valor", ["0", "-3", "1.5", ""])
@@ -139,4 +151,5 @@ def test_exigir_credenciais_lista_todas_na_ordem():
         exigir_credenciais(carregar({}))
     assert str(erro.value) == (
         "Falta no arquivo de ambiente: CLAUDE_CODE_OAUTH_TOKEN, REVISOR_JIRA_URL, REVISOR_JIRA_EMAIL, "
-        "REVISOR_JIRA_TOKEN, REVISOR_BITBUCKET_TOKEN, REVISOR_REPO_URL, REVISOR_PROJETO")
+        "REVISOR_JIRA_TOKEN, REVISOR_BITBUCKET_TOKEN, REVISOR_REPO_URL, REVISOR_PROJETO, "
+        "REVISOR_SOFTWARE")

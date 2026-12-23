@@ -85,7 +85,7 @@ def servico(monkeypatch, tmp_path):
 def ligar(monkeypatch):
     ambiente = {"REVISOR_ATIVO": "true", "CLAUDE_CODE_OAUTH_TOKEN": "a", "REVISOR_JIRA_URL": "https://j",
                 "REVISOR_JIRA_EMAIL": "e", "REVISOR_JIRA_TOKEN": "t", "REVISOR_BITBUCKET_TOKEN": "b",
-                "REVISOR_REPO_URL": "https://r", "REVISOR_PROJETO": "PROJ"}
+                "REVISOR_REPO_URL": "https://r", "REVISOR_PROJETO": "PROJ", "REVISOR_SOFTWARE": "SafeERP"}
     for nome, valor in ambiente.items():
         monkeypatch.setenv(nome, valor)
 

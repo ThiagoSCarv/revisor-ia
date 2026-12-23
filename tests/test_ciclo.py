@@ -442,6 +442,12 @@ def test_ciclo_busca_so_as_chaves_do_filtro(cenario):
     assert "AND key in (PROJ-1) ORDER BY" in jira.ultima_jql
 
 
+def test_ciclo_busca_so_o_software_configurado(cenario):
+    _, jira, _, _ = cenario
+    ciclo(cenario, RevisarFalso(resultado_ok()), software="KDS Desktop").executar()
+    assert '"Software" = "KDS Desktop"' in jira.ultima_jql
+
+
 def linha_gravada(banco):
     [linha] = banco.con.execute("SELECT * FROM revisoes").fetchall()
     return {nome: linha[nome] for nome in ("chave", "data_transicao", "resultado", "branch", "commit_revisado",

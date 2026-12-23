@@ -8,5 +8,5 @@
 {"type": "paragraph", "content": [{"type": "text", "text": "Resumo da revisão."}]}
 {"type": "heading", "attrs": {"level": 4}, "content": [{"type": "text", "text": "Roteiro de QA"}]}
 {"type": "orderedList", "content": [{"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Estoque > Produto", "marks": [{"type": "strong"}]}, {"type": "text", "text": " — abrir; salvar. Esperado: salva sem erro"}]}]}, {"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Vendas", "marks": [{"type": "strong"}]}, {"type": "text", "text": " — emitir a nota. Esperado: nota autorizada"}]}]}]}
-{"type": "heading", "attrs": {"level": 4}, "content": [{"type": "text", "text": "Regressão"}]}
+{"type": "heading", "attrs": {"level": 4}, "content": [{"type": "text", "text": "Testar também (risco de regressão)"}]}
 {"type": "bulletList", "content": [{"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Listagem de produtos"}]}]}]}

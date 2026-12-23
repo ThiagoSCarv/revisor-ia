@@ -43,4 +43,5 @@ def test_comentario_no_limite_exato_sai_inteiro():
 
 def test_comentario_minimo_sai_mesmo_acima_do_limite():
     texto = adf_para_texto(comentario(saida_revisao()).documento(1))
-    assert "só o resultado foi mantido" in texto and "Resumo da revisão." not in texto and "Regressão" not in texto
+    assert "só o resultado foi mantido" in texto and "Resumo da revisão." not in texto
+    assert "Testar também (risco de regressão)" not in texto

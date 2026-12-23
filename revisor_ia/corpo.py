@@ -123,4 +123,4 @@ class CorpoDoComentario:
         omitidos, campos = self._recorte.roteiro_omitido, self._recorte.campos
         omissao = f"{omitidos} passo(s) do roteiro omitido(s) pelo limite do comentário."
         return (_roteiro(campos["roteiro_qa"]) + _frases((omitidos, omissao))
-                + _lista_com_titulo("Regressão", campos["regressao"]))
+                + _lista_com_titulo("Testar também (risco de regressão)", campos["regressao"]))

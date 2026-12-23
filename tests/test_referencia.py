@@ -73,7 +73,7 @@ def test_comentario_cortado_igual_a_referencia(nome, limite):
 
 
 @pytest.mark.parametrize("limite, passos, regressao, faltando, fora", [
-    (3051, 2, 4, 4, 2), (3050, 1, 4, 4, 2), (2800, 0, 4, 4, 2), (2600, 0, 2, 4, 2), (2500, 0, 1, 4, 2),
+    (3076, 2, 4, 4, 2), (3075, 1, 4, 4, 2), (2825, 0, 4, 4, 2), (2625, 0, 2, 4, 2), (2525, 0, 1, 4, 2),
     (2200, 0, 0, 3, 2), (1600, 0, 0, 0, 1)])
 def test_corte_tira_o_roteiro_depois_regressao_falta_e_fora_do_escopo(limite, passos, regressao, faltando, fora):
     texto = em_linhas(comentario_cortado(limite))

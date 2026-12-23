@@ -22,7 +22,7 @@ tabela ao terminar.
 | # | Fatia | Situação |
 |---|---|---|
 | 0 | Protótipo, teste da leitura do limite e esta spec | feita |
-| 1 | Painel no ar com os dados que o banco já tem, lendo o PostgreSQL ([plano](../plans/2026-12-23-dashboard-painel.md)) | em andamento |
+| 1 | Painel no ar com os dados que o banco já tem, lendo o PostgreSQL ([plano](../plans/2026-12-23-dashboard-painel.md)) | feita, no ar com o PostgreSQL |
 | 2 | Trocar a conexão para o SQLite na máquina do revisor, `docker compose` e README | a fazer |
 | 3 | Gravar a leitura do limite semanal e o resumo do chamado ([plano](../plans/2026-12-22-dashboard-fatia-1-coleta.md), a revisar) | a fazer |
 
@@ -43,6 +43,8 @@ nem a fatia do revisor nesse total, porque o banco não guarda o limite. Mostra 
 | 8 | O painel lê primeiro o PostgreSQL, com usuário de leitura; depois só a conexão muda para o SQLite | usuário |
 | 9 | O painel é um pacote separado (`painel/`), que não importa `revisor_ia` | usuário |
 | 10 | Enquanto o acesso for só de leitura, o painel calcula o %; ele passa a vir do banco quando o serviço gravar | proposta |
+| 11 | O destaque é o total da semana já gasto pela conta, e os gráficos ficam embaixo da lista de revisões | usuário |
+| 12 | Até a fatia 3, o painel lê o total com uma chamada mínima ao `claude` a cada 10 minutos, se `PAINEL_LER_LIMITE=true`. Nesse caso ele usa o login do Claude, exceção à decisão 5 | proposta |
 
 ## O que foi testado
 
@@ -131,6 +133,7 @@ A Anthropic não publica quantos dólares valem 1 ponto. O valor vem de mediçõ
 
 ## Diferenças em relação ao protótipo
 
+- O total da conta é o destaque, e os gráficos ficam embaixo da lista de revisões.
 - Sem a leitura do limite, somem "Outros usos" e a fatia do revisor. No lugar do resumo do chamado aparece a branch.
 - O aviso "Dados de exemplo" sai.
 

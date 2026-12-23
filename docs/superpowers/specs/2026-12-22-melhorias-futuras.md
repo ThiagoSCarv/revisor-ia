@@ -1,8 +1,8 @@
 # Melhorias futuras do revisor
 
-Data: 2026-12-22 · Revisão: 2026-12-23 (F1 implementada). Status: F1 com os 7 passos prontos, falta o teste em modo
-sombra com o Jira e o Claude reais; F2 e F3 são ideias registradas e ganham um plano próprio em
-`docs/superpowers/plans/` quando forem feitas.
+Data: 2026-12-22 · Revisão: 2026-12-23 (F1 implementada, F3 em andamento). Status: F1 com os 7 passos prontos, falta o
+teste em modo sombra com o Jira e o Claude reais; F2 é ideia registrada e ganha um plano próprio em
+`docs/superpowers/plans/` se for feita; F3 tem spec própria, com a primeira fatia no ar.
 
 As ideias são de 2026-12-21. Os nomes de módulos e tabelas foram conferidos no código depois da refatoração para
 objetos.
@@ -11,7 +11,7 @@ objetos.
 |---|---|---|
 | F1. PDF das alterações na ida para produção | implementada, falta o teste em modo sombra | nada |
 | F2. `code-review-skill` | avaliada: não instalar como está | nada |
-| F3. Painel de uso | a planejar | o que conta como "erro pego" e onde avaliar os achados |
+| F3. Painel de uso | no ar com o PostgreSQL; faltam o SQLite na máquina do revisor e a coleta do limite | se o custo dos PDFs entra no gasto do revisor |
 
 ## F1. PDF das alterações na ida para produção
 
@@ -124,33 +124,49 @@ depois que a calibragem mostrar que fazem falta.
 
 ## F3. Painel de uso
 
-**O quê:** uma página que sobe junto com o serviço e mostra:
+A ideia virou o pacote `painel/`. As decisões, as contas e o andamento ficam na spec dele,
+[`2026-12-22-dashboard-design.md`](2026-12-22-dashboard-design.md); o uso, na seção "Painel" do `README.md`. Aqui fica
+só a comparação com a ideia original.
 
-- os gastos: custo equivalente e tokens por mês, ao lado do valor da assinatura, que é o que se paga de fato;
-- os chamados revisados, por resultado e por modo (completa ou incremental);
-- os achados por gravidade, e os graves avaliados como certos ou errados;
-- os chamados devolvidos e os limites de uso atingidos.
+**Andamento:**
 
-**Como encaixa:** um segundo serviço no `docker-compose.yml`, o `painel`, com o volume `revisor-dados` montado somente
-leitura. Ele não recebe credencial nem o socket do Docker.
+| Fatia | Situação |
+|---|---|
+| 0. Protótipo e teste da leitura do limite | feita |
+| 1. Painel lendo o PostgreSQL ([plano](../plans/2026-12-23-dashboard-painel.md)) | feita, no ar |
+| 2. SQLite na máquina do revisor, com serviço no `docker compose` | a fazer |
+| 3. Gravar o limite semanal e o resumo do chamado ([plano](../plans/2026-12-22-dashboard-fatia-1-coleta.md)) | a fazer |
 
-Boa parte das consultas já existe e atende o comando `relatorio`: `ResumoDoMes` (`resumo.py`) traz resultados, custo,
-tokens e limites do mês, e `Avaliacoes.graves` (`avaliacoes.py`) traz os graves com a avaliação. As devoluções já vêm
-nos resultados, como `devolvido` e `devolucao_falhou`. Faltam a divisão por modo e a contagem de achados por gravidade.
+**Ideia original e o que o painel mostra:**
 
-**Riscos a tratar:**
+| Ideia | No painel |
+|---|---|
+| Custo e tokens por mês, ao lado da assinatura | trocado pelo gasto estimado em % do limite semanal |
+| Chamados por resultado e por modo | cada revisão da semana na lista, com o resultado e o modo; sem total por modo |
+| Achados por gravidade | feito, com a média por tarefa |
+| Graves avaliados como certos ou errados | não mostra; continua no comando `relatorio` |
+| Chamados devolvidos | aparecem no resultado de cada revisão |
+| Limites de uso atingidos | não mostra; continua no relatório `mes` |
 
-- A porta escuta só na rede local, sem exposição à internet.
-- Os achados citam código do sistema revisado: a página precisa de acesso restrito.
-- O conteúdo dos achados vem de branch hostil: a página escapa tudo o que mostra.
-- O painel não pode abrir o banco com `esquema.abrir`, que cria as tabelas e por isso precisa de escrita. Ele abre em
-  modo somente leitura.
-- O SQLite é lido enquanto o orquestrador grava. Leituras curtas são o primeiro caminho; o modo WAL precisa ser
-  testado com o volume somente leitura.
-- A máquina do serviço tem pouca memória livre, então o painel precisa ser leve.
+**O que estava em aberto:**
 
-**Em aberto:**
+- **"Erro pego":** o painel conta todas as issues distintas da semana (chave, arquivo e problema), e não só os graves
+  avaliados como certos.
+- **Avaliação:** continua no comando `relatorio avaliar`. O painel só lê o banco.
 
-- se "erro pego" conta todos os achados ou só os graves avaliados como certos;
-- se a avaliação continua no comando `relatorio avaliar` ou ganha um botão na página, o que daria ao painel permissão
-  de gravar no banco.
+**Riscos:**
+
+| Risco | Situação |
+|---|---|
+| Página aberta para fora | tratado: escuta só em `127.0.0.1` e recusa outro `Host` |
+| Texto hostil dos achados | tratado: entra na página como texto, nunca como HTML |
+| Escrita no banco | tratado: conexão somente leitura, e o painel não importa `revisor_ia` |
+| SQLite lido enquanto o serviço grava, com o volume somente leitura | a testar na fatia 2 |
+| Pouca memória na máquina do serviço | a medir na fatia 2 |
+
+**Pontos novos, da junção com a F1:**
+
+- O painel lê só a tabela `revisoes`. O custo dos PDFs fica em `pdfs`, então não entra no gasto do revisor; com o total
+  da conta medido, ele aparece em "Outros usos". **A decidir:** somar esse custo, no painel e no relatório `mes`.
+- A spec e o plano da fatia 3 foram escritos quando `esquema.py` tinha a constante `ESQUEMA`. As tabelas novas dela
+  entram agora como uma migração no fim de `MIGRACOES`.

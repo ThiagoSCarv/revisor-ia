@@ -117,6 +117,38 @@ docker compose exec orquestrador python -m revisor_ia.relatorio mes 2026-12
 Se o serviço gravar `/dados/BLOQUEADO` (um comentário saiu público num projeto service desk), ele para de
 comentar até alguém corrigir a causa e apagar o arquivo.
 
+## Painel
+
+Página com o consumo estimado do limite semanal, as issues por gravidade e a lista de revisões. Só lê o banco, não usa
+nada do serviço e só abre na própria máquina.
+
+1. Copie `painel/painel.env.exemplo` para `painel/painel.env` (fora do git) e preencha.
+2. Na raiz do repositório, com o [uv](https://docs.astral.sh/uv/) instalado:
+
+   ```bash
+   uv run --no-project --python 3.12 --env-file painel/painel.env --with-requirements painel/requirements.txt python -m painel
+   ```
+
+3. Abra `http://127.0.0.1:8090`.
+
+| Variável | Padrão | Para quê |
+|---|---|---|
+| `PAINEL_FONTE` | `postgres` | banco lido: `postgres` ou `sqlite` |
+| `REVISOR_DB_HOST`, `REVISOR_DB_PORTA`, `REVISOR_DB_BANCO`, `REVISOR_DB_USUARIO`, `REVISOR_DB_SENHA` | sem padrão | conexão do PostgreSQL; use um usuário que só lê |
+| `PAINEL_SQLITE` | `/dados/revisor.sqlite` | arquivo do SQLite |
+| `PAINEL_LER_LIMITE` | `false` | `true` mostra o total da semana já gasto pela conta |
+| `PAINEL_PORTA` | `8090` | porta da página |
+| `PAINEL_DOLARES_POR_PONTO` | `20` | dólares de custo que valem 1% do limite semanal |
+| `PAINEL_ZERA_EM` | `2026-12-27T18:00:00+00:00` | um horário em que o limite zera; as semanas são contadas a partir dele |
+
+**Trocar para o SQLite:** mude `PAINEL_FONTE` para `sqlite`, aponte `PAINEL_SQLITE` para o arquivo e suba de novo. As
+variáveis `REVISOR_DB_*` deixam de ser usadas.
+
+O gasto do revisor é estimativa. O total da conta é medido, com `PAINEL_LER_LIMITE=true`: a cada 10 minutos, só com a
+página aberta, o painel faz uma chamada mínima ao `claude` instalado na máquina (cerca de US$ 0,0001 cada). O total é o da
+conta logada nele, ou a do `CLAUDE_CODE_OAUTH_TOKEN`; precisa ser a mesma conta do revisor. As semanas passadas ficam sem
+total, porque o painel não grava nada.
+
 ## Testes
 
 ```bash

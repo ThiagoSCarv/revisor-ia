@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Revisor IA: consumo e issues</title>
+<!-- Todo número vem de GET /api/quadro. Azul = consumo do revisor. Vermelho, âmbar e cinza = gravidade.
+     Nenhuma outra cor carrega significado. -->
+<style>
+:root{color-scheme:light;
+ --page:#f7f7f5;--card:#fff;--soft:#f1f1ee;--ink:#17171a;--ink2:#48484d;--muted:#66666d;--line:#e6e6e2;--line2:#cfcfca;
+ --accent:#3e63dd;--accent-soft:#eaeffc;--outros:#b9bcc6;--grave:#d23f45;--medio:#e09a1a;--baixo:#8790a2;
+ --grave-t:#a8242b;--grave-bg:#fbeaea;--ok-t:#0f6b4a;--ok-bg:#e6f4ee;--warn-t:#7a5200;--warn-bg:#fbf1dc;--tip:#1f2530}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;
+ --page:#0b0b0d;--card:#141417;--soft:#1d1d21;--ink:#f3f3f5;--ink2:#c4c4ca;--muted:#96969f;--line:#28282d;--line2:#3d3d44;
+ --accent:#7b96ff;--accent-soft:#1d2440;--outros:#565a66;--grave:#e0474d;--medio:#c9921a;--baixo:#7d8698;
+ --grave-t:#ff9a9e;--grave-bg:#3a1b1e;--ok-t:#5fd3a4;--ok-bg:#12301f;--warn-t:#f0c069;--warn-bg:#35280f;--tip:#2a3548}}
+:root[data-theme=dark]{color-scheme:dark;
+ --page:#0b0b0d;--card:#141417;--soft:#1d1d21;--ink:#f3f3f5;--ink2:#c4c4ca;--muted:#96969f;--line:#28282d;--line2:#3d3d44;
+ --accent:#7b96ff;--accent-soft:#1d2440;--outros:#565a66;--grave:#e0474d;--medio:#c9921a;--baixo:#7d8698;
+ --grave-t:#ff9a9e;--grave-bg:#3a1b1e;--ok-t:#5fd3a4;--ok-bg:#12301f;--warn-t:#f0c069;--warn-bg:#35280f;--tip:#2a3548}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+.pagina{max-width:1440px;margin:0 auto;padding:20px 28px 48px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:18px}
+h1{font-size:18px;font-weight:600;margin:0}
+h2{font-size:14px;font-weight:600;margin:0}
+.semana{display:flex;align-items:center;margin-left:auto;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.semana button{width:36px;height:36px;font-size:18px;color:var(--ink2)}
+.semana button:disabled{color:var(--line2);cursor:default}
+.semana span{min-width:158px;text-align:center;font-weight:500}
+.tema{height:38px;padding:0 13px;background:var(--card);border:1px solid var(--line);border-radius:10px;color:var(--ink2)}
+.cartao{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;min-width:0}
+.grade{display:grid;gap:16px;margin-bottom:16px}
+main>.cartao{margin-bottom:16px}
+.topo{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}
+.meio{grid-template-columns:repeat(2,minmax(0,1fr))}
+.linha{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.fraco{color:var(--muted);font-size:13px}
+.heroi{display:flex;align-items:baseline;gap:14px;margin:8px 0 18px;flex-wrap:wrap}
+.heroi b{font-size:60px;line-height:1;font-weight:600;letter-spacing:-.03em}
+.heroi>span{font-size:16px;color:var(--ink2)}
+.barra{display:flex;gap:2px;height:28px}
+.barra i{border-radius:5px;min-width:6px}
+.barra .livre{background:var(--soft)}
+.partes{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:12px;margin-top:14px}
+.partes b{display:block;font-size:20px;font-weight:600}
+.pt{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px;flex:none}
+.pares{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:8px 0 16px}
+.grande{font-size:38px;line-height:1.1;font-weight:600;letter-spacing:-.02em}
+.grav{display:grid;grid-template-columns:74px 1fr 30px;align-items:center;gap:10px;padding:5px 0}
+.grav .nome{display:flex;align-items:center}
+.grav .trilho{height:10px}
+.grav .trilho i{display:block;height:100%;border-radius:0 4px 4px 0}
+.grav b{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.legenda{display:flex;gap:14px;font-size:12px;color:var(--ink2)}
+.legenda span{display:flex;align-items:center}
+.colunas{display:grid;grid-template-columns:34px 1fr;height:176px;margin-top:14px}
+.eixo{position:relative;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.eixo span{position:absolute;right:8px;transform:translateY(50%)}
+.plot{position:relative;display:grid;grid-template-columns:repeat(6,1fr);margin-bottom:26px}
+.eixo{margin-bottom:26px}
+.plot hr{position:absolute;left:0;right:0;margin:0;border:0;border-top:1px solid var(--line)}
+.col{position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;padding:0;border-radius:8px}
+.col i{width:30px;border-top:2px solid var(--card);background-clip:padding-box!important}
+.col i:first-of-type{border-top:0;border-radius:4px 4px 0 0}
+.col em{position:absolute;bottom:-24px;font-style:normal;font-size:12px;color:var(--muted);white-space:nowrap}
+.col:hover{background:color-mix(in srgb,var(--soft) 60%,transparent)}
+.col[aria-pressed=true] em{color:var(--ink);font-weight:600}
+.col[aria-pressed=false] i{background:color-mix(in srgb,var(--c) 42%,var(--card))!important}
+.col .topo-v{font-size:12px;font-weight:600;margin-bottom:2px}
+.tab-topo{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-bottom:10px}
+.filtros{display:flex;gap:2px;background:var(--soft);padding:3px;border-radius:10px;margin-left:auto}
+.filtros button{padding:6px 12px;border-radius:8px;color:var(--ink2)}
+.filtros button[aria-pressed=true]{background:var(--card);color:var(--ink);font-weight:500;box-shadow:0 1px 2px #0002}
+table{width:100%;border-collapse:collapse}
+th{font-weight:500;font-size:13px;color:var(--muted);text-align:left;padding:0 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+th button{padding:9px 0;color:inherit}
+th button:hover,th[aria-sort] button{color:var(--ink)}
+td{padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tbody tr.rev{cursor:pointer}
+tbody tr.rev:hover{background:color-mix(in srgb,var(--soft) 65%,transparent)}
+.tarefa{display:flex;gap:10px;align-items:flex-start;text-align:left;padding:0}
+.seta{color:var(--muted);transition:transform .15s;line-height:1.5}
+[aria-expanded=true] .seta{transform:rotate(90deg)}
+.tarefa b{font-weight:600}
+.tarefa small{display:block;font-size:13px;color:var(--muted)}
+.chip{display:inline-block;font-size:12px;font-weight:500;padding:3px 9px;border-radius:99px;white-space:nowrap;background:var(--soft);color:var(--ink2)}
+.chip.ok{background:var(--ok-bg);color:var(--ok-t)}.chip.ruim{background:var(--grave-bg);color:var(--grave-t)}.chip.aviso{background:var(--warn-bg);color:var(--warn-t)}
+.trio{display:inline-grid;grid-template-columns:repeat(3,38px);gap:4px}
+.trio span{display:flex;align-items:center;justify-content:flex-end;font-variant-numeric:tabular-nums}
+.trio .zero{color:var(--muted);opacity:.65}.trio .zero .pt{opacity:.35}
+.gasto{display:grid;grid-template-columns:minmax(50px,120px) 58px;gap:10px;align-items:center;justify-content:end}
+.gasto div{height:8px;border-radius:4px;background:var(--accent-soft)}
+.gasto i{display:block;height:100%;border-radius:4px;background:var(--accent)}
+.detalhe td{background:color-mix(in srgb,var(--soft) 45%,transparent);padding:16px 22px 18px 32px}
+.detalhe .dentro{display:grid;grid-template-columns:230px 1fr;gap:32px}
+.detalhe dl{margin:8px 0 0;display:grid;grid-template-columns:1fr auto;gap:5px 14px}
+.detalhe dt{color:var(--ink2)}.detalhe dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.detalhe ul{list-style:none;margin:8px 0 0;padding:0}
+.detalhe li{display:grid;grid-template-columns:74px 1fr;gap:10px;padding:5px 0}
+.detalhe code{font:12px ui-monospace,Consolas,monospace;color:var(--muted);overflow-wrap:anywhere}
+.vazio{text-align:center;color:var(--muted);padding:36px}
+#dica{position:fixed;z-index:9;pointer-events:none;background:var(--tip);color:#fff;padding:9px 12px;border-radius:9px;font-size:13px;max-width:280px;white-space:pre-line;opacity:0}
+.ajuda{border-bottom:1px dotted var(--line2);cursor:help}
+@media(max-width:900px){.topo,.meio{grid-template-columns:minmax(0,1fr)}.some-m{display:none}.detalhe .dentro{grid-template-columns:1fr;gap:18px}}
+@media(max-width:620px){.pagina{padding:16px 12px 40px}.cartao{padding:16px}.some-p{display:none}.semana{margin-left:0;order:3;flex:1 0 100%}.tema{margin-left:auto}.semana span{flex:1;min-width:0}
+ .heroi b{font-size:52px}.partes b{font-size:17px}.filtros{margin-left:0;width:100%}.filtros button{flex:1;padding:8px 4px}
+ td,th{padding-left:4px;padding-right:4px}.gasto{grid-template-columns:52px}.gasto div{display:none}.trio{grid-template-columns:repeat(3,29px);gap:1px}.trio .pt{margin-right:4px;width:8px;height:8px}
+ .detalhe td{padding:14px 10px}.legenda{gap:9px}}
+.heroi small{font-size:14px;color:var(--muted);flex-basis:100%;margin-top:-6px}
+.promo{font-size:12px;padding:3px 9px;border-radius:99px;background:var(--accent-soft);color:var(--ink2);cursor:help}
+.vivo{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:13px}
+.vivo i{width:8px;height:8px;border-radius:50%;background:#12a150}
+.vivo.parado{color:var(--grave-t);font-weight:500}.vivo.parado i{background:var(--grave)}
+[hidden]{display:none!important}
+.detalhe .texto{overflow-wrap:anywhere}.detalhe dt{white-space:nowrap}.detalhe dd{min-width:0;overflow-wrap:break-word}
+.col i,.col .topo-v{flex:none}
+/* Painel: tudo cabe na tela; só a lista rola, se a semana tiver revisões demais. */
+@media(min-width:1200px) and (min-height:680px){
+ :root{--z:1}
+ body{overflow:hidden}
+ .pagina{max-width:none;zoom:var(--z);height:calc(100vh / var(--z));padding:16px 24px 20px;display:flex;flex-direction:column}
+ header{margin-bottom:14px}
+ main{flex:1;min-height:0;display:grid;gap:14px;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) 236px;grid-template-areas:"c r r" "i r r" "i g h"}
+ .grade{display:contents}
+ .topo>:first-child{grid-area:c}.topo>:last-child{grid-area:i}.meio>:first-child{grid-area:g}.meio>:last-child{grid-area:h}
+ main>.cartao{grid-area:r;margin:0;display:flex;flex-direction:column;min-height:0}
+ .cartao{padding:16px 18px}
+ .meio .cartao{display:flex;flex-direction:column;min-height:0}
+ .topo>:last-child{display:flex;flex-direction:column}#gravidades{flex:1;display:flex;flex-direction:column;justify-content:space-evenly}.grav .trilho{height:14px}
+ .colunas{flex:1;height:auto;min-height:0;grid-template-columns:40px 1fr}
+ .col i{width:22px}.col em{font-size:11px}
+ .rolagem{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin}
+ thead th{position:sticky;top:0;background:var(--card);z-index:1}
+ th:nth-child(5),tr.rev td:nth-child(5){display:none}
+ .gasto{grid-template-columns:70px 58px}
+ tr.rev td{padding-top:8px;padding-bottom:8px}
+ tr.rev td:nth-child(2){white-space:nowrap}
+ th:first-child,tr.rev td:first-child{width:44%;max-width:0}
+ .tarefa{width:100%}.tarefa>span:last-child{min-width:0}
+ .tarefa small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .detalhe .dentro{grid-template-columns:240px 1fr;gap:24px}
+}
+@media(min-width:1200px) and (max-width:1500px) and (min-height:680px){.gasto{grid-template-columns:58px}.gasto div{display:none}}
+@media(min-width:1800px) and (min-height:900px){:root{--z:1.25}}
+@media(min-width:2500px) and (min-height:1300px){:root{--z:1.65}}
+@media(prefers-reduced-motion:reduce){.seta{transition:none}}
+</style>
+</head>
+<body>
+<div class="pagina">
+<header>
+ <h1>Revisor IA</h1>
+ <span class="promo" id="promo" tabindex="0" hidden>Promoção: uso conta pela metade</span>
+ <span class="vivo" id="vivo"><i></i><span id="hora" role="status">Carregando</span></span>
+ <div class="semana"><button id="ant" aria-label="Semana anterior">‹</button><span id="rotulo" aria-live="polite"></span><button id="prox" aria-label="Próxima semana">›</button></div>
+ <button class="tema" id="tema">Tema</button><button class="tema" id="cheia">Tela cheia</button>
+</header>
+<main hidden>
+ <div class="grade topo">
+  <section class="cartao" aria-labelledby="t1">
+   <div class="linha"><h2 id="t1">Consumo do limite semanal</h2><span class="fraco" id="zera"></span></div>
+   <div class="heroi"><b id="fatia"></b><span class="ajuda" id="ajuda-fatia" tabindex="0"></span><small><span id="absoluto"></span><span id="calibragem" hidden></span><span id="lido"></span></small></div>
+   <div class="barra" id="barra" role="img"></div>
+   <div class="partes" id="partes"></div>
+  </section>
+  <section class="cartao" aria-labelledby="t2">
+   <h2 id="t2">Issues encontradas</h2>
+   <div class="pares">
+    <div><div class="grande" id="total"></div><div class="fraco" id="total-d"></div></div>
+    <div><div class="grande" id="media"></div><div class="fraco"><span class="ajuda" tabindex="0" data-dica="Issues da semana ÷ tarefas distintas com revisão concluída. Tarefa revisada duas vezes conta uma vez.">por tarefa</span> <span id="media-d"></span></div></div>
+   </div>
+   <div id="gravidades"></div>
+  </section>
+ </div>
+ <section class="cartao" aria-labelledby="t5">
+  <div class="tab-topo"><h2 id="t5">Revisões</h2><span class="fraco" id="conta"></span><div class="filtros" id="filtros" role="group" aria-label="Filtrar revisões"></div></div>
+  <div class="rolagem"><table><thead><tr id="cab"></tr></thead><tbody id="corpo"></tbody></table></div>
+ </section>
+ <div class="grade meio">
+  <section class="cartao" aria-labelledby="t3"><div class="linha"><h2 id="t3">Consumo do revisor por semana</h2><span class="fraco">% do limite</span></div><div class="colunas" id="g1"></div></section>
+  <section class="cartao" aria-labelledby="t4"><div class="linha"><h2 id="t4">Issues por semana</h2><div class="legenda" id="leg2"></div></div><div class="colunas" id="g2"></div></section>
+ </div>
+</main>
+</div>
+<div id="dica" role="tooltip"></div>
+<script>
+const GRAV=[['grave','Grave','--grave'],['medio','Médio','--medio'],['baixo','Baixo','--baixo']];
+const DEC=new Map([['ok',['Aprovada','ok']],['devolvido',['Devolvida','ruim']],['grave_sem_devolucao',['Grave, não devolvida','ruim']],
+ ['devolucao_falhou',['Devolução falhou','ruim']],['teto_passos',['Incompleta','aviso']],['parcial',['Parcial','aviso']],
+ ['falha',['Falhou','aviso']],['erro_repetido',['Falhou','aviso']],['sem_branch',['Sem branch','']],['diff_vazio',['Sem mudança','']],
+ ['branch_ambigua',['Branch ambígua','aviso']],['credencial',['Retida','aviso']]]);
+const MODO=new Map([['completa','Completa'],['incremental','Incremental']]);
+const INTERVALO=60000,ESPERA=20000;
+
+const $=i=>document.getElementById(i), cor=v=>`var(${v})`;
+const nf=(n,c=1)=>n.toLocaleString('pt-BR',{minimumFractionDigits:c,maximumFractionDigits:c});
+// Texto do banco entra sempre por append ou setAttribute: nunca vira HTML.
+const el=(t,p={},...f)=>{const e=document.createElement(t);for(const[k,v]of Object.entries(p))k==='class'?e.className=v:k==='style'?e.style.cssText=v:k.startsWith('on')?e[k]=v:e.setAttribute(k,v);e.append(...f);return e};
+const ponto=v=>el('i',{class:'pt',style:`background:${cor(v)}`,'aria-hidden':'true'});
+const razao=(a,b)=>b?a/b:0;
+const plural=(n,um,varios)=>`${n} ${n===1?um:varios}`;
+const dois=n=>String(n).padStart(2,'0');
+const dia=d=>`${dois(d.getDate())}/${dois(d.getMonth()+1)}`,hora=d=>`${dois(d.getHours())}:${dois(d.getMinutes())}`;
+const mes=d=>d.toLocaleDateString('pt-BR',{month:'short'}).replace('.','');
+const periodo=(a,b)=>`${a.getDate()}${a.getMonth()===b.getMonth()?'':' '+mes(a)}–${b.getDate()} ${mes(b)}`;
+const duracao=m=>m===null?'—':m<1?'< 1 min':m>=60?`${Math.floor(m/60)}h ${m%60}min`:m+' min';
+
+function revisaoDaTela(x){
+ const quando=new Date(x.quando),dec=DEC.get(x.resultado)||[x.resultado,''],conta=c=>x.issues&&x.issues.filter(i=>i.gravidade===c).length;
+ return{id:x.id,k:x.chave,t:x.branch||'—',ordem:quando.getTime(),q:`${dia(quando)} ${hora(quando)}`,modo:MODO.get(x.modo)||x.modo||'—',resultado:x.resultado,dec:dec[0],classe:dec[1],
+  min:x.duracao_ms===null?null:Math.round(x.duracao_ms/60000),gasto:x.gasto,issues:x.issues,n:x.issues&&x.issues.length,grave:conta('grave'),medio:conta('medio'),baixo:conta('baixo')}}
+// Os totais vêm do servidor: a mesma issue em duas revisões da tarefa conta uma vez, e somar as linhas contaria duas.
+function semanaDaTela(s){
+ const a=new Date(s.inicio),b=new Date(s.fim),t=s.total_da_conta;
+ return{id:s.inicio,rotulo:periodo(a,b),curto:dia(a),fim:b,atual:s.atual,t,r:t===null?s.gasto_revisor:Math.min(s.gasto_revisor,t),lido:s.total_lido_em&&new Date(s.total_lido_em),calibragem:s.gasto_calibragem,
+  ...s.issues,n:s.issues.grave+s.issues.medio+s.issues.baixo,tar:s.tarefas,media:s.media,v:s.revisoes.map(revisaoDaTela)}}
+
+let dados=null,SEMANAS=[],escolhida=null,filtro='todas',ordem=['ordem',-1],aberta=null;
+// escolhida nula = acompanha a semana atual, inclusive quando ela vira.
+const posicao=()=>{const i=SEMANAS.findIndex(s=>s.id===escolhida);return i<0?SEMANAS.length-1:i};
+const delta=(v,a,c)=>{const d=v-a;return(d>0?'+':d<0?'−':'')+nf(Math.abs(d),c)};
+const media=d=>d.media===null?'—':nf(d.media);
+
+// Até 5 divisões redondas, com folga no topo para o número da coluna escolhida.
+function escala(maior,menorPasso){
+ const alvo=maior*1.15/5,base=10**Math.floor(Math.log10(alvo||1)),passo=maior?Math.max(menorPasso,[1,2,5,10].map(m=>m*base).find(p=>p>=alvo)):menorPasso;
+ return{passo,max:passo*Math.max(1,Math.ceil(maior*1.15/passo))}}
+function coluna(alvo,menorPasso,suf,series,total,topo,dica){
+ const{passo,max}=escala(Math.max(...SEMANAS.map(total)),menorPasso),casas=Math.max(0,-Math.floor(Math.log10(passo)+1e-9));
+ const eixo=el('div',{class:'eixo'}),plot=el('div',{class:'plot'}),atual=posicao();
+ for(let i=0;i<=Math.round(max/passo);i++){const alto=`bottom:${100*i*passo/max}%`;eixo.append(el('span',{style:alto},nf(i*passo,casas)+suf));plot.append(el('hr',{style:alto}))}
+ SEMANAS.forEach((s,i)=>{const b=el('button',{class:'col','data-foco':alvo+s.id,'aria-pressed':i===atual,'aria-label':s.rotulo+': '+dica(s).replace(/\n/g,', '),'data-dica':s.rotulo+'\n'+dica(s),onclick:()=>ir(i)});
+  if(i===atual)b.append(el('span',{class:'topo-v'},topo(s)));
+  series.forEach(([f,c])=>{const v=f(s);if(v)b.append(el('i',{style:`height:${100*v/max}%;--c:${cor(c)};background:${cor(c)}`}))});
+  b.append(el('em',{},s.curto));plot.append(b)});
+ $(alvo).replaceChildren(eixo,plot)}
+
+const COLS=[['Tarefa',null,''],['Quando','ordem','some-m'],['Decisão','dec','some-p'],['Issues','n','num'],['Duração','min','num some-m'],['Gasto do limite','gasto','num']];
+const PASSA={todas:()=>true,grave:x=>x.grave>0,dev:x=>x.resultado==='devolvido'};
+function cabecalho([n,c,k]){
+ const h=el('th',{class:k,scope:'col'});if(!c){h.append(n);return h}
+ const on=ordem[0]===c;if(on)h.setAttribute('aria-sort',ordem[1]<0?'descending':'ascending');
+ h.append(el('button',{'data-foco':'ordem'+c,onclick:()=>{ordem=[c,on?-ordem[1]:-1];tela()}},n+(on?(ordem[1]<0?' ↓':' ↑'):'')));return h}
+function comparar(a,b){const x=a[ordem[0]]??-1,y=b[ordem[0]]??-1;return(x>y?1:x<y?-1:0)*ordem[1]||b.id-a.id}
+function itensDe(x){
+ if(x.issues===null)return[el('li',{style:'display:block'},x.resultado==='teto_passos'?'A revisão parou no teto de passos antes de listar issues.':'Esta revisão não tem laudo para mostrar.')];
+ if(!x.n)return[el('li',{style:'display:block'},'Nenhuma issue.')];
+ return GRAV.flatMap(([c,n,v])=>x.issues.filter(i=>i.gravidade===c).map(i=>el('li',{},el('span',{},ponto(v),n),el('span',{class:'texto'},i.problema,el('br'),el('code',{},`${i.arquivo}:${i.linha}`)))))}
+function linha(x,s,max){
+ const ab=aberta===x.id,alterna=()=>{aberta=ab?null:x.id;tela()},parte=nf(100*razao(x.gasto,s.r),0);
+ const bt=el('button',{class:'tarefa','data-foco':'revisao'+x.id,'aria-expanded':ab},el('span',{class:'seta','aria-hidden':'true'},'›'),el('span',{},el('b',{},x.k),x.modo==='Incremental'?' · nova rodada':'',el('small',{title:x.t},x.t)));
+ const trio=x.n===null?el('span',{class:'fraco'},'—'):el('span',{class:'trio'},...GRAV.map(([c,n,v])=>el('span',{class:x[c]?'':'zero','data-dica':n,'aria-label':`${n}: ${x[c]}`},ponto(v),String(x[c]))));
+ const fechada=el('tr',{class:'rev',onclick:alterna},el('td',{},bt),el('td',{class:'some-m fraco'},x.q),el('td',{class:'some-p'},el('span',{class:'chip '+x.classe},x.dec)),el('td',{class:'num'},trio),el('td',{class:'num some-m'},duracao(x.min)),
+  el('td',{class:'num'},el('div',{class:'gasto','data-dica':`≈ ${nf(x.gasto,2)}% do limite semanal\n${parte}% do gasto do revisor`},el('div',{},el('i',{style:`width:${100*razao(x.gasto,max)}%`})),el('span',{},`≈ ${nf(x.gasto,2)}%`))));
+ if(!ab)return[fechada];
+ const lista=[['Do limite semanal',`≈ ${nf(x.gasto,2)}%`],['Do gasto do revisor',parte+'%'],['Decisão',x.dec],['Tipo',x.modo],['Duração',duracao(x.min)]];
+ return[fechada,el('tr',{class:'detalhe'},el('td',{colspan:6},el('div',{class:'dentro'},
+  el('div',{},el('h2',{},'Gasto do limite'),el('dl',{},...lista.flatMap(([n,v])=>[el('dt',{},n),el('dd',{},v)]))),
+  el('div',{},el('h2',{},'Issues'),el('ul',{},...itensDe(x))))))]}
+function tabela(s){
+ const l=s.v.filter(PASSA[filtro]).sort(comparar),max=Math.max(0,...s.v.map(x=>x.gasto));
+ $('cab').replaceChildren(...COLS.map(cabecalho));
+ $('filtros').replaceChildren(...[['todas','Todas'],['grave','Com grave'],['dev','Devolvidas']].map(([f,n])=>el('button',{'data-foco':'filtro'+f,'aria-pressed':filtro===f,onclick:()=>{filtro=f;aberta=null;tela()}},`${n} ${s.v.filter(PASSA[f]).length}`)));
+ $('conta').textContent=`≈ ${nf(l.reduce((a,x)=>a+x.gasto,0),2)}% do limite`;
+ const vazio=s.v.length?'Nenhuma revisão neste filtro.':'Nenhuma revisão nesta semana.';
+ $('corpo').replaceChildren(...(l.length?l.flatMap(x=>linha(x,s,max)):[el('tr',{},el('td',{colspan:6,class:'vazio'},vazio))]))}
+
+function consumo(s){
+ const medido=s.t!==null,ajuda=$('ajuda-fatia');
+ $('zera').textContent=s.atual?`Zera ${s.fim.toLocaleDateString('pt-BR',{weekday:'short'}).replace('.','')}, ${dia(s.fim)} às ${hora(s.fim)}`:'Semana encerrada';
+ $('fatia').textContent=medido?`${nf(s.t,0)}%`:`≈ ${nf(s.r,2)}%`;
+ ajuda.textContent=medido?'do limite semanal já foi gasto':'do limite semanal foi o revisor';
+ ajuda.dataset.dica=medido?`Tudo o que a conta do Claude gastou na semana, medido pelo Claude Code às ${hora(s.lido)}.`:'Estimativa: custo de cada revisão convertido em % do limite semanal.';
+ $('absoluto').textContent=medido?`≈ ${nf(s.r,2)}% foi o revisor`:'Total da conta ainda não é medido';
+ $('calibragem').hidden=!s.calibragem;$('calibragem').textContent=` · inclui ≈ ${nf(s.calibragem,2)}% de calibragem`;
+ $('lido').textContent=medido?` · lido às ${hora(s.lido)}`:'';
+ const revisor=['Revisor',s.r,'var(--accent)','≈ ',2],resto=v=>Math.max(0,v);
+ const p=medido?[revisor,['Outros usos',s.t-s.r,'var(--outros)','≈ ',1],['Livre',resto(100-s.t),'var(--soft)','',0]]:[revisor,['Outros usos e livre',resto(100-s.r),'var(--soft)','≈ ',1]];
+ $('barra').setAttribute('aria-label',p.map(x=>`${x[0]} ${nf(x[1],x[4])}%`).join(', '));
+ $('barra').replaceChildren(...p.filter(x=>x[1]>0).map(x=>el('i',{style:`flex:${x[1]} 0 0;background:${x[2]}`,'data-dica':`${x[0]}: ${x[3]}${nf(x[1],2)}% do limite`})));
+ $('partes').replaceChildren(...p.map(x=>el('div',{},el('span',{class:'fraco'},el('i',{class:'pt',style:`background:${x[2]};${x[2]==='var(--soft)'?'box-shadow:inset 0 0 0 1px var(--line2)':''}`}),x[0]),el('b',{},`${x[3]}${nf(x[1],x[4])}%`))))}
+function issues(s,anterior){
+ const mx=Math.max(s.grave,s.medio,s.baixo);
+ $('total').textContent=s.n;$('total-d').textContent='na semana'+(anterior?` · ${delta(s.n,anterior.n,0)} vs. anterior`:'');
+ $('media').textContent=media(s);$('media-d').textContent=`· ${plural(s.tar,'tarefa','tarefas')}`;
+ $('gravidades').replaceChildren(...GRAV.map(([c,n,v])=>el('div',{class:'grav'},el('span',{class:'nome'},ponto(v),n),el('div',{class:'trilho'},el('i',{style:`width:${100*razao(s[c],mx)}%;background:${cor(v)}`})),el('b',{},String(s[c])))))}
+function dicaDoConsumo(s){
+ const partes=[`Revisor ≈ ${nf(s.r,2)}% do limite`];
+ if(s.calibragem)partes.push(`Inclui ≈ ${nf(s.calibragem,2)}% de calibragem`);
+ if(s.t!==null)partes.push(`Conta inteira ${nf(s.t,0)}%`,`Fatia do revisor ≈ ${nf(100*razao(s.r,s.t))}%`);
+ return partes.join('\n')}
+function promocao(s){
+ const d=dados.dolares_por_ponto,usd=v=>'US$ '+nf(v,Number.isInteger(v)?0:2);
+ $('promo').hidden=!(dados.promocao&&s.atual);
+ $('promo').dataset.dica=`Até 03/01 o uso conta pela metade no limite do Claude. Neste período, ${usd(2*d)} de custo equivalem a 1%; fora dele, ${usd(d)}.`}
+function tela(){
+ if(!dados)return;
+ const i=posicao(),s=SEMANAS[i],foco=document.activeElement?.dataset?.foco,rolagem=document.querySelector('.rolagem'),altura=rolagem.scrollTop;
+ $('rotulo').textContent=s.rotulo+(s.atual?' · atual':'');$('ant').disabled=!i;$('prox').disabled=i===SEMANAS.length-1;
+ promocao(s);consumo(s);issues(s,SEMANAS[i-1]);
+ coluna('g1',.01,'%',[[d=>d.r,'--accent']],d=>d.r,d=>nf(d.r,2)+'%',dicaDoConsumo);
+ coluna('g2',1,'',[[d=>d.baixo,'--baixo'],[d=>d.medio,'--medio'],[d=>d.grave,'--grave']],d=>d.n,d=>String(d.n),d=>`Grave ${d.grave}\nMédio ${d.medio}\nBaixo ${d.baixo}\nPor tarefa ${media(d)}`);
+ tabela(s);rolagem.scrollTop=altura;
+ if(foco)[...document.querySelectorAll('[data-foco]')].find(e=>e.dataset.foco===foco)?.focus({preventScroll:true})}
+function ir(i){if(i<0||i>=SEMANAS.length)return;escolhida=i===SEMANAS.length-1?null:SEMANAS[i].id;aberta=null;tela()}
+$('ant').onclick=()=>ir(posicao()-1);$('prox').onclick=()=>ir(posicao()+1);
+$('leg2').append(...GRAV.map(([,n,v])=>el('span',{},ponto(v),n)));
+
+// Busca: falhou, a tela fica com os últimos números e diz desde quando eles estão parados.
+let ultima=null,parada=null,assinatura='';
+function recebido(novos){
+ const nova=JSON.stringify({...novos,gerado_em:null});
+ ultima=new Date();parada=null;
+ if(nova===assinatura)return;
+ dados=novos;SEMANAS=novos.semanas.map(semanaDaTela);tela();assinatura=nova;document.querySelector('main').hidden=false}
+function situacao(){
+ $('vivo').classList.toggle('parado',!!parada);
+ $('hora').textContent=parada?`Sem conexão desde ${hora(parada)}`:`Atualizado ${hora(ultima)}`}
+async function buscar(){
+ try{
+  const r=await fetch('/api/quadro',{cache:'no-store',signal:AbortSignal.timeout(ESPERA)});
+  if(!r.ok)throw new Error(String(r.status));
+  recebido(await r.json())
+ }catch(e){console.error('painel:',e);parada=parada||ultima||new Date()}
+ situacao();setTimeout(buscar,INTERVALO)}
+
+const raiz=document.documentElement,q=new URLSearchParams(location.search);
+$('tema').onclick=()=>{const e=raiz.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');raiz.dataset.theme=e==='dark'?'light':'dark'};
+if(q.get('tema'))raiz.dataset.theme=q.get('tema');
+const dica=$('dica'),mostra=(t,x,y)=>{dica.textContent=t;dica.style.opacity=1;const r=dica.getBoundingClientRect();dica.style.left=Math.max(8,Math.min(x+14,innerWidth-r.width-8))+'px';dica.style.top=(y+18+r.height>innerHeight?y-r.height-12:y+18)+'px'},some=()=>dica.style.opacity=0;
+addEventListener('pointermove',e=>{const a=e.target.closest?.('[data-dica]');a?mostra(a.dataset.dica,e.clientX,e.clientY):some()});
+addEventListener('focusin',e=>{const a=e.target.closest('[data-dica]');if(a&&a.matches(':focus-visible')){const r=a.getBoundingClientRect();mostra(a.dataset.dica,r.left,r.bottom-10)}else some()});
+addEventListener('keydown',e=>e.key==='Escape'&&some());
+$('cheia').onclick=()=>document.fullscreenElement?document.exitFullscreen():raiz.requestFullscreen();
+document.addEventListener('fullscreenchange',()=>$('cheia').hidden=!!document.fullscreenElement);
+// Sem uso por 2 min, o painel volta sozinho à semana atual, sem filtro e sem linha aberta.
+const OCIOSO=+(q.get('ocioso')||120000);let espera;
+const repouso=()=>{filtro='todas';ordem=['ordem',-1];escolhida=null;aberta=null;tela();document.querySelector('.rolagem').scrollTop=0};
+const mexeu=()=>{clearTimeout(espera);espera=setTimeout(repouso,OCIOSO)};
+['pointermove','pointerdown','keydown','wheel'].forEach(e=>addEventListener(e,mexeu,{passive:true}));mexeu();
+buscar();
+</script>
+</body></html>

@@ -1,10 +1,14 @@
+import logging
 import signal
 import threading
+from datetime import date
 
 import pytest
 
 from revisor_ia import __main__ as principal
+from revisor_ia.capa import Capa
 from revisor_ia.config import INTERVALO_CICLO_S, INTERVALO_INATIVO_S
+from revisor_ia.folha import Folha
 from conftest import config_teste
 
 
@@ -114,3 +118,13 @@ def test_servico_inativo_nao_exige_credencial_nem_abre_o_banco(servico, monkeypa
     assert principal.main() == 0
     assert eventos == [signal.SIGTERM, signal.SIGINT] and evento.esperas == [INTERVALO_INATIVO_S]
     assert list(tmp_path.iterdir()) == []
+
+
+def test_gerar_o_pdf_nao_enche_o_log_com_as_linhas_das_fontes(caplog):
+    caplog.set_level(logging.INFO)
+    caplog.set_level(logging.NOTSET, logger="fontTools")  # o caplog devolve o nível original no fim do teste
+    principal._configurar_log()
+    folha = Folha(Capa("PROJ-1", False, date(2026, 12, 3)))
+    folha.titulo("Título")
+    assert folha.para_bytes().startswith(b"%PDF")
+    assert [registro.name for registro in caplog.records if registro.name.startswith("fontTools")] == []

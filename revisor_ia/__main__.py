@@ -72,8 +72,14 @@ def _se_obtiver_a_trava(executar: Callable[[], None]) -> None:
         permitido()
 
 
-def main() -> int:
+def _configurar_log() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    # Ao embutir as fontes no PDF, o fontTools registra dezenas de linhas INFO que escondem as do serviço.
+    logging.getLogger("fontTools").setLevel(logging.WARNING)
+
+
+def main() -> int:
+    _configurar_log()
     try:
         config = _configuracao()
     except ConfiguracaoInvalida as erro:

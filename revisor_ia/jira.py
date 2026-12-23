@@ -68,7 +68,7 @@ class ClienteJira:
     def excluir_comentario(self, chave: str, id_comentario: str) -> None:
         self._conexao.pedir("DELETE", _caminho(chave, f"/comment/{_escapado(id_comentario)}"))
 
-    def anexar(self, chave: str, nome: str, conteudo: str) -> list[dict]:
+    def anexar(self, chave: str, nome: str, conteudo: str | bytes) -> list[dict]:
         anexos: list[dict] = self._conexao.enviar(_caminho(chave, "/attachments"), ArquivoMultipart(nome, conteudo))
         return anexos
 

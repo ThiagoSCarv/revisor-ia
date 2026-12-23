@@ -29,6 +29,8 @@ MODULOS_MIGRADOS = (
     "revisor_ia/credenciais.py",
     "revisor_ia/contexto.py",
     "revisor_ia/anexo.py",
+    "revisor_ia/anexo_pdf.py",
+    "revisor_ia/texto_do_cliente.py",
     "revisor_ia/corpo.py",
     "revisor_ia/comentario.py",
     "revisor_ia/canal.py",

@@ -13,18 +13,28 @@ from .erros import erro_do_jira
 
 PRAZO_S = 60
 LIMITE_MOTIVO = 200
+TIPO_MARKDOWN = "text/markdown; charset=utf-8"
+TIPO_PDF = "application/pdf"
+
+
+def _tipo_do_arquivo(nome: str) -> str:
+    return TIPO_PDF if nome.endswith(".pdf") else TIPO_MARKDOWN
+
+
+def _em_bytes(conteudo: str | bytes) -> bytes:
+    return conteudo.encode("utf-8") if isinstance(conteudo, str) else conteudo
 
 
 @dataclass(frozen=True)
 class ArquivoMultipart:
     nome: str
-    conteudo: str
+    conteudo: str | bytes
     fronteira: str = field(default_factory=lambda: uuid.uuid4().hex)
 
     def para_bytes(self) -> bytes:
-        return (f'--{self.fronteira}\r\nContent-Disposition: form-data; name="file"; filename="{self.nome}"\r\n'
-                f"Content-Type: text/markdown; charset=utf-8\r\n\r\n{self.conteudo}\r\n--{self.fronteira}--\r\n"
-                ).encode("utf-8")
+        abertura = (f'--{self.fronteira}\r\nContent-Disposition: form-data; name="file"; filename="{self.nome}"\r\n'
+                    f"Content-Type: {_tipo_do_arquivo(self.nome)}\r\n\r\n")
+        return abertura.encode("utf-8") + _em_bytes(self.conteudo) + f"\r\n--{self.fronteira}--\r\n".encode("utf-8")
 
     def para_cabecalhos(self) -> dict[str, str]:
         return {"Content-Type": f"multipart/form-data; boundary={self.fronteira}", "X-Atlassian-Token": "no-check"}

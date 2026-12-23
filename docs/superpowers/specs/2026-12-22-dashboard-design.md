@@ -16,19 +16,18 @@ fictícios. Abra no navegador.
 
 ## Estado
 
-Atualizado em 2026-12-22. Cada fatia ganha um plano em `docs/superpowers/plans/`, escrito no início dela, e atualiza esta
+Atualizado em 2026-12-23. Cada fatia ganha um plano em `docs/superpowers/plans/`, escrito no início dela, e atualiza esta
 tabela ao terminar.
 
 | # | Fatia | Situação |
 |---|---|---|
 | 0 | Protótipo, teste da leitura do limite e esta spec | feita |
-| 1 | Gravar a leitura do limite semanal e o resumo do chamado ([plano](../plans/2026-12-22-dashboard-fatia-1-coleta.md)) | a fazer |
-| 2 | Conversão de dólar para % e consultas da semana | a fazer |
-| 3 | Servidor HTTP e tela | a fazer |
-| 4 | Serviço no `docker compose` e README | a fazer |
+| 1 | Painel no ar com os dados que o banco já tem, lendo o PostgreSQL ([plano](../plans/2026-12-23-dashboard-painel.md)) | em andamento |
+| 2 | Trocar a conexão para o SQLite na máquina do revisor, `docker compose` e README | a fazer |
+| 3 | Gravar a leitura do limite semanal e o resumo do chamado ([plano](../plans/2026-12-22-dashboard-fatia-1-coleta.md), a revisar) | a fazer |
 
-A fatia 1 vem primeiro porque o histórico do percentual só começa quando ela estiver no ar: o banco de hoje guarda o
-custo e os achados, mas não o limite.
+O painel vem antes da coleta por decisão do usuário em 23/12. Até a fatia 3, a tela não mostra o total gasto pela conta
+nem a fatia do revisor nesse total, porque o banco não guarda o limite. Mostra o gasto estimado do revisor em % do limite.
 
 ## Decisões
 
@@ -41,6 +40,9 @@ custo e os achados, mas não o limite.
 | 5 | O servidor é um serviço à parte, sem socket do Docker e sem credencial | proposta |
 | 6 | O gasto de cada revisão é estimado e aparece com "≈" | proposta |
 | 7 | US$ 20 de custo equivalem a 1% do limite semanal, sem calibração paga | usuário |
+| 8 | O painel lê primeiro o PostgreSQL, com usuário de leitura; depois só a conexão muda para o SQLite | usuário |
+| 9 | O painel é um pacote separado (`painel/`), que não importa `revisor_ia` | usuário |
+| 10 | Enquanto o acesso for só de leitura, o painel calcula o %; ele passa a vir do banco quando o serviço gravar | proposta |
 
 ## O que foi testado
 
@@ -63,7 +65,7 @@ O dado vem no evento `rate_limit_event`, em `rate_limit_info.unifiedWindows.seve
 O formato do evento não foi conferido na documentação oficial. A leitura é tolerante: campo ausente ou diferente vira
 "sem leitura" e nunca derruba a revisão.
 
-## Coleta (fatia 1)
+## Coleta (fatia 3)
 
 - O comando do agente ganha `--verbose`.
 - Cada execução guarda a última leitura do limite numa tabela nova, com o horário, a utilização e o `resetsAt`.
@@ -102,9 +104,9 @@ A Anthropic não publica quantos dólares valem 1 ponto. O valor vem de mediçõ
   pode afastar o valor real. A comparação entre tarefas é mais confiável que o % absoluto.
 - As fontes são de terceiros, e a Wokey vende acesso à API. Rever o valor ao mudar de plano, de modelo ou de limite.
 
-## Contas (fatia 2)
+## Contas (fatia 1)
 
-- **Semana:** os 7 dias que terminam no `resetsAt`. Sem nenhuma leitura, não há semana para mostrar.
+- **Semana:** os 7 dias que terminam no `resetsAt`. Até a coleta, o horário vem da configuração: domingo, 18:00 UTC.
 - **Total gasto:** a última leitura da semana.
 - **Gasto de cada revisão:** `custo_usd` dividido pelos dólares por ponto vigentes na data dela. **Gasto do revisor:** a soma delas, até o total.
 - **Outros usos:** total menos revisor. **Fatia do revisor:** revisor dividido pelo total.
@@ -115,11 +117,11 @@ A Anthropic não publica quantos dólares valem 1 ponto. O valor vem de mediçõ
 - **Calibragem dos prompts (`calibrar`):** entra no gasto do revisor e fica fora das issues e da lista.
 - **Lacuna:** o custo de execução interrompida pelo limite de uso não é gravado hoje. Ele aparece em "Outros usos".
 
-## Servidor e tela (fatias 3 e 4)
+## Servidor e tela (fatias 1 e 2)
 
-- Biblioteca padrão do Python (`http.server`), sem dependência nova. Duas rotas de leitura: a página e um JSON com os
+- Biblioteca padrão do Python (`http.server`). Duas rotas de leitura: a página e um JSON com os
   dados da semana. Nenhuma rota escreve.
-- Abre o SQLite só para leitura e nunca pega a trava do ciclo.
+- Abre o banco só para leitura e nunca pega a trava do ciclo. O driver do PostgreSQL é a única dependência nova e sai com ele.
 - No `docker compose`, um serviço `painel` com a imagem do orquestrador, o volume `revisor-dados` somente leitura e a
   porta publicada em `127.0.0.1`. Ele não recebe `revisor.env`.
 - Recusa `Host` diferente de `localhost` e `127.0.0.1`, para um site aberto no navegador não ler o painel.
@@ -129,8 +131,7 @@ A Anthropic não publica quantos dólares valem 1 ponto. O valor vem de mediçõ
 
 ## Diferenças em relação ao protótipo
 
-- O protótipo separa o gasto em revisão e teste de usuário. O teste de usuário não está na `main` desde a PR #19: a tela
-  mostra só a revisão. Se ele voltar, entra como outra parcela.
+- Sem a leitura do limite, somem "Outros usos" e a fatia do revisor. No lugar do resumo do chamado aparece a branch.
 - O aviso "Dados de exemplo" sai.
 
 ## Fora do escopo

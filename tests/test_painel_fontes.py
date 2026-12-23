@@ -17,7 +17,7 @@ from painel.fontes import (
     conexao_somente_leitura,
     fonte_de,
 )
-from revisor_ia.esquema import ESQUEMA
+from revisor_ia.esquema import abrir
 
 RAIZ = Path(__file__).resolve().parent.parent
 SENHA = "senha-de-teste"
@@ -31,8 +31,7 @@ LINHA = (1, "PROJ-1", "feature/x", "completa", "ok", '{"achados": []}', 4.0, 600
 @pytest.fixture
 def arquivo(tmp_path):
     caminho = tmp_path / "revisor #1.sqlite"
-    conexao = sqlite3.connect(caminho)
-    conexao.executescript(ESQUEMA)
+    conexao = abrir(str(caminho))
     conexao.execute("INSERT INTO revisoes (id, chave, branch, modo, resultado, saida_json, custo_usd, duracao_ms, "
                     "criado_em, data_transicao) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ontem')", LINHA)
     conexao.commit()

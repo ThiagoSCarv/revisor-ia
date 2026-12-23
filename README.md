@@ -26,6 +26,23 @@ um roteiro de QA e, num anexo `.md`, os achados técnicos com arquivo, linha, ce
 Tudo fica registrado num SQLite (custo equivalente, tokens, passos, achados), usado pela revisão incremental e
 pelos relatórios.
 
+### PDF para o cliente
+
+Com `REVISOR_PDF=true`, o chamado que sai de "Em Teste" ou "VALIDAÇÃO" para "Para Lançar em Produção" ganha o anexo
+`alteracoes-<CHAVE>.pdf`: uma página, em linguagem de usuário, com o que mudou, onde fica e o que passa a ser feito de
+diferente. O texto vem de uma chamada própria ao Claude, com o mesmo isolamento da revisão, e é gerado depois das
+revisões do ciclo.
+
+A página traz o logo da Safeware (`revisor_ia/marca/logo-safeware.png`), a chave do chamado e a data da ida para
+produção. O logo tem letras brancas, por isso fica sobre a faixa escura: um logo novo precisa funcionar nesse fundo.
+
+- O serviço só anexa: **leia o PDF antes de enviar ao cliente**.
+- Texto com credencial, nome de arquivo ou trecho de código não é anexado: sai um aviso no chamado.
+- Branch já mesclada por fast-forward não tem diff a descrever: sai um aviso e não há PDF.
+- Em projeto service desk nenhum PDF é gerado, porque o cliente o veria no portal antes do time.
+- No modo sombra, o arquivo se chama `teste-alteracoes-<CHAVE>.pdf`.
+- O resultado e o custo ficam na tabela `pdfs`; o relatório `mes` ainda não soma esse custo.
+
 ## Segurança
 
 O conteúdo da branch e o texto do chamado são tratados como não confiáveis.
@@ -66,12 +83,14 @@ Copie `revisor.env.exemplo` para `revisor.env` (fora do git) e preencha:
 | `REVISOR_ATIVO` | `true` liga o serviço |
 | `REVISOR_SOMBRA` | `true` (padrão) comenta com prefixo de teste e não devolve |
 | `REVISOR_DEVOLVER` | `true` devolve o chamado com achado grave |
+| `REVISOR_PDF` | `true` anexa o PDF para o cliente na ida para produção |
 | `REVISOR_EFFORT`, `REVISOR_MAX_TURNS` | esforço do modelo e teto de passos por revisão |
 | `REVISOR_SO_CHAVES` | opcional: restringe a revisão a estes chamados, para testar |
 
-Variável ausente ou inválida vale o mais seguro: desligado, modo sombra e sem devolução.
+Variável ausente ou inválida vale o mais seguro: desligado, modo sombra, sem devolução e sem PDF.
 
-Os nomes dos status ficam em `revisor_ia/config.py` (`STATUS_TESTE`, `STATUS_DEVOLUCAO`).
+Os nomes dos status ficam em `revisor_ia/config.py` (`STATUS_TESTE`, `STATUS_DEVOLUCAO`, `STATUS_PRODUCAO` e
+`STATUS_ANTES_DA_PRODUCAO`).
 
 ## Uso
 

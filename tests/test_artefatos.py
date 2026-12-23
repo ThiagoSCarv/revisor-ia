@@ -28,6 +28,7 @@ def test_exemplo_de_ambiente_nao_tem_valor_de_credencial_e_vem_seguro():
     assert all(valores[nome] == "" for nome in CREDENCIAIS)
     assert (valores["REVISOR_ATIVO"], valores["REVISOR_SOMBRA"], valores["REVISOR_DEVOLVER"]) == \
            ("false", "true", "false")
+    assert valores["REVISOR_PDF"] == "false"
     assert "ANTHROPIC_API_KEY" not in valores
 
 

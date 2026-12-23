@@ -9,6 +9,8 @@ PADRAO_PROJETO = re.compile(r"[A-Z][A-Z0-9]+")
 PADRAO_SOFTWARE = re.compile(r"[\w .-]+")
 STATUS_TESTE = "Para Lançar em Teste"
 STATUS_DEVOLUCAO = "Em Desenvolvimento"
+STATUS_PRODUCAO = "Para Lançar em Produção"
+STATUS_ANTES_DA_PRODUCAO = ("Em Teste", "VALIDAÇÃO")
 TIPO_SERVICE_DESK = "service_desk"
 MODELO_PADRAO = "claude-opus-5-5"
 EFFORT_PADRAO = "high"
@@ -60,6 +62,7 @@ class Configuracao:
     projeto: str = ""
     software: str = ""
     arquivos_segredo: tuple[str, ...] = ()
+    pdf: bool = False
 
     def para_credenciais(self) -> dict[str, str]:
         return {
@@ -132,7 +135,8 @@ def _effort(ambiente: Ambiente) -> str:
 def _interruptores(ambiente: Ambiente) -> dict[str, Any]:
     return {"ativo": ambiente.so_true_liga("REVISOR_ATIVO"),
             "devolver": ambiente.so_true_liga("REVISOR_DEVOLVER"),
-            "sombra": ambiente.so_false_desliga("REVISOR_SOMBRA")}
+            "sombra": ambiente.so_false_desliga("REVISOR_SOMBRA"),
+            "pdf": ambiente.so_true_liga("REVISOR_PDF")}
 
 
 def _acessos(ambiente: Ambiente) -> dict[str, Any]:

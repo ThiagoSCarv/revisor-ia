@@ -1,0 +1,4 @@
+services:
+  orquestrador:
+    volumes:
+      - ${HOME}/revisor/erp-espelho.git:/espelho:ro

@@ -264,6 +264,22 @@ class RevisarFalso:
         return self.efeito
 
 
+class RedigirFalso:
+    def __init__(self, efeito=None, caminho_worktree=None):
+        self.efeito = efeito
+        self.caminho_worktree = caminho_worktree
+        self.pedidos = []
+        self.worktree_existia = []
+
+    def redigir(self, prompt, nome):
+        self.pedidos.append((prompt, nome))
+        if self.caminho_worktree:
+            self.worktree_existia.append(os.path.exists(os.path.join(self.caminho_worktree, "CLAUDE.md")))
+        if isinstance(self.efeito, Exception):
+            raise self.efeito
+        return self.efeito
+
+
 from revisor_ia.modelos import Metricas
 from revisor_ia.verificador import ResultadoVerificacao
 
@@ -327,9 +343,9 @@ class AgentePorFuncao:
     verificar = revisar
 
 
-def adaptadores_de_teste(config, banco, jira, git, revisar, verificar, **trocas):
+def adaptadores_de_teste(config, banco, jira, git, revisar, verificar, redigir=None, **trocas):
     return Adaptadores(conexao=banco.con, jira=jira, git=git, revisor=AgentePorFuncao(config, revisar),
-                       verificador=AgentePorFuncao(config, verificar), **trocas)
+                       verificador=AgentePorFuncao(config, verificar), redator=redigir or RedigirFalso(), **trocas)
 
 
 def ciclo_de_teste(config, *dubles, **trocas):

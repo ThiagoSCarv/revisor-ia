@@ -46,5 +46,12 @@ def test_arquivo_multipart_separa_o_conteudo_pela_fronteira():
                                          "X-Atlassian-Token": "no-check"}
 
 
+def test_arquivo_multipart_leva_o_pdf_em_bytes_sem_alterar():
+    arquivo = ArquivoMultipart("a.pdf", b"%PDF-1.4\n\xff\x00", "f1")
+    assert arquivo.para_bytes() == (
+        b'--f1\r\nContent-Disposition: form-data; name="file"; filename="a.pdf"\r\n'
+        b"Content-Type: application/pdf\r\n\r\n%PDF-1.4\n\xff\x00\r\n--f1--\r\n")
+
+
 def test_cada_arquivo_multipart_tem_a_propria_fronteira():
     assert ArquivoMultipart("a", "b").fronteira != ArquivoMultipart("a", "b").fronteira

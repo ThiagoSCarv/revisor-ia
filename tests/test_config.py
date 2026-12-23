@@ -26,6 +26,11 @@ def test_ligar_uma_variavel_nao_liga_a_outra(variavel, esperado):
     assert (config.ativo, config.devolver, config.sombra) == esperado
 
 
+@pytest.mark.parametrize("valor, ligado", [(None, False), ("sim", False), ("1", False), ("", False), ("true", True)])
+def test_so_true_liga_o_pdf(valor, ligado):
+    assert carregar({} if valor is None else {"REVISOR_PDF": valor}).pdf is ligado
+
+
 def test_chave_da_api_definida_e_recusada():
     with pytest.raises(ConfiguracaoInvalida, match="ANTHROPIC_API_KEY"):
         carregar({"ANTHROPIC_API_KEY": "sk-qualquer"})

@@ -1,12 +1,17 @@
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from conftest import Banco, FakeJira, historico, saida_revisao
 from revisor_ia import vigia
 from revisor_ia.config import STATUS_TESTE
 from revisor_ia.modelos import RegistroRevisao
-from revisor_ia.vigia import Pendente, Recorte, _data, jql, minutos_da_janela, ultima_transicao
+from revisor_ia.pdfs import Pdfs, RegistroPdf
+from revisor_ia.vigia import (IDA_PARA_PRODUCAO, Pendente, Recorte, _data, jql, minutos_da_janela,
+                              ultima_transicao)
 
 RECORTE = Recorte("PROJ", "SafeERP")
+PRODUCAO = Recorte("PROJ", "SafeERP", gatilho=IDA_PARA_PRODUCAO)
 AGORA = datetime(2026, 12, 14, 13, 0, tzinfo=timezone.utc)
 D1 = "2026-12-14T09:50:00.000-0300"
 D2 = "2026-12-14T09:58:00.000-0300"
@@ -112,3 +117,42 @@ def test_pendentes_acha_o_status_com_a_caixa_do_jira():
     jira.busca = ["PROJ-2524"]
     jira.historicos = {"PROJ-2524": historico(D1, status="Para Lançar em Teste")}
     assert pendentes(jira, banco, AGORA, RECORTE) == [Pendente("PROJ-2524", D1)]
+
+
+def ida_para_producao(data, origem):
+    return {"created": data, "items": [{"field": "status", "fromString": origem,
+                                        "toString": "Para Lançar em Produção"}]}
+
+
+def pendentes_do_pdf(*idas, feitas=()):
+    jira, banco = FakeJira(), Banco(":memory:")
+    jira.busca, jira.historicos = ["PROJ-1"], {"PROJ-1": list(idas)}
+    pdfs = Pdfs(banco.con)
+    for data in feitas:
+        pdfs.registrar(RegistroPdf("PROJ-1", data, "ok"))
+    return vigia.pendentes(jira, banco.historico, pdfs, AGORA, PRODUCAO), jira
+
+
+def test_ida_para_producao_busca_o_status_de_producao_no_mesmo_recorte():
+    _, jira = pendentes_do_pdf()
+    assert jira.ultima_jql == (
+        'project = PROJ AND "Software" = "SafeERP" AND status changed to "Para Lançar em Produção" after "-15m" '
+        'AND status = "Para Lançar em Produção" ORDER BY updated ASC')
+
+
+@pytest.mark.parametrize("origem", ["Em Teste", "Em teste", "VALIDAÇÃO", "Validação"])
+def test_saida_de_teste_ou_validacao_para_producao_pede_o_pdf(origem):
+    assert pendentes_do_pdf(ida_para_producao(D1, origem))[0] == [Pendente("PROJ-1", D1)]
+
+
+def test_ida_para_producao_vinda_de_outro_status_nao_pede_pdf():
+    assert pendentes_do_pdf(ida_para_producao(D1, "Em Desenvolvimento"))[0] == []
+
+
+def test_so_a_ultima_ida_para_producao_vale():
+    idas = ida_para_producao(D1, "Em Teste"), ida_para_producao(D2, "Em Desenvolvimento")
+    assert pendentes_do_pdf(*idas)[0] == []
+
+
+def test_ida_para_producao_com_pdf_gravado_nao_repete():
+    assert pendentes_do_pdf(ida_para_producao(D1, "Em Teste"), feitas=[D1])[0] == []

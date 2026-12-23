@@ -35,7 +35,7 @@ class CanalJira:
         if interno and resposta.get("jsdPublic") is True:
             self._recolher(resposta["id"])
 
-    def anexar(self, nome: str, conteudo: str) -> None:
+    def anexar(self, nome: str, conteudo: str | bytes) -> None:
         with _recusa_vira_falha_comentario():
             self._jira.anexar(str(self._chave), nome, conteudo)
 

@@ -29,6 +29,15 @@ MODULOS_MIGRADOS = (
     "revisor_ia/credenciais.py",
     "revisor_ia/contexto.py",
     "revisor_ia/anexo.py",
+    "revisor_ia/anexo_pdf.py",
+    "revisor_ia/capa.py",
+    "revisor_ia/folha.py",
+    "revisor_ia/texto_do_cliente.py",
+    "revisor_ia/redator.py",
+    "revisor_ia/conferencia_do_texto.py",
+    "revisor_ia/pdfs.py",
+    "revisor_ia/passagem_do_pdf.py",
+    "revisor_ia/emissao_do_pdf.py",
     "revisor_ia/corpo.py",
     "revisor_ia/comentario.py",
     "revisor_ia/canal.py",
@@ -59,6 +68,16 @@ MODULOS_MIGRADOS = (
     "revisor_ia/relatorio.py",
     "revisor_ia/prompt.py",
     "revisor_ia/__init__.py",
+    "painel/__init__.py",
+    "painel/__main__.py",
+    "painel/configuracao.py",
+    "painel/fontes.py",
+    "painel/laudo.py",
+    "painel/leitura.py",
+    "painel/limite.py",
+    "painel/quadro.py",
+    "painel/semana.py",
+    "painel/servidor.py",
 )
 
 
@@ -411,7 +430,8 @@ def test_decorador_nao_conta_no_tamanho():
 
 
 def test_todo_modulo_do_pacote_segue_a_regua():
-    do_pacote = {f"revisor_ia/{arquivo.name}" for arquivo in (RAIZ / "revisor_ia").glob("*.py")}
+    do_pacote = {f"{pacote}/{arquivo.name}" for pacote in ("revisor_ia", "painel")
+                 for arquivo in (RAIZ / pacote).glob("*.py")}
     assert do_pacote == set(MODULOS_MIGRADOS) - {"tests/calistenia.py"}
 
 

@@ -34,6 +34,7 @@ class Resultado(StrEnum):
     CALIBRAGEM = "calibragem"
     PARCIAL = "parcial"
     BRANCH_AMBIGUA = "branch_ambigua"
+    TEXTO_BARRADO = "texto_barrado"
 
 
 class SituacaoVerificacao(StrEnum):

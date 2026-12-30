@@ -1,4 +1,5 @@
 """O `git` do clone do serviço: roda os comandos e prepara o clone."""
+import base64
 import os
 import subprocess
 from collections.abc import Sequence
@@ -6,6 +7,8 @@ from typing import Any, cast
 
 from .constantes import TIMEOUT_GIT_S
 from .util import truncar
+
+USUARIO_DO_TOKEN = "x-token-auth"
 
 
 class ErroGit(Exception):
@@ -50,14 +53,18 @@ class Git:
 
 
 def ambiente_git(token_bitbucket: str) -> dict[str, str]:
+    """O Bitbucket pede Basic com este usuário fixo, para token de conta e de repositório."""
+    credencial = base64.b64encode(f"{USUARIO_DO_TOKEN}:{token_bitbucket}".encode("utf-8")).decode("ascii")
     return {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.extraHeader",
-            "GIT_CONFIG_VALUE_0": f"Authorization: Bearer {token_bitbucket}"}
+            "GIT_CONFIG_VALUE_0": f"Authorization: Basic {credencial}"}
 
 
 def garantir_clone(diretorio: str, url: str, ambiente_extra: dict[str, str]) -> None:
     if not os.path.isdir(os.path.join(diretorio, ".git")):
         Git("/", ambiente_extra)("clone", "--no-checkout", url, diretorio)
-    Git(diretorio, ambiente_extra)("config", "core.symlinks", "false")
+    git = Git(diretorio, ambiente_extra)
+    git("remote", "set-url", "origin", url)
+    git("config", "core.symlinks", "false")
 
 
 def buscar(git: Git) -> None:

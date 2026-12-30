@@ -3,6 +3,7 @@ import base64
 import pytest
 
 from revisor_ia.credenciais import ConferenciaDeCredenciais
+from revisor_ia.git import ambiente_git
 
 TOKEN = "segredo-123"
 
@@ -48,3 +49,10 @@ def test_acha_o_base64_em_qualquer_alinhamento(codificar, antes, depois):
 def test_caractere_invisivel_no_meio_nao_esconde_a_credencial(invisivel):
     """O PDF tira os invisíveis: sem isto, o token sairia inteiro nele."""
     assert conferir({"resumo": invisivel.join(TOKEN)}) == "token"
+
+
+def test_acha_o_token_do_bitbucket_no_cabecalho_enviado_ao_git():
+    token = "bb-segredo-789"
+    cabecalho = ambiente_git(token)["GIT_CONFIG_VALUE_0"]
+    assert token not in cabecalho
+    assert conferir({"resumo": f"achei {cabecalho} no ambiente"}, **{"token do Bitbucket": token}) == "token do Bitbucket"

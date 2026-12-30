@@ -4,7 +4,7 @@ import subprocess
 import pytest
 
 from conftest import RepoTeste
-from revisor_ia.git import ErroGit, Git, ambiente_git, garantir_clone
+from revisor_ia.git import ErroGit, Git, ambiente_git, buscar, garantir_clone
 from revisor_ia.worktree import Worktree
 
 
@@ -56,7 +56,7 @@ def test_eh_ancestral_diz_se_o_commit_esta_no_historico_do_outro(tmp_path):
 
 def test_ambiente_git_leva_o_token_no_cabecalho():
     assert ambiente_git("t0k3n") == {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.extraHeader",
-                                     "GIT_CONFIG_VALUE_0": "Authorization: Bearer t0k3n"}
+                                     "GIT_CONFIG_VALUE_0": "Authorization: Basic eC10b2tlbi1hdXRoOnQwazNu"}
 
 
 def test_garantir_clone_desliga_symlinks_e_a_branch_vira_arquivo_de_texto(tmp_path):
@@ -71,6 +71,17 @@ def test_garantir_clone_desliga_symlinks_e_a_branch_vira_arquivo_de_texto(tmp_pa
     with Worktree(git).aberta(git("rev-parse", "origin/feature/PROJ-34").strip(), str(caminho)):
         assert not os.path.islink(caminho / "src/a.txt")
         assert (caminho / "src/a.txt").read_text(encoding="utf-8").strip() == "/etc/hostname"
+
+
+def test_garantir_clone_aponta_o_clone_existente_para_a_url_recebida(tmp_path):
+    repo = RepoTeste(tmp_path)
+    repo.git("remote", "set-url", "origin", str(tmp_path / "nao-existe-mais"))
+    repo.escrever("src/B.java", "class B {}\n")
+    repo.commit("novo")
+    garantir_clone(str(repo.clone), str(repo.origem), {})
+    assert repo.git.linha("remote", "get-url", "origin") == str(repo.origem)
+    buscar(repo.git)
+    assert repo.git("show", "origin/master:src/B.java") == "class B {}\n"
 
 
 def test_garantir_clone_em_clone_existente_desliga_symlinks_de_novo(tmp_path):

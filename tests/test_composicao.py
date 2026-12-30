@@ -1,4 +1,6 @@
 """O que a produção recebe da raiz de composição, sem subir o Docker nem falar com o Jira."""
+import base64
+
 import pytest
 
 from conftest import ExecutarFalso, achado, config_teste, resultado_cli, saida, saida_revisao
@@ -35,7 +37,9 @@ def test_git_leva_o_token_do_bitbucket_e_o_clone_do_servico(monkeypatch, tmp_pat
     monkeypatch.setattr(composicao, "Git", lambda *argumentos: pedidos.append(argumentos))
     adaptadores(tmp_path)
     [(diretorio, ambiente)] = pedidos
-    assert diretorio == "/repo" and ambiente["GIT_CONFIG_VALUE_0"] == "Authorization: Bearer bb-segredo-789"
+    cabecalho, _, codificado = ambiente["GIT_CONFIG_VALUE_0"].rpartition(" ")
+    assert (diretorio, cabecalho) == ("/repo", "Authorization: Basic")
+    assert base64.b64decode(codificado) == b"x-token-auth:bb-segredo-789"
 
 
 def test_jira_leva_o_endereco_e_a_conta_do_servico(monkeypatch, tmp_path):

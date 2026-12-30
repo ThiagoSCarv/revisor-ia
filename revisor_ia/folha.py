@@ -1,4 +1,4 @@
-"""Página do PDF do cliente com a marca da Safeware: a faixa com o logo, o rodapé e os blocos de texto puro."""
+"""Página do PDF do cliente com a marca da Unika Sistemas: a faixa com o logo, o rodapé e os blocos de texto puro."""
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -10,24 +10,26 @@ from .capa import Capa
 
 DIR_PACOTE = Path(__file__).parent
 DIR_FONTES = DIR_PACOTE / "fontes"
-# A palavra "safe" do logo é branca: ele só aparece inteiro sobre a faixa escura.
-LOGO = DIR_PACOTE / "marca" / "logo-safeware.png"
+# As letras do logo são brancas: ele só aparece inteiro sobre a faixa escura.
+LOGO = DIR_PACOTE / "marca" / "logo-unika.png"
 FONTE = "DejaVu"
 NEGRITO = "B"
 NORMAL = ""
 
-GRAFITE = "#2B2E2B"
-VERDE_CLARO = "#84BD32"
-VERDE_ESCURO = "#007E09"
-VERDE_FUNDO = "#F2F7EA"
+PRETO = "#0B0B0B"
+AZUL = "#5A78FF"
+# Mais escuro que o azul do logo, para o texto ter contraste no fundo branco.
+AZUL_DO_TEXTO = "#4A63E6"
+TINTA = "#14161F"
+FUNDO_DO_DESTAQUE = "#EEF0F5"
 BRANCO = "#FFFFFF"
-CINZA = "#666666"
-CINZA_CLARO = "#DDDDDD"
+CINZA = "#5B6270"
+CINZA_CLARO = "#E5E7EE"
 
 MARGEM_MM = 20
 ALTURA_DA_FAIXA_MM = 20
 ALTURA_DO_FILETE_MM = 1
-ALTURA_DO_LOGO_MM = 13
+ALTURA_DO_LOGO_MM = 10
 INICIO_DO_TEXTO_MM = 29
 ALTURA_DO_RODAPE_MM = 14
 ALTURA_DA_LINHA_DO_RODAPE_MM = 7
@@ -49,10 +51,10 @@ class Letra:
 
 TOPO = Letra(NORMAL, 9, BRANCO)
 RODAPE = Letra(NORMAL, 8, CINZA)
-TITULO = Letra(NEGRITO, 16, GRAFITE)
-SECAO = Letra(NEGRITO, 12, VERDE_ESCURO)
-MARCADOR = Letra(NEGRITO, 10.5, VERDE_ESCURO)
-CORPO = Letra(NORMAL, 10.5, GRAFITE)
+TITULO = Letra(NEGRITO, 16, TINTA)
+SECAO = Letra(NEGRITO, 12, AZUL_DO_TEXTO)
+MARCADOR = Letra(NEGRITO, 10.5, AZUL_DO_TEXTO)
+CORPO = Letra(NORMAL, 10.5, TINTA)
 
 
 class PaginaDaMarca(FPDF):
@@ -68,8 +70,8 @@ class PaginaDaMarca(FPDF):
         self.add_page()
 
     def header(self) -> None:
-        self._pintar_faixa(0, ALTURA_DA_FAIXA_MM, GRAFITE)
-        self._pintar_faixa(ALTURA_DA_FAIXA_MM, ALTURA_DO_FILETE_MM, VERDE_CLARO)
+        self._pintar_faixa(0, ALTURA_DA_FAIXA_MM, PRETO)
+        self._pintar_faixa(ALTURA_DA_FAIXA_MM, ALTURA_DO_FILETE_MM, AZUL)
         self.image(LOGO, x=MARGEM_MM, y=(ALTURA_DA_FAIXA_MM - ALTURA_DO_LOGO_MM) / 2, h=ALTURA_DO_LOGO_MM)
         self.set_y(0)
         self.usar(TOPO)
@@ -116,8 +118,8 @@ class Folha:
         self._escrever(texto, CORPO)
 
     def destaque(self, texto: str) -> None:
-        self._pagina.set_fill_color(VERDE_FUNDO)
-        self._pagina.set_draw_color(VERDE_CLARO)
+        self._pagina.set_fill_color(FUNDO_DO_DESTAQUE)
+        self._pagina.set_draw_color(AZUL)
         self._pagina.set_line_width(LARGURA_DA_BARRA_MM)
         self._escrever(texto, CORPO, fill=True, border="L", padding=FOLGA_DA_CAIXA_MM)
 

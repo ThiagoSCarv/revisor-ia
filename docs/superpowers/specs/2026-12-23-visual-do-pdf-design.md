@@ -4,8 +4,10 @@ Data: 2026-12-23. Status: implementado. Complementa a F1 de `2026-12-22-melhoria
 
 ## Objetivo
 
-Antes desta mudança, o PDF do cliente saía todo em preto, sem logo, data nem rodapé. Ele passa a ter a marca da Safeware. O
-texto, a conferência e o gatilho não mudam.
+Antes desta mudança, o PDF do cliente saía todo em preto, sem logo, data nem rodapé. Ele passa a ter a marca da empresa.
+O texto, a conferência e o gatilho não mudam.
+
+Em 2026-12-30, o logo e as cores da Safeware deram lugar aos da Unika Sistemas. O PDF da revisão usa o mesmo visual.
 
 ## Página
 
@@ -13,25 +15,28 @@ A4, margens laterais de 20 mm, fonte DejaVu, como hoje.
 
 | Parte | Como fica |
 |---|---|
-| Topo | faixa grafite de borda a borda, logo à esquerda, chave do chamado em branco à direita, filete verde-claro embaixo |
-| Título | grafite, negrito |
-| Títulos de seção | verde-escuro, negrito |
-| Tópicos | marcador verde-escuro; a segunda linha do item se alinha à primeira |
-| "Onde fica no sistema" | caixa de fundo verde bem claro, com barra verde-clara à esquerda |
+| Topo | faixa preta de borda a borda, logo à esquerda, chave do chamado em branco à direita, filete azul embaixo |
+| Título | quase preto, negrito |
+| Títulos de seção | azul, negrito |
+| Tópicos | marcador azul; a segunda linha do item se alinha à primeira |
+| "Onde fica no sistema" | caixa de fundo cinza bem claro, com barra azul à esquerda |
 | Rodapé | linha cinza fina, data à esquerda e `Página N` à direita |
 
 O topo e o rodapé se repetem em toda página.
 
 | Cor | Valor | Origem |
 |---|---|---|
-| Grafite | `#2B2E2B` | escolhida para a faixa |
-| Verde-claro | `#84BD32` | logo |
-| Verde-escuro | `#007E09` | logo |
-| Fundo da caixa | `#F2F7EA` | tom claro do verde do logo |
+| Faixa do topo | `#0B0B0B` | site da Unika |
+| Filete e barra do destaque | `#5A78FF` | site da Unika |
+| Títulos de seção e marcadores | `#4A63E6` | site da Unika; mais escuro que o do filete, pelo contraste no fundo branco |
+| Título, subtítulo e corpo | `#14161F` | site da Unika |
+| Texto do rodapé | `#5B6270` | site da Unika |
+| Linha do rodapé | `#E5E7EE` | site da Unika |
+| Fundo da caixa | `#EEF0F5` | site da Unika |
 
-**Logo:** `logosafeware.png`, do repositório do ERP, sem alteração. A palavra "safe" é branca, por isso ele precisa da
-faixa escura. O arquivo tem 212 × 60 pixels e pode sair um pouco borrado na impressão; se aparecer um original maior,
-basta trocar o arquivo.
+**Logo:** desde 2026-12-30, `logo-unika.png`, o oficial do site da Unika Sistemas, sem alteração. As letras são brancas,
+por isso ele precisa da faixa escura. O arquivo tem 1042 × 338 pixels e fundo transparente; sai com 10 mm de altura, no
+meio da faixa.
 
 **Data:** a da ida do chamado para produção, no formato `dd/mm/aaaa` e no fuso que o Jira informa. Gerar o PDF de novo
 não muda a data.
@@ -48,7 +53,7 @@ com `teste-`.
 | `revisor_ia/anexo_pdf.py` | só o conteúdo: quais seções existem e em que ordem |
 | `revisor_ia/passagem_do_pdf.py` | cria a `Capa`, porque já guarda a chave e a data da transição |
 | `revisor_ia/emissao_do_pdf.py` | `EntregaDoPdf` recebe a passagem e pede a capa a ela |
-| `revisor_ia/marca/logo-safeware.png` (novo) | o logo; a pasta `revisor_ia/` já entra na imagem do serviço |
+| `revisor_ia/marca/logo-unika.png` | o logo; a pasta `revisor_ia/` já entra na imagem do serviço |
 
 Os dois módulos novos entram em `MODULOS_MIGRADOS`, de `tests/test_calistenia.py`.
 

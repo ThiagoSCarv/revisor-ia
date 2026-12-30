@@ -30,9 +30,9 @@ pelos relatórios.
 ### PDF da revisão
 
 Com `REVISOR_PDF=true`, toda revisão publicada anexa `revisao-ia-<CHAVE>-<commit>.pdf`, no lugar do `.md`: resultado,
-resumo, falta do chamado, fora do escopo, achados, roteiro de testes e risco de regressão. O comentário fica só com o que
-decide o próximo passo: resultado, branch, ressalvas, se atende ao chamado, contagem de achados e devolução. O nome do
-PDF é um link para o anexo e o cartão do arquivo fecha o comentário; sem o cartão, a revisão sai só com o link.
+resumo, falta do chamado, fora do escopo, achados, roteiro de testes e risco de regressão. O comentário tem três
+partes: título, resultado com a branch e o cartão do PDF. Sem o cartão, sai o nome do arquivo com link para o anexo.
+Ressalvas, atendimento ao chamado e achados ficam no PDF.
 
 - O roteiro e a regressão aparecem também com achado grave.
 - Se o desenho do PDF falhar, o log registra o erro e saem o comentário completo e o anexo `.md`.
@@ -50,7 +50,9 @@ A página traz o logo e as cores da Unika Sistemas (`revisor_ia/marca/logo-unika
 ida para produção; o PDF da revisão usa o mesmo visual. O logo tem letras brancas, por
 isso fica sobre a faixa escura: um logo novo precisa funcionar nesse fundo.
 
-- O serviço só anexa: **leia o PDF antes de enviar ao cliente**.
+- Depois do anexo sai um comentário no mesmo formato, com o resultado da última revisão gravada e a branch descrita. Se só o
+  comentário falhar, o log registra e o PDF não é gerado de novo; se ele sair público, o serviço é bloqueado.
+- O serviço não envia nada ao cliente: **leia o PDF antes de enviar**.
 - Texto com credencial, nome de arquivo ou trecho de código não é anexado: sai um aviso no chamado.
 - Branch já mesclada por fast-forward não tem diff a descrever: sai um aviso e não há PDF.
 - Em projeto service desk este PDF não é gerado, porque o cliente o veria no portal antes do time.

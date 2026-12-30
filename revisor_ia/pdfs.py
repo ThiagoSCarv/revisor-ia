@@ -14,12 +14,15 @@ INSERIR = ("INSERT INTO pdfs (chave, data_transicao, commit_descrito, resultado,
 
 @dataclass(frozen=True)
 class RegistroPdf:
+    """A `branch` só serve ao comentário: a tabela não a guarda."""
+
     chave: str
     data_transicao: str
     resultado: str
     commit: str | None = None
     texto: TextoDoCliente | None = None
     metricas: Metricas = SEM_METRICAS
+    branch: str = ""
 
 
 def _json_do_texto(texto: TextoDoCliente | None) -> str | None:

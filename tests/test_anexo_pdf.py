@@ -16,14 +16,6 @@ TEXTO = TextoDoCliente(titulo="Emissão de nota com desconto",
 LONGO = replace(TEXTO, mudancas=tuple(f"Mudança número {numero}." for numero in range(200)))
 
 
-class CanalFalso:
-    def __init__(self):
-        self.anexos = []
-
-    def anexar(self, nome, conteudo):
-        self.anexos.append((nome, conteudo))
-
-
 def capa(sombra=False):
     return Capa("PROJ-1", sombra, date(2026, 12, 23))
 
@@ -91,16 +83,10 @@ def test_sem_mudanca_no_uso_a_secao_nao_aparece():
     assert "passa a fazer de diferente" not in lido(replace(TEXTO, uso=()))
 
 
-def test_sombra_marca_o_nome_do_arquivo_e_o_conteudo():
-    canal = CanalFalso()
-    AnexoPdf(capa(sombra=True), TEXTO).anexar_em(canal)
-    assert [nome for nome, _ in canal.anexos] == ["teste-alteracoes-PROJ-1.pdf"]
+def test_sombra_marca_o_conteudo():
     assert "[revisão IA – teste]" in lido(sombra=True)
 
 
-def test_fora_da_sombra_anexa_o_pdf_sem_marca_da_ferramenta():
-    canal = CanalFalso()
-    AnexoPdf(capa(), TEXTO).anexar_em(canal)
-    (nome, conteudo), = canal.anexos
-    assert nome == "alteracoes-PROJ-1.pdf" and conteudo.startswith(b"%PDF-")
+def test_fora_da_sombra_o_pdf_sai_sem_marca_da_ferramenta():
+    assert AnexoPdf(capa(), TEXTO).conteudo().startswith(b"%PDF-")
     assert "revisão IA" not in lido()

@@ -5,6 +5,7 @@ from datetime import datetime
 
 from .capa import Capa
 from .constantes import Resultado
+from .contexto import Contexto
 from .modelos import SEM_METRICAS, Metricas
 from .pdfs import Pdfs, RegistroPdf
 from .preparador import Preparo
@@ -17,7 +18,7 @@ SEM_RESULTADO = ""
 
 
 class PassagemDoPdf:
-    """Guarda o rascunho do registro, que ganha o commit assim que a branch é preparada."""
+    """Guarda o rascunho do registro, que ganha a branch e o commit assim que a branch é preparada."""
 
     trabalho_perdido = "PDF das alterações não gerado"
 
@@ -33,8 +34,11 @@ class PassagemDoPdf:
         transicao = datetime.fromisoformat(self._rascunho.data_transicao)
         return Capa(self.chave, sombra, transicao.date())
 
+    def contexto(self, sombra: bool) -> Contexto:
+        return Contexto(self.chave, sombra, branch=self._rascunho.branch)
+
     def preparada(self, preparo: Preparo) -> None:
-        self._rascunho = replace(self._rascunho, commit=preparo.head)
+        self._rascunho = replace(self._rascunho, commit=preparo.head, branch=preparo.branch)
 
     def concluir(self, resultado: Resultado, texto: TextoDoCliente | None = None,
                  metricas: Metricas = SEM_METRICAS) -> None:

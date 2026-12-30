@@ -4,8 +4,9 @@ import urllib.request
 from typing import Any, Callable, Iterator
 
 from .adf import adf_para_texto
-from .conexao import AcessoJira, ArquivoMultipart, ConexaoJira
+from .conexao import AcessoJira, ArquivoMultipart, ConexaoJira, abrir_sem_seguir
 from .config import TIPO_SERVICE_DESK
+from .midia import identificador_da_midia
 from .modelos import Chamado
 
 COMENTARIO_INTERNO = [{"key": "sd.public.comment", "value": {"internal": True}}]
@@ -17,6 +18,10 @@ def _escapado(texto: str) -> str:
 
 def _caminho(chave: str, resto: str) -> str:
     return f"/rest/api/3/issue/{_escapado(chave)}{resto}"
+
+
+def _conteudo_do_anexo(id_anexo: str) -> str:
+    return f"/rest/api/3/attachment/content/{_escapado(id_anexo)}"
 
 
 def _paginas_da_busca(conexao: ConexaoJira, corpo: dict) -> Iterator[dict]:
@@ -71,6 +76,12 @@ class ClienteJira:
     def anexar(self, chave: str, nome: str, conteudo: str | bytes) -> list[dict]:
         anexos: list[dict] = self._conexao.enviar(_caminho(chave, "/attachments"), ArquivoMultipart(nome, conteudo))
         return anexos
+
+    def endereco_do_anexo(self, id_anexo: str) -> str:
+        return self._conexao.endereco(_conteudo_do_anexo(id_anexo))
+
+    def midia_do_anexo(self, id_anexo: str, abrir: Callable[..., Any] = abrir_sem_seguir) -> str:
+        return identificador_da_midia(self._conexao.redirecionamento(_conteudo_do_anexo(id_anexo), abrir))
 
     def transicoes(self, chave: str) -> list[dict]:
         dados = self._conexao.pedir("GET", _caminho(chave, "/transitions"))

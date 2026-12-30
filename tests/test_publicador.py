@@ -506,3 +506,89 @@ def test_credencial_na_saida_nao_anexa_o_pdf(vazamento):
     jira = jira_software()
     assert publicar_em_pdf(jira, saida([achado("medio", problema=vazamento)])) == "credencial"
     assert jira.anexos == [] and len(jira.comentarios) == 1
+
+
+UUID = "0a1b2c3d-1111-2222-3333-444455556666"
+LINK = "https://jira.exemplo/rest/api/3/attachment/content/900"
+
+
+def jira_com_midia():
+    jira = jira_software()
+    jira.midia = UUID
+    return jira
+
+
+def link_do_pdf(adf):
+    nos = [no for bloco in adf["content"] for no in bloco["content"] if no.get("text") == NOME_PDF]
+    return [marca.get("attrs", {}).get("href") for no in nos for marca in no["marks"]]
+
+
+def cartoes(adf):
+    return [no["attrs"]["id"] for bloco in adf["content"] if bloco["type"] == "mediaGroup" for no in bloco["content"]]
+
+
+def avisos_do_log(caplog):
+    return [registro.getMessage() for registro in caplog.records if registro.levelname == "WARNING"]
+
+
+def test_comentario_curto_leva_o_link_e_o_cartao_do_pdf():
+    jira = jira_com_midia()
+    assert publicar_em_pdf(jira, saida()) == "ok"
+    [(_, adf)] = jira.comentarios
+    assert link_do_pdf(adf) == [LINK] and cartoes(adf) == [UUID] and jira.midias_pedidas == ["900"]
+
+
+@pytest.mark.parametrize("status", [None, 0, 404, 503])
+def test_sem_identificador_da_midia_o_comentario_sai_so_com_o_link(status, caplog):
+    jira = jira_software()
+    jira.status_falha_midia = status
+    assert publicar_em_pdf(jira, saida()) == "ok"
+    [(_, adf)] = jira.comentarios
+    assert link_do_pdf(adf) == [LINK] and cartoes(adf) == []
+    [aviso] = avisos_do_log(caplog)
+    assert "900" in aviso and "http" not in aviso
+
+
+@pytest.mark.parametrize("resposta", [None, [], [{}], [{"id": None}]])
+def test_sem_id_do_anexo_o_nome_sai_em_negrito(resposta):
+    jira = jira_com_midia()
+    jira.resposta_do_anexo = resposta
+    assert publicar_em_pdf(jira, saida()) == "ok"
+    [(_, adf)] = jira.comentarios
+    assert link_do_pdf(adf) == [None] and cartoes(adf) == [] and jira.midias_pedidas == []
+
+
+def test_recusa_do_cartao_gera_um_segundo_envio_so_com_o_link(caplog):
+    jira = jira_com_midia()
+    jira.falhas_comentario = {0}
+    assert publicar_em_pdf(jira, saida([achado("grave")])) == "devolvido"
+    [(_, adf)] = jira.comentarios
+    assert link_do_pdf(adf) == [LINK] and cartoes(adf) == []
+    assert jira.chamadas_comentar == 2 and len(jira.anexos) == 1 and len(avisos_do_log(caplog)) == 1
+
+
+@pytest.mark.parametrize("midia, falhas, envios", [(UUID, {0, 1}, 2), ("", {0}, 1)])
+def test_recusa_sem_cartao_e_definitiva(midia, falhas, envios):
+    jira = jira_software()
+    jira.midia, jira.falhas_comentario = midia, falhas
+    with pytest.raises(FalhaComentario):
+        publicar_em_pdf(jira, saida())
+    assert jira.chamadas_comentar == envios and jira.comentarios == []
+
+
+@pytest.mark.parametrize("status, erro", [(0, ErroJira), (429, ErroJira), (503, ErroJira), (200, FalhaComentario)])
+def test_sem_recusa_clara_o_comentario_nao_e_reenviado(status, erro):
+    """No 200 ilegível, o Jira pode ter gravado o comentário: reenviar o duplicaria."""
+    jira = jira_com_midia()
+    jira.falhas_comentario, jira.status_falha_comentario = {0}, status
+    with pytest.raises(erro):
+        publicar_em_pdf(jira, saida())
+    assert jira.chamadas_comentar == 1
+
+
+@pytest.mark.parametrize("service_desk, pdf", [(True, True), (False, False)])
+def test_comentario_completo_nao_pede_a_midia_nem_leva_cartao(service_desk, pdf):
+    jira = jira_com_midia()
+    jira.tipo_service_desk = service_desk
+    _, [(_, adf)] = publicado(jira, pdf=pdf)
+    assert jira.midias_pedidas == [] and "mediaGroup" not in str(adf) and "attachment" not in str(adf)

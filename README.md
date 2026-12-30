@@ -31,7 +31,8 @@ pelos relatórios.
 
 Com `REVISOR_PDF=true`, toda revisão publicada anexa `revisao-ia-<CHAVE>-<commit>.pdf`, no lugar do `.md`: resultado,
 resumo, falta do chamado, fora do escopo, achados, roteiro de testes e risco de regressão. O comentário fica só com o que
-decide o próximo passo: resultado, branch, ressalvas, se atende ao chamado, contagem de achados e devolução.
+decide o próximo passo: resultado, branch, ressalvas, se atende ao chamado, contagem de achados e devolução. O nome do
+PDF é um link para o anexo e o cartão do arquivo fecha o comentário; sem o cartão, a revisão sai só com o link.
 
 - O roteiro e a regressão aparecem também com achado grave.
 - Se o desenho do PDF falhar, o log registra o erro e saem o comentário completo e o anexo `.md`.

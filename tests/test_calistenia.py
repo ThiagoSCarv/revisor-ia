@@ -30,6 +30,8 @@ MODULOS_MIGRADOS = (
     "revisor_ia/contexto.py",
     "revisor_ia/anexo.py",
     "revisor_ia/anexo_pdf.py",
+    "revisor_ia/anexo_publicado.py",
+    "revisor_ia/midia.py",
     "revisor_ia/anexo_da_revisao.py",
     "revisor_ia/capa.py",
     "revisor_ia/folha.py",

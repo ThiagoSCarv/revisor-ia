@@ -8,7 +8,7 @@ from conftest import FakeJira, achado, config_teste, montar_comentario, publicar
 from revisor_ia.adf import adf_para_texto
 from revisor_ia.config import STATUS_DEVOLUCAO
 from revisor_ia.contexto import Contexto
-from revisor_ia.erros import ComentarioPublico, ErroJira, FalhaComentario
+from revisor_ia.erros import ComentarioPublico, ErroJira, FalhaComentario, erro_do_jira
 from revisor_ia.modelos import Metricas
 
 
@@ -421,3 +421,88 @@ def test_negrito_nao_comeca_nem_termina_com_espaco():
     assert "Atende ao chamado:" in negritos
     assert all(texto == texto.strip() for texto in negritos)
     assert "Atende ao chamado: não" in adf_para_texto(adf)
+
+
+NOME_PDF = "revisao-ia-PROJ-1-abcdef1234.pdf"
+
+
+def jira_software():
+    jira = FakeJira()
+    jira.tipo_service_desk = False
+    return jira
+
+
+def publicar_em_pdf(jira, resposta, **campos):
+    return publicar_revisao(jira, config_teste(pdf=True), contexto(commit="abcdef1234567890", **campos), resposta)
+
+
+@pytest.mark.parametrize("achados", [[], [achado("medio", problema="borda X")]])
+def test_com_pdf_ligado_anexa_o_pdf_antes_do_comentario_curto(achados):
+    jira = jira_software()
+    assert publicar_em_pdf(jira, saida(achados)) == "ok"
+    [(chave, nome, conteudo)] = jira.anexos
+    assert (chave, nome) == ("PROJ-1", NOME_PDF) and conteudo.startswith(b"%PDF-")
+    [texto] = textos_dos_comentarios(jira)
+    assert f"A revisão completa está no anexo {NOME_PDF}." in texto and "Roteiro de QA" not in texto
+    assert jira.eventos == ["anexo", "comentario"]
+
+
+def test_com_pdf_ligado_o_grave_continua_devolvendo():
+    jira = jira_software()
+    assert publicar_em_pdf(jira, saida([achado("grave")])) == "devolvido"
+    assert jira.transicionados == [("PROJ-1", "31")]
+    assert "será devolvido" in textos_dos_comentarios(jira)[0]
+
+
+def publicado(jira, **config):
+    resposta = saida([achado("medio")])
+    publicar_revisao(jira, config_teste(**config), contexto(), resposta)
+    return jira.anexos, jira.comentarios
+
+
+def test_service_desk_com_pdf_ligado_publica_como_antes():
+    assert publicado(FakeJira(), pdf=True) == publicado(FakeJira(), pdf=False)
+    assert publicado(FakeJira(), pdf=True)[0][0][1] == "revisao-ia-PROJ-1.md"
+
+
+def test_pdf_desligado_publica_o_comentario_completo_e_o_md():
+    anexos, comentarios = publicado(jira_software(), pdf=False)
+    assert anexos[0][1] == "revisao-ia-PROJ-1.md" and "Roteiro de QA" in adf_para_texto(comentarios[0][1])
+
+
+def test_falha_no_desenho_registra_o_erro_e_publica_como_antes(monkeypatch, caplog):
+    def falhar(anexo):
+        raise RuntimeError("fonte quebrada")
+
+    monkeypatch.setattr("revisor_ia.anexo_da_revisao.AnexoDaRevisao.conteudo", falhar)
+    assert publicado(jira_software(), pdf=True) == publicado(jira_software(), pdf=False)
+    [registro] = [registro for registro in caplog.records if registro.name == "revisor_ia"]
+    assert registro.levelname == "ERROR" and "PROJ-1" in registro.getMessage() and registro.exc_info
+
+
+def test_recusa_do_pdf_vira_falha_sem_comentario_e_sem_tentar_o_md():
+    jira = jira_software()
+    jira.falha_anexo = 413
+    with pytest.raises(FalhaComentario):
+        publicar_em_pdf(jira, saida([achado("grave")]))
+    assert jira.anexos == [] and jira.comentarios == [] and jira.transicionados == []
+
+
+@pytest.mark.parametrize("status, erro", [(503, ErroJira), (403, FalhaComentario)])
+def test_erro_ao_ler_o_tipo_do_projeto_segue_o_tratamento_do_jira(status, erro):
+    jira = jira_software()
+
+    def recusar(projeto):
+        raise erro_do_jira(status, "recusado")
+
+    jira.service_desk = recusar
+    with pytest.raises(erro):
+        publicar_em_pdf(jira, saida())
+    assert jira.anexos == [] and jira.comentarios == []
+
+
+@pytest.mark.parametrize("vazamento", ["oauth-segredo-123", "oauth\u200b-segredo-123"])
+def test_credencial_na_saida_nao_anexa_o_pdf(vazamento):
+    jira = jira_software()
+    assert publicar_em_pdf(jira, saida([achado("medio", problema=vazamento)])) == "credencial"
+    assert jira.anexos == [] and len(jira.comentarios) == 1

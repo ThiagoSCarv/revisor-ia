@@ -45,6 +45,12 @@ def test_acha_o_base64_em_qualquer_alinhamento(codificar, antes, depois):
     assert conferir({"resumo": codificado}, token=token) == "token"
 
 
+@pytest.mark.parametrize("invisivel", ["\u200b", "\u202e", "\x00", "\u00ad"])
+def test_caractere_invisivel_no_meio_nao_esconde_a_credencial(invisivel):
+    """O PDF tira os invisíveis: sem isto, o token sairia inteiro nele."""
+    assert conferir({"resumo": invisivel.join(TOKEN)}) == "token"
+
+
 def test_acha_o_token_do_bitbucket_no_cabecalho_enviado_ao_git():
     token = "bb-segredo-789"
     cabecalho = ambiente_git(token)["GIT_CONFIG_VALUE_0"]

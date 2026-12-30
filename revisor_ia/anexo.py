@@ -12,9 +12,12 @@ def _detalhe(rotulo: str, conteudo: str) -> str:
     return f"\n  - {rotulo}: {conteudo}" if conteudo.strip() else ""
 
 
+def local_do_achado(achado: Achado) -> str:
+    return f"{achado.arquivo}:{achado.linha}" if achado.arquivo else "sem arquivo"
+
+
 def _item(achado: Achado) -> str:
-    local = f"{achado.arquivo}:{achado.linha}" if achado.arquivo else "sem arquivo"
-    return (f"- **{local}** — {achado.problema}" + _detalhe("Cenário", achado.cenario)
+    return (f"- **{local_do_achado(achado)}** — {achado.problema}" + _detalhe("Cenário", achado.cenario)
             + _detalhe("Sugestão", achado.sugestao))
 
 

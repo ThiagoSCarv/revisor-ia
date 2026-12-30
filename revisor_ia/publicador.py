@@ -1,15 +1,15 @@
 """Publicação da revisão no chamado: confere as credenciais, anexa, comenta e devolve."""
 from dataclasses import replace
 
-from .anexo import AnexoMarkdown
 from .canal import CanalJira
-from .comentario import ComentarioAdf, comentario_aviso
+from .comentario import comentario_aviso
 from .config import STATUS_DEVOLUCAO, Configuracao
 from .constantes import Resultado
 from .contexto import Contexto
 from .credenciais import ConferenciaDeCredenciais
 from .dominio import ChaveChamado, SaidaRevisao
 from .erros import ComentarioPublico, ErroJira, FalhaComentario, TransicaoInexistente
+from .material import Material, material_completo, material_em_pdf
 
 MSG_CREDENCIAL = ("Revisão descartada: a saída do agente continha o {nome}. Responsável pelo revisor: revogue esse "
                   "token e gere outro.")
@@ -29,14 +29,16 @@ class PublicacaoRevisao:
             canal.comentar(comentario_aviso(contexto.sombra, MSG_CREDENCIAL.format(nome=vazada)))
             return Resultado.CREDENCIAL
         devolve = saida.tem_grave() and self._config.devolver and not contexto.sombra
-        return _publicada(canal, replace(contexto, devolve=devolve), saida)
+        self._material(canal, replace(contexto, devolve=devolve), saida).publicar_em(canal)
+        return _devolvida(canal, contexto.sombra) if devolve else _sem_devolucao(saida)
+
+    def _material(self, canal: CanalJira, contexto: Contexto, saida: SaidaRevisao) -> Material:
+        if not self._config.pdf or canal.visivel_ao_cliente():
+            return material_completo(contexto, saida)
+        return material_em_pdf(contexto, saida)
 
 
-def _publicada(canal: CanalJira, contexto: Contexto, saida: SaidaRevisao) -> Resultado:
-    AnexoMarkdown(contexto, saida.achados).anexar_em(canal)
-    canal.comentar(ComentarioAdf(contexto, saida).documento())
-    if contexto.devolve:
-        return _devolvida(canal, contexto.sombra)
+def _sem_devolucao(saida: SaidaRevisao) -> Resultado:
     return Resultado.GRAVE_SEM_DEVOLUCAO if saida.tem_grave() else Resultado.OK
 
 

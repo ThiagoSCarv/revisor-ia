@@ -1,14 +1,11 @@
 """Seções do comentário da revisão, montadas a partir do contexto e do recorte da saída que coube."""
 from dataclasses import dataclass
 
+from . import frases
 from .adf import documento, lista, negrito, paragrafo, texto, titulo
-from .config import STATUS_DEVOLUCAO
-from .constantes import Gravidade, SituacaoVerificacao
+from .constantes import Gravidade
 from .contexto import Contexto
 from .dominio import Achados, SaidaRevisao
-
-MSG_VERIFICACAO_FALHOU = ("A verificação dos achados não rodou: os graves foram rebaixados para médio e o chamado não "
-                          "foi devolvido.")
 
 
 @dataclass(frozen=True)
@@ -34,46 +31,9 @@ def _frases(*candidatas: tuple[object, str]) -> list[dict]:
     return [_frase(conteudo) for condicao, conteudo in candidatas if condicao]
 
 
-def _resultado(graves: int) -> str:
-    return f"Resultado: {graves} achado(s) grave(s)" if graves else "Resultado: sem achado grave"
-
-
-def _branch(contexto: Contexto) -> str:
-    ignoradas = f" (ignoradas: {', '.join(contexto.ignoradas)})" if contexto.ignoradas else ""
-    return f"Branch revisada: {contexto.branch}{ignoradas}"
-
-
-def _tokens(contexto: Contexto) -> str:
-    metricas = contexto.metricas
-    return (f"Tokens: {metricas.tokens_entrada} de entrada, {metricas.tokens_saida} de saída, "
-            f"{metricas.cache_leitura} lidos do cache · custo equivalente US$ {metricas.custo_usd:.2f} · "
-            f"{metricas.passos} passos")
-
-
-def _ressalvas(contexto: Contexto) -> list[dict]:
-    julgados = contexto.descartados or contexto.rebaixados
-    return _frases(
-        (contexto.sem_mudanca, "Nada mudou desde a revisão anterior: o resultado dela se repete."),
-        (contexto.arquivos_fora, f"O diff passou do limite e foi cortado: {contexto.arquivos_fora} arquivo(s) "
-                                 "ficaram fora do diff enviado e foram lidos sob demanda."),
-        (contexto.verificacao == SituacaoVerificacao.FALHOU, MSG_VERIFICACAO_FALHOU),
-        (contexto.verificacao == SituacaoVerificacao.OK and julgados,
-         f"Verificação: {contexto.descartados} achado(s) descartado(s) e {contexto.rebaixados} "
-         "grave(s) rebaixado(s) para médio."))
-
-
-def _devolucao(contexto: Contexto) -> str:
-    if contexto.devolve:
-        return f"O chamado será devolvido para {STATUS_DEVOLUCAO}."
-    if contexto.sombra:
-        return "Modo sombra: o chamado não foi devolvido."
-    return "Devolução automática desligada: o chamado não foi devolvido."
-
-
 def _mencao_ao_anexo(achados: Achados, nome: str) -> list[dict]:
-    graves, medios, baixos = (len(achados.de_gravidade(gravidade)) for gravidade in Gravidade)
-    contagem = f"Achados técnicos ({graves} grave(s), {medios} médio(s), {baixos} baixo(s)) no anexo "
-    return [paragrafo(texto(contagem), negrito(nome), texto("."))] if achados else []
+    mencao = paragrafo(texto(f"{frases.contagem(achados)} no anexo "), negrito(nome), texto("."))
+    return [mencao] if achados else []
 
 
 def _lista_com_titulo(nome: str, itens: list[str]) -> list[dict]:
@@ -100,22 +60,22 @@ class CorpoDoComentario:
         return len(self._recorte.achados.de_gravidade(Gravidade.GRAVE))
 
     def _cabecalho(self) -> list[dict]:
-        atende = " sim" if self._recorte.campos["atende_chamado"] else " não"
-        return [titulo(self._contexto.para_titulo()), paragrafo(negrito(_resultado(self._graves()))),
-                _frase(_branch(self._contexto)), _frase(_tokens(self._contexto)), *_ressalvas(self._contexto),
-                *(_frase(aviso) for aviso in self._recorte.avisos),
-                paragrafo(negrito("Atende ao chamado:"), texto(atende))]
+        atende = f" {frases.atende(self._recorte.campos)}"
+        return [titulo(self._contexto.para_titulo()), paragrafo(negrito(frases.resultado(self._recorte.achados))),
+                _frase(frases.branch(self._contexto)), _frase(frases.tokens(self._contexto)),
+                *map(_frase, frases.ressalvas(self._contexto)), *map(_frase, self._recorte.avisos),
+                paragrafo(negrito(frases.ROTULO_ATENDE), texto(atende))]
 
     def _chamado(self) -> list[dict]:
         if self._recorte.minimo:
             return []
         campos = self._recorte.campos
-        return [*_lista_com_titulo("Falta do chamado", campos["faltando"]),
-                *_lista_com_titulo("Fora do escopo", campos["fora_do_escopo"]), _frase(campos["resumo"])]
+        return [*_lista_com_titulo(frases.TITULO_FALTANDO, campos["faltando"]),
+                *_lista_com_titulo(frases.TITULO_FORA_DO_ESCOPO, campos["fora_do_escopo"]), _frase(campos["resumo"])]
 
     def _anexo(self) -> list[dict]:
         mencao = _mencao_ao_anexo(self._recorte.achados, self._contexto.para_nome_do_anexo())
-        return mencao + ([paragrafo(negrito(_devolucao(self._contexto)))] if self._graves() else [])
+        return mencao + ([paragrafo(negrito(frases.devolucao(self._contexto)))] if self._graves() else [])
 
     def _qa(self) -> list[dict]:
         if self._recorte.minimo or self._graves():
@@ -123,4 +83,4 @@ class CorpoDoComentario:
         omitidos, campos = self._recorte.roteiro_omitido, self._recorte.campos
         omissao = f"{omitidos} passo(s) do roteiro omitido(s) pelo limite do comentário."
         return (_roteiro(campos["roteiro_qa"]) + _frases((omitidos, omissao))
-                + _lista_com_titulo("Testar também (risco de regressão)", campos["regressao"]))
+                + _lista_com_titulo(frases.TITULO_REGRESSAO, campos["regressao"]))

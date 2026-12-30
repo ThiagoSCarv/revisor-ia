@@ -104,7 +104,10 @@ def test_revisoes_saem_antes_dos_pdfs(cenario):
     cenario.jira.em_teste = ["PROJ-1"]
     cenario.jira.historicos["PROJ-1"] = historico("2026-12-14T09:00:00.000-0300") + cenario.jira.historicos["PROJ-1"]
     cenario.ciclo(redigir_ok(cenario)).executar()
-    assert cenario.jira.eventos == ["comentario", "anexo"]
+    assert cenario.jira.eventos == ["anexo", "comentario", "anexo"]
+    revisao, cliente = [nome for _, nome, _ in cenario.jira.anexos]
+    assert revisao.startswith("revisao-ia-PROJ-1-") and revisao.endswith(".pdf")
+    assert cliente == "alteracoes-PROJ-1.pdf"
     assert cenario.banco.ja_revisado("PROJ-1", "2026-12-14T09:00:00.000-0300")
 
 

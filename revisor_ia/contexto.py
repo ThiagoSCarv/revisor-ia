@@ -8,10 +8,15 @@ from .util import commit_curto
 
 PREFIXO = "Revisão IA"
 PREFIXO_SOMBRA = "[revisão IA – teste]"
+MARCA_DE_TESTE = "teste-"
 
 
 def prefixo(sombra: bool) -> str:
     return PREFIXO_SOMBRA if sombra else PREFIXO
+
+
+def _nome_da_revisao(chave: str, commit: str) -> str:
+    return f"revisao-ia-{chave}" + (f"-{commit_curto(commit)}" if commit else "")
 
 
 @dataclass(frozen=True)
@@ -38,5 +43,8 @@ class Contexto:
         return f"{prefixo(self.sombra)} · revisão completa"
 
     def para_nome_do_anexo(self) -> str:
-        sufixo = f"-{commit_curto(self.commit)}" if self.commit else ""
-        return f"revisao-ia-{self.chave}{sufixo}.md"
+        return f"{_nome_da_revisao(self.chave, self.commit)}.md"
+
+    def para_nome_do_pdf(self) -> str:
+        marca = MARCA_DE_TESTE if self.sombra else ""
+        return f"{marca}{_nome_da_revisao(self.chave, self.commit)}.pdf"

@@ -28,9 +28,15 @@ class CanalJira:
         self._jira = jira
         self._chave = chave
 
-    def comentar(self, adf: dict) -> None:
+    def visivel_ao_cliente(self) -> bool:
+        """Num projeto service desk, o cliente vê os anexos no portal."""
         with _recusa_vira_falha_comentario():
-            interno = self._jira.service_desk(self._chave.projeto())
+            service_desk: bool = self._jira.service_desk(self._chave.projeto())
+        return service_desk
+
+    def comentar(self, adf: dict) -> None:
+        interno = self.visivel_ao_cliente()
+        with _recusa_vira_falha_comentario():
             resposta = self._jira.comentar(str(self._chave), adf, interno) or {}
         if interno and resposta.get("jsdPublic") is True:
             self._recolher(resposta["id"])

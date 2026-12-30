@@ -24,3 +24,10 @@ def test_titulo_diz_o_modo_e_a_sombra(campos, titulo):
 @pytest.mark.parametrize("commit, nome", [("", "revisao-ia-PROJ-1.md"), (COMMIT, "revisao-ia-PROJ-1-abcdef1234.md")])
 def test_nome_do_anexo_leva_o_commit_curto_quando_ha_commit(commit, nome):
     assert Contexto("PROJ-1", False, commit=commit).para_nome_do_anexo() == nome
+
+
+@pytest.mark.parametrize("sombra, commit, nome", [
+    (False, "abcdef1234567890", "revisao-ia-PROJ-1-abcdef1234.pdf"), (False, "", "revisao-ia-PROJ-1.pdf"),
+    (True, "abcdef1234567890", "teste-revisao-ia-PROJ-1-abcdef1234.pdf"), (True, "", "teste-revisao-ia-PROJ-1.pdf")])
+def test_nome_do_pdf_leva_o_commit_e_a_marca_da_sombra(sombra, commit, nome):
+    assert Contexto("PROJ-1", sombra, commit=commit).para_nome_do_pdf() == nome

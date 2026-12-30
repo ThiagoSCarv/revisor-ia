@@ -5,8 +5,9 @@ em modo não interativo.
 
 Quando um chamado entra no status de teste, o serviço lê o diff da branch do chamado, roda uma revisão em um
 container descartável e comenta o resultado no próprio chamado: se a mudança atende ao que foi pedido, um resumo,
-um roteiro de QA e, num anexo `.md`, os achados técnicos com arquivo, linha, cenário e sugestão. Com achado grave
-(e a devolução ligada), o chamado volta para desenvolvimento.
+um roteiro de QA e, num anexo `.md`, os achados técnicos com arquivo, linha, cenário e sugestão. Com `REVISOR_PDF=true`,
+a revisão inteira vai num PDF e o comentário vira um resumo curto. Com achado grave (e a devolução ligada), o chamado
+volta para desenvolvimento.
 
 ## Como funciona
 
@@ -26,20 +27,32 @@ um roteiro de QA e, num anexo `.md`, os achados técnicos com arquivo, linha, ce
 Tudo fica registrado num SQLite (custo equivalente, tokens, passos, achados), usado pela revisão incremental e
 pelos relatórios.
 
+### PDF da revisão
+
+Com `REVISOR_PDF=true`, toda revisão publicada anexa `revisao-ia-<CHAVE>-<commit>.pdf`, no lugar do `.md`: resultado,
+resumo, falta do chamado, fora do escopo, achados, roteiro de testes e risco de regressão. O comentário fica só com o que
+decide o próximo passo: resultado, branch, ressalvas, se atende ao chamado, contagem de achados e devolução.
+
+- O roteiro e a regressão aparecem também com achado grave.
+- Se o desenho do PDF falhar, o log registra o erro e saem o comentário completo e o anexo `.md`.
+- Em projeto service desk vale o comentário completo com o `.md`, mesmo com a variável ligada.
+- No modo sombra, o arquivo se chama `teste-revisao-ia-<CHAVE>-<commit>.pdf`.
+
 ### PDF para o cliente
 
-Com `REVISOR_PDF=true`, o chamado que sai de "Em Teste" ou "VALIDAÇÃO" para "Para Lançar em Produção" ganha o anexo
+Também com `REVISOR_PDF=true`, o chamado que sai de "Em Teste" ou "VALIDAÇÃO" para "Para Lançar em Produção" ganha o anexo
 `alteracoes-<CHAVE>.pdf`: uma página, em linguagem de usuário, com o que mudou, onde fica e o que passa a ser feito de
 diferente. O texto vem de uma chamada própria ao Claude, com o mesmo isolamento da revisão, e é gerado depois das
 revisões do ciclo.
 
-A página traz o logo da Safeware (`revisor_ia/marca/logo-safeware.png`), a chave do chamado e a data da ida para
-produção. O logo tem letras brancas, por isso fica sobre a faixa escura: um logo novo precisa funcionar nesse fundo.
+A página traz o logo e as cores da Unika Sistemas (`revisor_ia/marca/logo-unika.png`), a chave do chamado e a data da
+ida para produção; o PDF da revisão usa o mesmo visual. O logo tem letras brancas, por
+isso fica sobre a faixa escura: um logo novo precisa funcionar nesse fundo.
 
 - O serviço só anexa: **leia o PDF antes de enviar ao cliente**.
 - Texto com credencial, nome de arquivo ou trecho de código não é anexado: sai um aviso no chamado.
 - Branch já mesclada por fast-forward não tem diff a descrever: sai um aviso e não há PDF.
-- Em projeto service desk nenhum PDF é gerado, porque o cliente o veria no portal antes do time.
+- Em projeto service desk este PDF não é gerado, porque o cliente o veria no portal antes do time.
 - No modo sombra, o arquivo se chama `teste-alteracoes-<CHAVE>.pdf`.
 - O resultado e o custo ficam na tabela `pdfs`; o relatório `mes` ainda não soma esse custo.
 
@@ -83,7 +96,7 @@ Copie `revisor.env.exemplo` para `revisor.env` (fora do git) e preencha:
 | `REVISOR_ATIVO` | `true` liga o serviço |
 | `REVISOR_SOMBRA` | `true` (padrão) comenta com prefixo de teste e não devolve |
 | `REVISOR_DEVOLVER` | `true` devolve o chamado com achado grave |
-| `REVISOR_PDF` | `true` anexa o PDF para o cliente na ida para produção |
+| `REVISOR_PDF` | `true` anexa a revisão em PDF, com comentário curto, e o PDF para o cliente na ida para produção |
 | `REVISOR_EFFORT`, `REVISOR_MAX_TURNS` | esforço do modelo e teto de passos por revisão |
 | `REVISOR_SO_CHAVES` | opcional: restringe a revisão a estes chamados, para testar |
 

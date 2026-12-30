@@ -35,10 +35,10 @@ A linha de tokens e custo vai só para o PDF.
   4. Falta do chamado;
   5. Fora do escopo;
   6. Achados graves, médios e baixos: arquivo e linha em negrito, problema, cenário e sugestão;
-  7. Roteiro de QA, numerado: tela, passos e resultado esperado;
+  7. Roteiro de testes, numerado: tela, passos e resultado esperado;
   8. Testar também (risco de regressão);
   9. tokens, custo equivalente e passos.
-- Roteiro e regressão só aparecem sem achado grave, como no comentário atual.
+- Roteiro e regressão aparecem sempre que a revisão os trouxer, também com achado grave: servem para testar a correção.
 - Tudo entra como texto puro, sem link nem marcação interpretada, e sem caracteres invisíveis.
 - Pode ter várias páginas. Nada é cortado: o limite do comentário do Jira não vale para o anexo.
 

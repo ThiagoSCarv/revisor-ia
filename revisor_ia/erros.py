@@ -2,7 +2,7 @@
 from typing import ClassVar
 
 from .config import TENTATIVAS_AGENTE
-from .constantes import STATUS_HTTP_ERRO_SERVIDOR, STATUS_HTTP_LIMITE, Resultado
+from .constantes import STATUS_HTTP_ERRO_SERVIDOR, STATUS_HTTP_LIMITE, STATUS_HTTP_RECUSA, Resultado
 from .modelos import Metricas
 from .util import truncar
 
@@ -49,8 +49,16 @@ def erro_do_jira(status: int, corpo: str) -> ErroJira:
     return JiraIndisponivel(status, corpo) if indisponivel else ErroJira(status, corpo)
 
 
+def recusa_clara(status: int) -> bool:
+    return STATUS_HTTP_RECUSA <= status < STATUS_HTTP_ERRO_SERVIDOR
+
+
 class FalhaComentario(Exception):
     """O Jira recusou o comentário ou o anexo."""
+
+
+class PedidoRecusado(FalhaComentario):
+    """Recusa clara (4xx): o Jira não gravou nada, e reenviar não duplica."""
 
 
 class TransicaoInexistente(Exception):

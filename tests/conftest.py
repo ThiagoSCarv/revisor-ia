@@ -83,6 +83,10 @@ class FakeJira:
         self.anexos = []
         self.eventos = []
         self.falha_anexo = None
+        self.resposta_do_anexo = [{"id": "900"}]
+        self.midia = ""
+        self.status_falha_midia = None
+        self.midias_pedidas = []
 
     def buscar(self, jql, campos):
         if self.erro_busca:
@@ -117,7 +121,16 @@ class FakeJira:
             raise erro_do_jira(self.falha_anexo, "anexo recusado")
         self.anexos.append((chave, nome, conteudo))
         self.eventos.append("anexo")
-        return [{"id": "900", "filename": nome}]
+        return self.resposta_do_anexo
+
+    def endereco_do_anexo(self, id_anexo):
+        return f"https://jira.exemplo/rest/api/3/attachment/content/{id_anexo}"
+
+    def midia_do_anexo(self, id_anexo):
+        self.midias_pedidas.append(id_anexo)
+        if self.status_falha_midia is not None:
+            raise erro_do_jira(self.status_falha_midia, "sem mídia")
+        return self.midia
 
     def transicoes(self, chave):
         return self.lista_transicoes

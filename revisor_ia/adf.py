@@ -12,6 +12,15 @@ def negrito(conteudo: str) -> dict:
     return {**texto(conteudo), "marks": [{"type": "strong"}]}
 
 
+def link(conteudo: str, endereco: str) -> dict:
+    return {**texto(conteudo), "marks": [{"type": "link", "attrs": {"href": endereco}}]}
+
+
+def cartao_de_arquivo(midia: str) -> dict:
+    return {"type": "mediaGroup",
+            "content": [{"type": "media", "attrs": {"type": "file", "id": midia, "collection": ""}}]}
+
+
 def paragrafo(*nos: dict) -> dict:
     return {"type": "paragraph", "content": [no for no in nos if no.get("text")]}
 

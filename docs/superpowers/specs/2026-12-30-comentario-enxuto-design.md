@@ -30,6 +30,8 @@ Resultado: sem achado grave | hotfix/PROJ-123
   `Resultado: sem revisão anterior`. A branch é a que o PDF descreve.
 - **O comentário nunca repete nem perde o PDF:** se ele falhar depois do anexo, o log registra e a passagem termina `ok`. Sem
   isso, a tentativa seguinte geraria e anexaria o PDF de novo.
+- **Exceção:** o comentário que sai público bloqueia o serviço, como em todo o resto. A segurança vale mais que a repetição: depois do
+  desbloqueio manual, o PDF pode ser anexado mais uma vez.
 - A recusa clara do cartão gera um segundo envio só com o link, como na revisão.
 
 ## O que não muda

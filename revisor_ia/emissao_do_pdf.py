@@ -2,15 +2,15 @@
 import logging
 
 from .analise import AbrirWorktree, Mudanca, nome_do_agente
-from .anexo_pdf import AnexoPdf
 from .avisos import Avisos
 from .calibragem import SelecaoDaBranch
 from .canal import CanalJira
 from .conferencia_do_texto import ConferenciaDoTexto
 from .constantes import Resultado
 from .dominio import ChaveChamado
-from .erros import DesfechoSemRevisao, DiffVazio, LimiteUso
+from .erros import DesfechoSemRevisao, DiffVazio, ErroJira, FalhaComentario, LimiteUso
 from .limites import LimitesDeUso
+from .montagem_do_pdf import MontagemDoPdf
 from .passagem_do_pdf import PassagemDoPdf
 from .prompt import montar_prompt_do_texto
 from .redator import Redacao, Redator
@@ -92,13 +92,23 @@ class RedacaoConferida:
 
 
 class EntregaDoPdf:
-    def __init__(self, jira, sombra: bool):
+    """Tudo é montado antes de anexar, e a falha do comentário não derruba a entrega: a nova tentativa repetiria o PDF.
+
+    O comentário que sai público é a exceção: ele sobe e bloqueia o serviço.
+    """
+
+    def __init__(self, jira, montagem: MontagemDoPdf):
         self._jira = jira
-        self._sombra = sombra
+        self._montagem = montagem
 
     def entregar(self, passagem: PassagemDoPdf, texto: TextoDoCliente) -> None:
+        material = self._montagem.montar(passagem, texto)
         canal = CanalJira(self._jira, ChaveChamado(passagem.chave))
-        AnexoPdf(passagem.capa(self._sombra), texto).anexar_em(canal)
+        anexo = material.anexar_em(canal)
+        try:
+            material.comentar_em(canal, anexo)
+        except (FalhaComentario, ErroJira) as erro:
+            log.warning("PDF de %s anexado, mas o comentário falhou: %s", passagem.chave, erro)
 
 
 class ProducaoDoTexto:

@@ -5,11 +5,11 @@ import os
 import pytest
 from pypdf import PdfReader
 
-from conftest import (Banco, FakeJira, RedigirFalso, RepoTeste, RevisarFalso, VerificarFalso, ciclo_de_teste,
+from conftest import (Banco, FakeJira, RedigirFalso, RepoTeste, RevisarFalso, VerificarFalso, achado, ciclo_de_teste,
                       config_teste, historico, saida_revisao, textos_dos_comentarios)
 from revisor_ia.config import STATUS_PRODUCAO, STATUS_TESTE
 from revisor_ia.erros import ComentarioPublico, FalhaComentario, FalhaRevisao, LimiteUso, TetoPassos
-from revisor_ia.modelos import Metricas
+from revisor_ia.modelos import Metricas, RegistroRevisao
 from revisor_ia.redator import Redacao
 from revisor_ia.revisor import ResultadoRevisao
 from revisor_ia.texto_do_cliente import TextoDoCliente
@@ -65,7 +65,7 @@ def redigir_ok(cenario, texto=TEXTO):
     return RedigirFalso(Redacao(texto, Metricas(custo_usd=0.4)), cenario.worktree)
 
 
-def test_ida_para_producao_anexa_o_pdf_uma_vez_so_e_sem_comentar(cenario):
+def test_ida_para_producao_anexa_o_pdf_e_comenta_uma_vez_so(cenario):
     redigir = redigir_ok(cenario)
     executor = cenario.ciclo(redigir)
     executor.executar()
@@ -74,7 +74,8 @@ def test_ida_para_producao_anexa_o_pdf_uma_vez_so_e_sem_comentar(cenario):
     assert (chave, nome) == ("PROJ-1", "alteracoes-PROJ-1.pdf")
     pagina = PdfReader(io.BytesIO(conteudo)).pages[0].extract_text()
     assert "O desconto aparece na nota." in pagina and "14/12/2026" in pagina
-    assert cenario.gravados() == [("PROJ-1", "ok", 0.4)] and cenario.jira.comentarios == []
+    assert cenario.gravados() == [("PROJ-1", "ok", 0.4)]
+    assert cenario.jira.eventos == ["anexo", "comentario"]
     assert cenario.jira.transicionados == [] and cenario.revisar.prompts == []
 
 
@@ -104,7 +105,7 @@ def test_revisoes_saem_antes_dos_pdfs(cenario):
     cenario.jira.em_teste = ["PROJ-1"]
     cenario.jira.historicos["PROJ-1"] = historico("2026-12-14T09:00:00.000-0300") + cenario.jira.historicos["PROJ-1"]
     cenario.ciclo(redigir_ok(cenario)).executar()
-    assert cenario.jira.eventos == ["anexo", "comentario", "anexo"]
+    assert cenario.jira.eventos == ["anexo", "comentario", "anexo", "comentario"]
     revisao, cliente = [nome for _, nome, _ in cenario.jira.anexos]
     assert revisao.startswith("revisao-ia-PROJ-1-") and revisao.endswith(".pdf")
     assert cliente == "alteracoes-PROJ-1.pdf"
@@ -207,3 +208,81 @@ def test_aviso_que_sai_publico_bloqueia_o_servico(cenario, monkeypatch):
     with pytest.raises(ComentarioPublico):
         cenario.ciclo(RedigirFalso(TetoPassos(Metricas()))).executar()
     assert os.path.exists(cenario.worktree + ".bloqueado")
+
+
+UUID = "0a1b2c3d-1111-2222-3333-444455556666"
+SEM_GRAVE, COM_GRAVE = "Resultado: sem achado grave", "Resultado: 1 achado(s) grave(s)"
+SEM_REVISAO = "Resultado: sem revisão anterior"
+
+
+def gravar_revisao(cenario, data, resultado, *achados):
+    cenario.banco.registrar_revisao(RegistroRevisao("PROJ-1", data, resultado, "feature/PROJ-1", "c1", "m1",
+                                                    "completa", saida_revisao(achados)))
+
+
+def comentario_da_producao(cenario, **config):
+    cenario.ciclo(redigir_ok(cenario), **config).executar()
+    [texto] = textos_dos_comentarios(cenario.jira)
+    return texto.splitlines()
+
+
+@pytest.mark.parametrize("resultado, achados, frase", [("ok", [achado("medio")], SEM_GRAVE),
+                                                       ("devolvido", [achado("grave")], COM_GRAVE)])
+def test_comentario_da_producao_traz_o_resultado_da_ultima_revisao(cenario, resultado, achados, frase):
+    gravar_revisao(cenario, "d0", "devolvido", achado("grave"), achado("grave"))
+    gravar_revisao(cenario, "d1", resultado, *achados)
+    assert comentario_da_producao(cenario) == [
+        "Revisão IA · revisão completa", f"{frase} | feature/PROJ-1", "alteracoes-PROJ-1.pdf"]
+
+
+def test_sem_revisao_gravada_o_comentario_da_producao_diz_isso(cenario):
+    assert comentario_da_producao(cenario, sombra=True) == [
+        "[revisão IA – teste] · revisão completa", f"{SEM_REVISAO} | feature/PROJ-1", "teste-alteracoes-PROJ-1.pdf"]
+
+
+def test_comentario_da_producao_leva_o_cartao_do_pdf(cenario):
+    cenario.jira.midia = UUID
+    cenario.ciclo(redigir_ok(cenario)).executar()
+    [(_, adf)] = cenario.jira.comentarios
+    assert [bloco["type"] for bloco in adf["content"]] == ["heading", "paragraph", "mediaGroup"]
+    assert adf["content"][-1]["content"][0]["attrs"]["id"] == UUID
+
+
+def test_recusa_do_cartao_na_producao_reenvia_so_com_o_link(cenario):
+    cenario.jira.midia, cenario.jira.falhas_comentario = UUID, {0}
+    cenario.ciclo(redigir_ok(cenario)).executar()
+    [(_, adf)] = cenario.jira.comentarios
+    [no] = adf["content"][-1]["content"]
+    assert no["text"] == "alteracoes-PROJ-1.pdf" and no["marks"][0]["type"] == "link"
+    assert cenario.jira.chamadas_comentar == 2 and len(cenario.jira.anexos) == 1
+
+
+@pytest.mark.parametrize("midia, status", [("", 400), (UUID, 400), (UUID, 200), (UUID, 503), (UUID, 0)])
+def test_comentario_que_falha_nao_repete_o_pdf_nem_a_redacao(cenario, midia, status, caplog):
+    cenario.jira.midia, cenario.jira.status_falha_comentario = midia, status
+    cenario.jira.falhas_comentario = {0, 1}
+    redigir = redigir_ok(cenario)
+    executor = cenario.ciclo(redigir)
+    executor.executar()
+    executor.executar()
+    assert len(cenario.jira.anexos) == 1 and len(redigir.pedidos) == 1 and cenario.jira.comentarios == []
+    assert cenario.gravados() == [("PROJ-1", "ok", 0.4)] and cenario.banco.ultimo_ciclo_ok() is not None
+    assert any("PROJ-1" in registro.getMessage() and registro.levelname == "WARNING" for registro in caplog.records)
+
+
+def test_comentario_da_producao_que_sai_publico_e_excluido_e_bloqueia_o_servico(cenario, monkeypatch):
+    respostas = iter([False, True])
+    monkeypatch.setattr(cenario.jira, "service_desk", lambda projeto: next(respostas))
+    cenario.jira.publico = True
+    with pytest.raises(ComentarioPublico):
+        cenario.ciclo(redigir_ok(cenario)).executar()
+    assert os.path.exists(cenario.worktree + ".bloqueado") and cenario.jira.excluidos == [("PROJ-1", "0")]
+
+
+def test_revisao_anterior_ilegivel_falha_antes_de_anexar(cenario):
+    """Depois do anexo, a falha faria o ciclo seguinte anexar o PDF de novo."""
+    gravar_revisao(cenario, "d1", "ok")
+    cenario.banco.con.execute("UPDATE revisoes SET saida_json = '{'")
+    with pytest.raises(ValueError):
+        cenario.ciclo(redigir_ok(cenario)).executar()
+    assert cenario.jira.anexos == []

@@ -443,7 +443,8 @@ def test_com_pdf_ligado_anexa_o_pdf_antes_do_comentario_curto(achados):
     [(chave, nome, conteudo)] = jira.anexos
     assert (chave, nome) == ("PROJ-1", NOME_PDF) and conteudo.startswith(b"%PDF-")
     [texto] = textos_dos_comentarios(jira)
-    assert f"A revisão completa está no anexo {NOME_PDF}." in texto and "Roteiro de QA" not in texto
+    assert texto.splitlines() == ["Revisão IA · revisão completa", "Resultado: sem achado grave | feature/PROJ-1",
+                                  NOME_PDF]
     assert jira.eventos == ["anexo", "comentario"]
 
 
@@ -451,7 +452,7 @@ def test_com_pdf_ligado_o_grave_continua_devolvendo():
     jira = jira_software()
     assert publicar_em_pdf(jira, saida([achado("grave")])) == "devolvido"
     assert jira.transicionados == [("PROJ-1", "31")]
-    assert "será devolvido" in textos_dos_comentarios(jira)[0]
+    assert "Resultado: 1 achado(s) grave(s)" in textos_dos_comentarios(jira)[0]
 
 
 def publicado(jira, **config):
@@ -531,11 +532,11 @@ def avisos_do_log(caplog):
     return [registro.getMessage() for registro in caplog.records if registro.levelname == "WARNING"]
 
 
-def test_comentario_curto_leva_o_link_e_o_cartao_do_pdf():
+def test_comentario_curto_leva_o_cartao_no_lugar_do_link():
     jira = jira_com_midia()
     assert publicar_em_pdf(jira, saida()) == "ok"
     [(_, adf)] = jira.comentarios
-    assert link_do_pdf(adf) == [LINK] and cartoes(adf) == [UUID] and jira.midias_pedidas == ["900"]
+    assert link_do_pdf(adf) == [] and cartoes(adf) == [UUID] and jira.midias_pedidas == ["900"]
 
 
 @pytest.mark.parametrize("status", [None, 0, 404, 503])

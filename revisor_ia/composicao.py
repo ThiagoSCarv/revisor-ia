@@ -26,6 +26,7 @@ from .historico import HistoricoDeCiclos
 from .jira import ClienteJira
 from .laudo import Amostra, GravacaoDosLaudos, LaudosConferidos
 from .limites import LimitesDeUso
+from .montagem_do_pdf import MontagemDoPdf
 from .parecer import Conclusao, Relator
 from .passagem import Passagem
 from .passagem_do_pdf import PassagemDoPdf
@@ -113,7 +114,7 @@ def _anexa_pdf(config: Configuracao, jira: Any) -> bool:
 def _atendimento_dos_pdfs(config: Configuracao, adaptadores: Adaptadores,
                           bloqueio: Bloqueio) -> Atendimento[PassagemDoPdf]:
     avisos = Avisos(adaptadores.jira, config.sombra)
-    entrega = EntregaDoPdf(adaptadores.jira, config.sombra)
+    entrega = EntregaDoPdf(adaptadores.jira, MontagemDoPdf(Revisoes(adaptadores.conexao), config.sombra))
     emissao = EmissaoDoPdf(EtapasDoPdf(_producao_do_texto(config, adaptadores), entrega), avisos)
     falhas = FalhasLocais(TentativasDoChamado(adaptadores.conexao), AvisosVigiados(avisos, bloqueio))
     return Atendimento(TrabalhoVigiado(emissao, bloqueio), falhas)

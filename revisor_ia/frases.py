@@ -1,4 +1,4 @@
-"""Frases da revisão que o comentário completo, o comentário curto e o PDF repetem."""
+"""Frases da revisão que os comentários e o PDF repetem."""
 from .config import STATUS_DEVOLUCAO
 from .constantes import Gravidade, SituacaoVerificacao
 from .contexto import Contexto
@@ -6,6 +6,7 @@ from .dominio import Achados
 
 MSG_VERIFICACAO_FALHOU = ("A verificação dos achados não rodou: os graves foram rebaixados para médio e o chamado não "
                           "foi devolvido.")
+SEM_REVISAO_ANTERIOR = "Resultado: sem revisão anterior"
 ROTULO_ATENDE = "Atende ao chamado:"
 TITULO_FALTANDO = "Falta do chamado"
 TITULO_FORA_DO_ESCOPO = "Fora do escopo"

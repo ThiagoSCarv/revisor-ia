@@ -21,9 +21,6 @@ class AnexoPdf:
         self._capa = capa
         self._texto = texto
 
-    def anexar_em(self, canal) -> None:
-        canal.anexar(self._capa.para_nome_do_arquivo(), self.conteudo())
-
     def conteudo(self) -> bytes:
         folha = Folha(self._capa)
         folha.titulo(self._texto.titulo)

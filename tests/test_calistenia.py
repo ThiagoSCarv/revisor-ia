@@ -41,6 +41,7 @@ MODULOS_MIGRADOS = (
     "revisor_ia/pdfs.py",
     "revisor_ia/passagem_do_pdf.py",
     "revisor_ia/emissao_do_pdf.py",
+    "revisor_ia/montagem_do_pdf.py",
     "revisor_ia/frases.py",
     "revisor_ia/corpo.py",
     "revisor_ia/comentario.py",

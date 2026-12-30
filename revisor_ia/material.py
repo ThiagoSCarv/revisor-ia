@@ -3,6 +3,7 @@ import logging
 from dataclasses import dataclass, replace
 from typing import Protocol
 
+from . import frases
 from .anexo import AnexoMarkdown
 from .anexo_da_revisao import AnexoDaRevisao
 from .anexo_publicado import AnexoPublicado
@@ -52,8 +53,13 @@ class MaterialEmPdf:
     comentario: ComentarioCurto
 
     def publicar_em(self, canal: CanalJira) -> None:
+        self.comentar_em(canal, self.anexar_em(canal))
+
+    def anexar_em(self, canal: CanalJira) -> AnexoPublicado:
+        return self.pdf.anexar_em(canal)
+
+    def comentar_em(self, canal: CanalJira, anexo: AnexoPublicado) -> None:
         """Só a recusa clara do cartão gera um segundo envio: nos outros erros o comentário pode já ter sido gravado."""
-        anexo = self.pdf.anexar_em(canal)
         try:
             canal.comentar(self.comentario.documento(anexo))
         except PedidoRecusado as erro:
@@ -71,4 +77,5 @@ def material_em_pdf(contexto: Contexto, saida: SaidaRevisao) -> Material:
     except Exception:
         log.exception("PDF da revisão de %s não desenhado: a revisão sai com o anexo .md", contexto.chave)
         return material_completo(contexto, saida)
-    return MaterialEmPdf(PdfDesenhado(contexto.para_nome_do_pdf(), conteudo), ComentarioCurto(contexto, saida))
+    comentario = ComentarioCurto(contexto, frases.resultado(saida.achados))
+    return MaterialEmPdf(PdfDesenhado(contexto.para_nome_do_pdf(), conteudo), comentario)

@@ -5,6 +5,8 @@ import re
 import urllib.parse
 from typing import Callable
 
+from .util import so_o_visivel
+
 TAMANHO_MINIMO_CREDENCIAL = 8
 TAMANHO_MINIMO_MIOLO = 8
 DESLOCAMENTOS_BASE64 = (0, 1, 2)
@@ -48,7 +50,7 @@ class ConferenciaDeCredenciais:
     def vazada_em(self, dados: dict) -> str | None:
         """Nome da primeira credencial achada nos textos de `dados`, em qualquer codificação conhecida."""
         texto = "\n".join(_textos(dados))
-        procurado = (texto, re.sub(r"\s", "", texto))
+        procurado = (texto, re.sub(r"\s", "", so_o_visivel(texto)))
         return next((nome for nome, valor in self._credenciais.items() if _aparece(valor, procurado)), None)
 
 

@@ -66,7 +66,8 @@ exposto à internet.
 - Uma assinatura do Claude com token de longa duração (`claude setup-token`). A `ANTHROPIC_API_KEY` não pode
   estar definida: o serviço recusa subir com ela.
 - Uma conta de serviço do Jira com permissão de comentar, anexar e transicionar.
-- Um token de leitura do repositório (enviado ao git como `Authorization: Bearer`).
+- Um token do Bitbucket, de repositório ou de conta, com leitura do repositório (`read:repository:bitbucket`). Vai
+  ao git como `Authorization: Basic`, com o usuário fixo `x-token-auth` e o token como senha.
 
 ## Configuração
 
